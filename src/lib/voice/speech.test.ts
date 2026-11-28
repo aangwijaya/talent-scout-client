@@ -53,6 +53,34 @@ describe('createReader', () => {
 		expect(onChange).toHaveBeenLastCalledWith(false);
 	});
 
+	it('reads each question once, by id', () => {
+		const synth = fakeSynth([voice('en-US')]);
+		const reader = createReader(synth, Utterance, () => {});
+		reader.read('q1', 'First?');
+		reader.read('q1', 'First?');
+		reader.read('q2', 'Second?');
+		expect(synth.spoken.map((u) => (u as unknown as Utterance).text)).toEqual([
+			'First?',
+			'Second?'
+		]);
+	});
+
+	it('reads the pending question once when the voices arrive late', () => {
+		const voices: SpeechSynthesisVoice[] = [];
+		const synth = fakeSynth(voices);
+		const onVoices = vi.fn();
+		const reader = createReader(synth, Utterance, () => {}, onVoices);
+		reader.read('q1', 'First?');
+		expect(synth.spoken).toHaveLength(0);
+		const [[, listener]] = vi.mocked(synth.addEventListener).mock.calls;
+		voices.push(voice('en-GB'));
+		listener();
+		listener();
+		reader.read('q1', 'First?');
+		expect(onVoices).toHaveBeenCalled();
+		expect(synth.spoken.map((u) => (u as unknown as Utterance).text)).toEqual(['First?']);
+	});
+
 	it('does nothing when unavailable', () => {
 		const onChange = vi.fn();
 		const reader = createReader(fakeSynth([]), Utterance, onChange);

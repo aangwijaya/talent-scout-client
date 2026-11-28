@@ -36,7 +36,12 @@ function findApplication(id: string): ApplicationDetail {
 	return found;
 }
 
-const VOICE_TOKENS: readonly string[] = [MOCK_TOKENS.voiceInvited, MOCK_TOKENS.voiceActive];
+const VOICE_TOKENS: readonly string[] = [
+	MOCK_TOKENS.voiceInvited,
+	MOCK_TOKENS.voiceActive,
+	MOCK_TOKENS.voiceLowBudget,
+	MOCK_TOKENS.voiceBudgetRefused
+];
 const ACTIVE_TOKENS: readonly string[] = [MOCK_TOKENS.active, MOCK_TOKENS.voiceActive];
 
 function voiceFor(token: string, recordingConsent: boolean | null): VoiceSession | null {
@@ -44,7 +49,7 @@ function voiceFor(token: string, recordingConsent: boolean | null): VoiceSession
 	return {
 		max_answer_seconds: 120,
 		max_total_seconds: 1200,
-		used_seconds: 0,
+		used_seconds: token === MOCK_TOKENS.voiceLowBudget ? 1199 : 0,
 		recording_consent: recordingConsent
 	};
 }
@@ -228,6 +233,9 @@ export const mockApi: TalentScoutApi = {
 		requireLiveToken(token);
 		if (!VOICE_TOKENS.includes(token)) {
 			throw new ApiError(409, 'invalid_state', 'This is not a voice session');
+		}
+		if (token === MOCK_TOKENS.voiceBudgetRefused) {
+			throw new ApiError(409, 'audio_budget_exceeded', 'No recording time left');
 		}
 		const audio = form.get('audio');
 		const bytes = audio instanceof Blob ? audio.size : 0;

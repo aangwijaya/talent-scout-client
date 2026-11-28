@@ -46,7 +46,11 @@ export const MOCK_TOKENS = {
 	completed: 'mock-completed',
 	/** A voice interview (FR-16): `voice` is set, consent not given yet. */
 	voiceInvited: 'mock-voice-invited',
-	voiceActive: 'mock-voice-active'
+	voiceActive: 'mock-voice-active',
+	/** Voice, invited, with one second of recording time left. */
+	voiceLowBudget: 'mock-voice-low-budget',
+	/** Voice, invited; every upload answers 409 `audio_budget_exceeded`. */
+	voiceBudgetRefused: 'mock-voice-budget-refused'
 } as const;
 
 /** What the mock "heard" in every recording; stateless, so every upload gets the same text. */
