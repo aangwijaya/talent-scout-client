@@ -99,10 +99,11 @@
 	const initialReason: FallbackReason | null =
 		voice.recording_consent === false ? 'declined_recording' : null;
 	// svelte-ignore state_referenced_locally
-	let usedSeconds = $state(voice.used_seconds);
+	let usedMs = $state(voice.used_seconds * 1000);
 	let textReason = $state<FallbackReason | null>(initialReason);
 	let notice = $state<VoiceFailure | null>(null);
-	let rec = $state<RecorderState>({ kind: 'idle' });
+	// Raw: the stream must keep its identity across ticks, or the level meter restarts.
+	let rec = $state.raw<RecorderState>({ kind: 'idle' });
 	let reading = $state(false);
 	let canRead = $state(false);
 	let level = $state(0);
@@ -113,10 +114,12 @@
 	let hasRecorder = $state(false);
 	let reader: Reader | null = null;
 
-	const leftMs = $derived(Math.max(0, (voice.max_total_seconds - usedSeconds) * 1000));
+	const leftMs = $derived(Math.max(0, voice.max_total_seconds * 1000 - usedMs));
 	const budgetSpent = $derived(leftMs <= 0);
 	const answerMs = $derived(voice.max_answer_seconds * 1000);
-	const inText = $derived(textReason !== null || budgetSpent);
+	// A spent budget blocks new recordings only: the take under review can still be sent.
+	const inText = $derived(textReason !== null || (budgetSpent && rec.kind !== 'review'));
+	const stream = $derived(rec.kind === 'recording' ? rec.stream : null);
 	const reason = $derived<FallbackReason>(textReason ?? 'transcription_failed');
 	const showByVoice = $derived(inText && hasRecorder && canAnswerByVoice(reason, budgetSpent));
 	const status = $derived.by(() => {
@@ -141,13 +144,13 @@
 
 	function onRecorder(next: RecorderState) {
 		if (next.kind === 'review' && rec.kind !== 'review') {
-			usedSeconds += Math.ceil(next.upload.duration_ms / 1000);
+			usedMs += next.upload.duration_ms;
 		}
 		rec = next;
 		if (next.kind !== 'error') return;
 		const { failure } = next;
 		// The server's count wins: voice stays off for the rest of the session.
-		if (failure.kind === 'budget') usedSeconds = voice.max_total_seconds;
+		if (failure.kind === 'budget') usedMs = voice.max_total_seconds * 1000;
 		if (failure.next === 'reload') onended();
 		else if (failure.next === 'text') toText(failure.fallback ?? 'chose_text', failure);
 	}
@@ -169,6 +172,7 @@
 			(value) => (reading = value),
 			() => (canRead = true)
 		);
+		if (question?.complete) reader.read(question.id, question.text);
 		canRead = reader.available;
 	});
 	onDestroy(() => {
@@ -183,19 +187,19 @@
 		seen = question.id;
 		questionAt = performance.now();
 		recorder?.reset();
-		if (canRead) reader?.speak(question.text);
+		reader?.read(question.id, question.text);
 	});
 
-	// A live level for the meter while recording.
+	// A live level for the meter while recording; only a new stream needs a new AudioContext.
 	$effect(() => {
-		if (rec.kind !== 'recording' || typeof AudioContext === 'undefined') return;
+		if (!stream || typeof AudioContext === 'undefined') return;
 		let frame = 0;
 		let ctx: AudioContext | null = null;
 		try {
 			ctx = new AudioContext();
 			const analyser = ctx.createAnalyser();
 			analyser.fftSize = 256;
-			ctx.createMediaStreamSource(rec.stream as MediaStream).connect(analyser);
+			ctx.createMediaStreamSource(stream as MediaStream).connect(analyser);
 			const data = new Uint8Array(analyser.fftSize);
 			const loop = () => {
 				analyser.getByteTimeDomainData(data);
@@ -303,13 +307,16 @@
 	</div>
 {/snippet}
 
-<p class="sr-only" aria-live="polite">{status}</p>
+<p class="sr-only" aria-live="polite" data-testid="voice-status">{status}</p>
+<!-- The question streams in chunks: announce it once, whole, keyed on its id. -->
+<p class="sr-only" aria-live="polite" data-testid="question-announcer">
+	{#if question?.complete}{#key question.id}{question.text}{/key}{/if}
+</p>
 
 <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6">
 	<div class="mx-auto flex max-w-[640px] flex-col gap-3">
 		{#if question}
 			<div
-				aria-live="polite"
 				class={[
 					'rounded-panel bg-subtle p-4 text-body transition-opacity',
 					(rec.kind === 'recording' || rec.kind === 'review') && 'opacity-60'
@@ -476,7 +483,7 @@
 							{/each}
 						</div>
 						<p class="font-mono text-body-sm text-ink tabular-nums">
-							<span class="text-danger" aria-hidden="true">●</span>
+							<span class="text-danger-text" aria-hidden="true">●</span>
 							{formatClock(rec.elapsedMs)} / {formatClock(rec.limitMs)}
 						</p>
 					{/if}

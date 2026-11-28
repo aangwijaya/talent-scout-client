@@ -33,10 +33,14 @@ export function createReader(
 ) {
 	let voice = synth ? englishVoice(synth.getVoices()) : undefined;
 	let current: UtteranceLike | null = null;
+	let readId: string | null = null;
+	let pending: { id: string; text: string } | null = null;
 	if (synth && !voice) {
 		synth.addEventListener('voiceschanged', () => {
 			voice ??= englishVoice(synth.getVoices());
-			if (voice) onVoices?.();
+			if (!voice) return;
+			onVoices?.();
+			if (pending) reader.read(pending.id, pending.text);
 		});
 	}
 
@@ -46,9 +50,20 @@ export function createReader(
 		onChange(false);
 	}
 
-	return {
+	const reader = {
 		get available() {
 			return Boolean(synth && Utterance && voice);
+		},
+		/** Reads a question once per id; before the voices load, holds the latest for later. */
+		read(id: string, text: string) {
+			if (id === readId) return;
+			if (!reader.available) {
+				pending = { id, text };
+				return;
+			}
+			pending = null;
+			readId = id;
+			reader.speak(text);
 		},
 		speak(text: string) {
 			if (!synth || !Utterance || !voice) return;
@@ -63,12 +78,14 @@ export function createReader(
 			onChange(true);
 		},
 		stop() {
+			pending = null;
 			if (!synth) return;
 			current = null;
 			synth.cancel();
 			onChange(false);
 		}
 	};
+	return reader;
 }
 
 export type Reader = ReturnType<typeof createReader>;

@@ -413,6 +413,12 @@
 				use:enhance={retrySubmit}
 				hidden
 			></form>
+			<p
+				class="mx-auto w-full max-w-[640px] px-4 pt-3 text-caption text-helper empty:hidden"
+				aria-live="polite"
+			>
+				{#if timeUp}{COPY.timeUp}{/if}
+			</p>
 			<VoiceTurn
 				{voice}
 				{question}
