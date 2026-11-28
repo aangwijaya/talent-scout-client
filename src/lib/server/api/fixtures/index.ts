@@ -13,8 +13,10 @@ import type {
 	ApplicationStatus,
 	ApplicationSummary,
 	Authenticity,
+	Fluency,
 	GraphRun,
 	Job,
+	MessageAudio,
 	MessageEntry,
 	NodeId,
 	NodeStatus,
@@ -63,7 +65,11 @@ export const MOCK_APPLICATION_IDS = {
 	invited: '6ec0bd7f-11c0-43da-975e-2a8ad9ebae0b',
 	inSession: '7d444840-9dc0-41d8-b6f8-0a2c1d7e5f40',
 	shortlisted: '110ec58a-a0f2-4ac4-8393-c866d813b8d1',
-	failed: 'c9bf9e57-1685-4c89-bafb-ff5af830be8a'
+	failed: 'c9bf9e57-1685-4c89-bafb-ff5af830be8a',
+	/** Voice session with a fluency assessment and a playable spoken answer. */
+	voice: 'e1a7c3f0-5b2d-4c8e-9f16-3d2a8b7c4e51',
+	/** Voice session whose recording was deleted and whose fluency check did not finish. */
+	voiceDeleted: 'f2b8d4a1-6c3e-4d9f-8a27-4e3b9c8d5f62'
 } as const;
 
 const rubric: RubricCriterion[] = [
@@ -123,7 +129,7 @@ export const jobs: Job[] = [
 		status: 'open',
 		spoken_english_required: false,
 		apply_url: `https://talentscout-id.vercel.app/apply/${MOCK_JOB_ID}`,
-		application_count: 6,
+		application_count: 8,
 		created_at: CREATED_AT,
 		updated_at: CREATED_AT
 	},
@@ -302,6 +308,47 @@ const finishedRun = (id: string, authenticity: Authenticity) => ({
 	authenticity
 });
 
+/** A voice session (server#99): the first answer spoken, the second typed by choice. */
+const voiceMessages = (recording: MessageAudio['status']) =>
+	mockMessages.map((message) => {
+		if (message.id === firstAnswer.id) {
+			return {
+				...message,
+				entry: {
+					pasted_chars: 0,
+					typed_chars: 0,
+					duration_ms: 44_000,
+					mode: 'spoken' as const,
+					start_latency_ms: 900,
+					speaking_ms: 42_000,
+					rerecord_count: 0
+				},
+				audio: { duration_ms: 42_000, language: 'en', status: recording }
+			};
+		}
+		if (message.id === secondAnswer.id) {
+			const entry = { ...ENTRIES[secondAnswer.id], mode: 'typed' as const };
+			return {
+				...message,
+				entry: { ...entry, fallback_reason: 'chose_text' as const },
+				audio: null
+			};
+		}
+		return { ...message, entry: null, audio: null };
+	});
+
+const fluency: Fluency = {
+	words_per_minute: 132.4,
+	pause_ratio: 0.18,
+	filler_rate: 0.03,
+	transcript_confidence: 0.94,
+	languages: ['en'],
+	summary: 'Spoke at an easy pace with few fillers; the transcript was clear throughout.',
+	spoken_answers: 1,
+	typed_answers: 1,
+	assessed_at: '2026-11-04T06:31:50Z'
+};
+
 export const applications: ApplicationDetail[] = [
 	detail(summary(MOCK_APPLICATION_IDS.review, 'Rani Putri', 'review', 'completed', 3.4), {
 		...finishedRun(MOCK_RUN_ID, likelyAuthenticity),
@@ -347,6 +394,18 @@ export const applications: ApplicationDetail[] = [
 	detail(summary(MOCK_APPLICATION_IDS.failed, 'Adi Nugroho', 'failed', 'completed', null), {
 		session: endedSession('failed'),
 		graph_run: { id: MOCK_PLANNER_FAILED_RUN_ID, status: 'failed', cost_usd: 0.0008 }
+	}),
+	detail(summary(MOCK_APPLICATION_IDS.voice, 'Lina Kusuma', 'review', 'completed', 3.4), {
+		...finishedRun(MOCK_RUN_ID, likelyAuthenticity),
+		messages: voiceMessages('available'),
+		scores: [...validScores, systemDesignValid],
+		fluency
+	}),
+	detail(summary(MOCK_APPLICATION_IDS.voiceDeleted, 'Eko Wibowo', 'review', 'completed', 3.4), {
+		...finishedRun(MOCK_RUN_ID, likelyAuthenticity),
+		messages: voiceMessages('deleted'),
+		scores: [...validScores, systemDesignValid],
+		fluency: null
 	})
 ];
 

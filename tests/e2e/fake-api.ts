@@ -237,6 +237,50 @@ function reviewedApplication(id: string, assessed: boolean) {
 	};
 }
 
+// A voice review (server#99, server#115) for `auth.e2e.ts`: answer d1 is a 16-byte recording,
+// d2's recording was deleted. Ids are repeated in that file.
+const VOICE_APP = 'e2e00000-0000-4000-8000-0000000000a3';
+const RECORDING = new Uint8Array(16).map((_, i) => i);
+
+function voiceApplication() {
+	const detail = reviewedApplication(VOICE_APP, true);
+	const [question, first, second] = detail.messages;
+	const spoken = { pasted_chars: 0, typed_chars: 0, duration_ms: 5_000, mode: 'spoken' };
+	return {
+		...detail,
+		messages: [
+			question,
+			{
+				...first,
+				entry: spoken,
+				audio: { duration_ms: 4_000, language: 'en', status: 'available' }
+			},
+			{ ...second, entry: spoken, audio: { duration_ms: 3_000, language: 'en', status: 'deleted' } }
+		],
+		fluency: null
+	};
+}
+
+function audioRoute(messageId: string): Handler {
+	return (req, res) => {
+		if (messageId.endsWith('d2')) {
+			return json(res, 410, { error: { code: 'recording_deleted', message: 'Deleted' } });
+		}
+		const range = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
+		const start = range ? Number(range[1]) : 0;
+		const end = range?.[2] ? Number(range[2]) : RECORDING.length - 1;
+		const body = RECORDING.slice(start, end + 1);
+		res.writeHead(range ? 206 : 200, {
+			'content-type': 'audio/webm',
+			'accept-ranges': 'bytes',
+			'content-length': String(body.length),
+			'x-upstream-url': `http://localhost${req.url}`,
+			...(range ? { 'content-range': `bytes ${start}-${end}/${RECORDING.length}` } : {})
+		});
+		res.end(body);
+	};
+}
+
 // A recorded nine-node run whose replay ends with `authenticity` before the recruiter gate.
 const NINE_NODE_RUN = 'e2e00000-0000-4000-8000-0000000000e1';
 const NINE_NODES = [
@@ -399,7 +443,12 @@ function authenticityRoute(method: string, path: string): Handler | null {
 			res.end();
 		};
 	}
+	const audio = path.match(/^\/api\/v1\/applications\/([^/]+)\/messages\/([^/]+)\/audio$/);
+	if (method === 'GET' && audio?.[1] === VOICE_APP) return audioRoute(audio[2]);
 	const app = path.match(/^\/api\/v1\/applications\/([^/]+)$/)?.[1];
+	if (method === 'GET' && app === VOICE_APP) {
+		return (_, res) => json(res, 200, voiceApplication());
+	}
 	if (method === 'GET' && (app === ASSESSED_APP || app === UNASSESSED_APP)) {
 		return (_, res) => json(res, 200, reviewedApplication(app, app === ASSESSED_APP));
 	}

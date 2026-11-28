@@ -43,7 +43,10 @@ describe('answerMode', () => {
 		['microphone_unavailable', 'Microphone unavailable'],
 		['transcription_failed', 'Transcription failed']
 	] as const)('labels a typed answer with %s as "%s"', (reason, label) => {
-		const message = { ...base, entry: { ...entry, mode: 'typed' as const, fallback_reason: reason } };
+		const message = {
+			...base,
+			entry: { ...entry, mode: 'typed' as const, fallback_reason: reason }
+		};
 		expect(answerMode(message)).toEqual({ kind: 'typed', caption: label });
 	});
 

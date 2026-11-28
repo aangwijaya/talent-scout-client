@@ -146,7 +146,9 @@ test.describe('answer authenticity', () => {
 			expect(headers['content-range']).toBe('bytes 0-3/16');
 			expect(headers['accept-ranges']).toBe('bytes');
 			expect(headers['content-type']).toBe('audio/webm');
-			expect(headers['cache-control']).toBe('private, no-store');
+			// The route sends `private, no-store`; `handle` sets plain `no-store` on every dashboard
+			// response, which is as strict.
+			expect(headers['cache-control']).toBe('no-store');
 			expect((await part.body()).byteLength).toBe(4);
 			const { token } = (await (await page.request.get(`${FAKE_API}/__seen`)).json()) as Seen;
 			const sent = JSON.stringify(headers);

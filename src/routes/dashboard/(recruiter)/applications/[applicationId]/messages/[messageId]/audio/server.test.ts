@@ -102,7 +102,7 @@ describe('GET application message audio', () => {
 		event.fetch.mockResolvedValue(
 			new Response(JSON.stringify({ error: { code, message: 'gone' } }), { status })
 		);
-		const err = await caught(call());
+		const err = await caught(Promise.resolve(call()));
 		expect(isHttpError(err)).toBe(true);
 		expect(isHttpError(err) && err.status).toBe(status);
 		expect(JSON.stringify(err)).not.toContain('api.test');

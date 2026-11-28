@@ -30,6 +30,53 @@ function notFound(): ApiError {
 	return new ApiError(404, 'not_found', 'Not found');
 }
 
+/**
+ * Half a second of 8 kHz silence. The mock serves WAV, not the contract's webm/ogg/mp4, because
+ * it is the one format a browser plays from bytes this small and simple to build.
+ */
+function silentWav(): Uint8Array<ArrayBuffer> {
+	const samples = 4000;
+	const bytes = new Uint8Array(44 + samples).fill(128);
+	const view = new DataView(bytes.buffer);
+	const text = (at: number, value: string) =>
+		[...value].forEach((char, i) => view.setUint8(at + i, char.charCodeAt(0)));
+	text(0, 'RIFF');
+	view.setUint32(4, 36 + samples, true);
+	text(8, 'WAVEfmt ');
+	view.setUint32(16, 16, true);
+	view.setUint16(20, 1, true);
+	view.setUint16(22, 1, true);
+	view.setUint32(24, 8000, true);
+	view.setUint32(28, 8000, true);
+	view.setUint16(32, 1, true);
+	view.setUint16(34, 8, true);
+	text(36, 'data');
+	view.setUint32(40, samples, true);
+	return bytes;
+}
+
+/** A 200 for the whole file, or a 206 for a `bytes=start-[end]` range, as the API answers. */
+function audioResponse(bytes: Uint8Array<ArrayBuffer>, range?: string): Response {
+	const headers = { 'Content-Type': 'audio/wav', 'Accept-Ranges': 'bytes' };
+	const match = range?.match(/^bytes=(\d+)-(\d*)$/);
+	if (!match) {
+		return new Response(bytes, {
+			headers: { ...headers, 'Content-Length': String(bytes.length) }
+		});
+	}
+	const start = Number(match[1]);
+	const end = Math.min(match[2] ? Number(match[2]) : bytes.length - 1, bytes.length - 1);
+	const part = bytes.slice(start, end + 1);
+	return new Response(part, {
+		status: 206,
+		headers: {
+			...headers,
+			'Content-Length': String(part.length),
+			'Content-Range': `bytes ${start}-${end}/${bytes.length}`
+		}
+	});
+}
+
 function findApplication(id: string): ApplicationDetail {
 	const found = applications.find((detail) => detail.application.id === id);
 	if (!found) throw notFound();
@@ -176,6 +223,14 @@ export const mockApi: TalentScoutApi = {
 	getCv: async (id) => {
 		findApplication(id);
 		return new Response('%PDF-1.4 mock CV', { headers: { 'Content-Type': 'application/pdf' } });
+	},
+	getMessageAudio: async (id, messageId, range) => {
+		const audio = findApplication(id).messages.find((m) => m.id === messageId)?.audio;
+		if (!audio) throw notFound();
+		if (audio.status !== 'available') {
+			throw new ApiError(410, 'recording_deleted', 'The recording was deleted');
+		}
+		return audioResponse(silentWav(), range);
 	},
 	decide: async (id, { decision }) => {
 		const { application } = findApplication(id);

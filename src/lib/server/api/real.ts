@@ -94,6 +94,11 @@ export const realApi: TalentScoutApi = {
 	},
 	getApplication: (id) => getJson(`/applications/${seg(id)}`),
 	getCv: (id) => send(`/applications/${seg(id)}/cv`),
+	getMessageAudio: (id, messageId, range) =>
+		send(
+			`/applications/${seg(id)}/messages/${seg(messageId)}/audio`,
+			range ? { headers: { Range: range } } : undefined
+		),
 	decide: (id, decision) => postJson(`/applications/${seg(id)}/decision`, decision),
 	resendInvite: (id) => postJson(`/applications/${seg(id)}/resend-invite`),
 
