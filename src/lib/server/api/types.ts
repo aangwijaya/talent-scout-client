@@ -28,7 +28,9 @@ export type ApplicationSummary = Schemas['ApplicationSummary'];
 export type Message = Schemas['Message'];
 export type RecruiterMessage = Schemas['RecruiterMessage'];
 export type MessageEntry = Schemas['MessageEntry'];
+export type MessageAudio = Schemas['MessageAudio'];
 export type Authenticity = Schemas['Authenticity'];
+export type Fluency = Schemas['Fluency'];
 export type Topic = Schemas['Topic'];
 export type Evidence = Schemas['ScoreEvidence'];
 export type Score = Schemas['Score'];
@@ -129,6 +131,8 @@ export interface TalentScoutApi {
 	getApplication(applicationId: string): Promise<ApplicationDetail>;
 	/** Resolves to the raw `application/pdf` response, for a `+server.ts` to stream. */
 	getCv(applicationId: string): Promise<Response>;
+	/** Resolves to the raw audio response (200, or 206 for a `range`), for a `+server.ts` to stream. */
+	getMessageAudio(applicationId: string, messageId: string, range?: string): Promise<Response>;
 	decide(applicationId: string, decision: DecisionRequest): Promise<ApplicationSummary>;
 	resendInvite(applicationId: string): Promise<ResendInviteResponse>;
 

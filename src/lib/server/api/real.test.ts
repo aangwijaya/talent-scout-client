@@ -179,6 +179,18 @@ describe('realApi', () => {
 		expect(await realApi.getCv('a')).toBe(pdf);
 	});
 
+	it('returns the raw audio response and sends Range only when given', async () => {
+		const audio = new Response('opus', { status: 206 });
+		event.fetch.mockResolvedValue(audio);
+		expect(await realApi.getMessageAudio('a/b', 'm', 'bytes=0-1')).toBe(audio);
+		const [url, init] = event.fetch.mock.calls[0];
+		expect(url).toBe('http://api.test/api/v1/applications/a%2Fb/messages/m/audio');
+		expect(new Headers(init?.headers).get('range')).toBe('bytes=0-1');
+		event.fetch.mockResolvedValue(new Response('opus'));
+		await realApi.getMessageAudio('a', 'm');
+		expect(new Headers(event.fetch.mock.calls[1][1]?.headers).get('range')).toBeNull();
+	});
+
 	it('exposes the SSE base URL', () => {
 		expect(realApi.sseBaseUrl()).toBe('http://api.test/api/v1');
 	});

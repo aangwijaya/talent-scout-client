@@ -1,9 +1,12 @@
 <script lang="ts">
 	import Clipboard from '@lucide/svelte/icons/clipboard';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
+	import Mic from '@lucide/svelte/icons/mic';
 	import type { RecruiterMessage, Score, Topic } from '$lib/server/api/types';
+	import AnswerPlayer from './AnswerPlayer.svelte';
 	import { entryLine } from './authenticity';
 	import { evidenceByMessage, groupByTopic, highlight, speakerLabel } from './review';
+	import { answerMode } from './voice-review';
 
 	type Props = {
 		messages: readonly RecruiterMessage[];
@@ -12,13 +15,32 @@
 		applicantName: string;
 		/** The message a "Jump to message" link pointed at; highlighted for 2 seconds. */
 		highlighted: string | null;
+		/** The BFF route that streams a spoken answer's recording. */
+		audioSrc: (messageId: string) => string;
 	};
 
-	let { messages, topics, scores, applicantName, highlighted }: Props = $props();
+	let { messages, topics, scores, applicantName, highlighted, audioSrc }: Props = $props();
 
 	const groups = $derived(groupByTopic(messages, topics));
 	const quotes = $derived(evidenceByMessage(scores));
+	/** "Answer 2" in the player labels counts the applicant's answers only. */
+	const answerNumbers = $derived(
+		new Map(
+			messages.filter(({ role }) => role === 'applicant').map(({ id }, index) => [id, index + 1])
+		)
+	);
+
+	const BOX =
+		'scroll-mt-4 outline-2 outline-offset-2 [overflow-wrap:anywhere] motion-safe:transition-colors';
 </script>
+
+{#snippet answerText(message: RecruiterMessage)}
+	{#each highlight(message.content, quotes.get(message.id) ?? []) as segment, i (i)}
+		{#if segment.quoted}<mark class="border-b-2 border-brand bg-brand/10 text-body"
+				>{segment.text}</mark
+			>{:else}{segment.text}{/if}
+	{/each}
+{/snippet}
 
 <section class="rounded-panel border border-line bg-card" aria-labelledby="transcript-heading">
 	<header
@@ -53,30 +75,64 @@
 			{/if}
 			{#each group.messages as message (message.id)}
 				{@const mine = message.role === 'applicant'}
+				{@const mode = answerMode(message)}
+				{@const lit = highlighted === message.id}
 				<div class={['flex flex-col gap-1', mine ? 'items-end' : 'items-start']}>
 					<p class="text-caption text-helper">{speakerLabel(message, applicantName)}</p>
-					<p
-						id={message.id}
-						tabindex="-1"
-						class={[
-							'max-w-[85%] scroll-mt-4 px-4 py-3 text-base [overflow-wrap:anywhere] whitespace-pre-line text-body outline-2 outline-offset-2 motion-safe:transition-colors',
-							mine
-								? 'rounded-panel rounded-tr-sm bg-wash'
-								: 'rounded-panel rounded-tl-sm border border-line bg-card',
-							highlighted === message.id ? 'bg-warning/10! outline-warning' : 'outline-transparent'
-						]}
-					>
-						{#if mine}
-							{#each highlight(message.content, quotes.get(message.id) ?? []) as segment, i (i)}
-								{#if segment.quoted}<mark class="border-b-2 border-brand bg-brand/10 text-body"
-										>{segment.text}</mark
-									>{:else}{segment.text}{/if}
-							{/each}
-						{:else}
-							{message.content}
-						{/if}
-					</p>
-					{#if mine}
+					{#if mode}
+						{@const spoken = mode.kind === 'spoken'}
+						<div
+							id={message.id}
+							tabindex="-1"
+							class={[
+								'flex w-full max-w-[85%] flex-col gap-2 rounded-panel border border-line bg-card px-4 py-3',
+								BOX,
+								lit ? 'bg-warning/10! outline-warning' : 'outline-transparent'
+							]}
+						>
+							<p class="flex flex-wrap items-center gap-2 text-caption">
+								<span
+									data-mode={mode.kind}
+									class={[
+										'inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium',
+										spoken ? 'bg-wash text-brand' : 'bg-subtle text-muted'
+									]}
+								>
+									{#if spoken}<Mic size={12} aria-hidden="true" />Spoken{:else}<Keyboard
+											size={12}
+											aria-hidden="true"
+										/>Typed{/if}
+								</span>
+								{#if mode.caption}
+									<span class={['text-helper', spoken && 'font-mono']}>{mode.caption}</span>
+								{/if}
+							</p>
+							<p class="text-base whitespace-pre-line text-body">{@render answerText(message)}</p>
+							{#if message.audio}
+								<AnswerPlayer
+									src={audioSrc(message.id)}
+									audio={message.audio}
+									number={answerNumbers.get(message.id) ?? 0}
+								/>
+							{/if}
+						</div>
+					{:else}
+						<p
+							id={message.id}
+							tabindex="-1"
+							class={[
+								'max-w-[85%] px-4 py-3 text-base whitespace-pre-line text-body',
+								BOX,
+								mine
+									? 'rounded-panel rounded-tr-sm bg-wash'
+									: 'rounded-panel rounded-tl-sm border border-line bg-card',
+								lit ? 'bg-warning/10! outline-warning' : 'outline-transparent'
+							]}
+						>
+							{#if mine}{@render answerText(message)}{:else}{message.content}{/if}
+						</p>
+					{/if}
+					{#if mine && mode?.kind !== 'spoken'}
 						{@const line = entryLine(message.entry)}
 						{#if line}
 							<p

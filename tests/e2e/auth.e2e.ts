@@ -55,6 +55,9 @@ test.describe('answer authenticity', () => {
 	const INVITED_SESSION = 'e2e-entry-invited-token';
 	const ASSESSED_APP = 'e2e00000-0000-4000-8000-0000000000a1';
 	const UNASSESSED_APP = 'e2e00000-0000-4000-8000-0000000000a2';
+	const VOICE_APP = 'e2e00000-0000-4000-8000-0000000000a3';
+	const SPOKEN_MESSAGE = 'e2e00000-0000-4000-8000-0000000000d1';
+	const DELETED_MESSAGE = 'e2e00000-0000-4000-8000-0000000000d2';
 	const PASTED = 'I led the migration of our checkout to Svelte 5 and cut drop-off by a third.';
 	const entries = async (request: APIRequestContext) =>
 		(await (await request.get(`${FAKE_API}/__entries`)).json()).received as {
@@ -129,6 +132,46 @@ test.describe('answer authenticity', () => {
 			await expect(node).toBeVisible();
 			await expect(node).toHaveAttribute('aria-label', 'Authenticity, worker, Passed');
 			await expect(page.getByRole('button', { name: /^Recruiter gate\b/ })).toBeVisible();
+		});
+
+		test('the audio route forwards Range and never leaks the API or the token', async ({
+			page
+		}) => {
+			const base = `/dashboard/applications/${VOICE_APP}/messages`;
+			const part = await page.request.get(`${base}/${SPOKEN_MESSAGE}/audio`, {
+				headers: { range: 'bytes=0-3' }
+			});
+			expect(part.status()).toBe(206);
+			const headers = part.headers();
+			expect(headers['content-range']).toBe('bytes 0-3/16');
+			expect(headers['accept-ranges']).toBe('bytes');
+			expect(headers['content-type']).toBe('audio/webm');
+			// The route sends `private, no-store`; `handle` sets plain `no-store` on every dashboard
+			// response, which is as strict.
+			expect(headers['cache-control']).toBe('no-store');
+			expect((await part.body()).byteLength).toBe(4);
+			const { token } = (await (await page.request.get(`${FAKE_API}/__seen`)).json()) as Seen;
+			const sent = JSON.stringify(headers);
+			expect(sent).not.toContain(token);
+			expect(sent).not.toContain(String(FAKE_API_PORT));
+
+			const whole = await page.request.get(`${base}/${SPOKEN_MESSAGE}/audio`);
+			expect(whole.status()).toBe(200);
+			expect((await whole.body()).byteLength).toBe(16);
+
+			const gone = await page.request.get(`${base}/${DELETED_MESSAGE}/audio`);
+			expect(gone.status()).toBe(410);
+			expect(await gone.text()).not.toContain(token);
+		});
+
+		test('a recording deleted after the page loaded turns into the deleted note', async ({
+			page
+		}) => {
+			await page.goto(`/dashboard/applications/${VOICE_APP}`);
+			await page.getByRole('button', { name: 'Play answer 3' }).click();
+			const answer = page.locator('[id$="0000000000d3"]');
+			await expect(answer).toContainText('Recording deleted after 30 days. The transcript stays.');
+			await expect(answer.getByRole('button', { name: /answer 3/ })).toHaveCount(0);
 		});
 
 		test('says "Not assessed" when there is no authenticity result', async ({ page }) => {
