@@ -164,6 +164,16 @@ test.describe('answer authenticity', () => {
 			expect(await gone.text()).not.toContain(token);
 		});
 
+		test('a recording deleted after the page loaded turns into the deleted note', async ({
+			page
+		}) => {
+			await page.goto(`/dashboard/applications/${VOICE_APP}`);
+			await page.getByRole('button', { name: 'Play answer 3' }).click();
+			const answer = page.locator('[id$="0000000000d3"]');
+			await expect(answer).toContainText('Recording deleted after 30 days. The transcript stays.');
+			await expect(answer.getByRole('button', { name: /answer 3/ })).toHaveCount(0);
+		});
+
 		test('says "Not assessed" when there is no authenticity result', async ({ page }) => {
 			await page.goto(`/dashboard/applications/${UNASSESSED_APP}`);
 			const card = page.getByRole('region', { name: 'Answer authenticity' });

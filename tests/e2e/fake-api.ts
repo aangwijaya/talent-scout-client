@@ -244,7 +244,7 @@ const RECORDING = new Uint8Array(16).map((_, i) => i);
 
 function voiceApplication() {
 	const detail = reviewedApplication(VOICE_APP, true);
-	const [question, first, second] = detail.messages;
+	const [question, first, second, third] = detail.messages;
 	const spoken = { pasted_chars: 0, typed_chars: 0, duration_ms: 5_000, mode: 'spoken' };
 	return {
 		...detail,
@@ -255,7 +255,17 @@ function voiceApplication() {
 				entry: spoken,
 				audio: { duration_ms: 4_000, language: 'en', status: 'available' }
 			},
-			{ ...second, entry: spoken, audio: { duration_ms: 3_000, language: 'en', status: 'deleted' } }
+			{
+				...second,
+				entry: spoken,
+				audio: { duration_ms: 3_000, language: 'en', status: 'deleted' }
+			},
+			// Listed as available, but retention deletes it before the recruiter presses Play.
+			{
+				...third,
+				entry: spoken,
+				audio: { duration_ms: 2_000, language: 'en', status: 'available' }
+			}
 		],
 		fluency: null
 	};
@@ -263,7 +273,7 @@ function voiceApplication() {
 
 function audioRoute(messageId: string): Handler {
 	return (req, res) => {
-		if (messageId.endsWith('d2')) {
+		if (/d[23]$/.test(messageId)) {
 			return json(res, 410, { error: { code: 'recording_deleted', message: 'Deleted' } });
 		}
 		const range = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);

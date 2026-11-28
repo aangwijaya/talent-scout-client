@@ -66,11 +66,10 @@
 			applicationId: application.id
 		})
 	);
+	// Root-relative on purpose: `resolve` is page-relative during SSR, and Svelte resets an `<audio>`
+	// src that differs after hydration, which aborts the first Play.
 	const audioSrc = (messageId: string) =>
-		resolve('/dashboard/(recruiter)/applications/[applicationId]/messages/[messageId]/audio', {
-			applicationId: application.id,
-			messageId
-		});
+		`/dashboard/applications/${encodeURIComponent(application.id)}/messages/${encodeURIComponent(messageId)}/audio`;
 	const fluencyCard = $derived(fluencyState(detail));
 	const selfHref = $derived(
 		resolve('/dashboard/(recruiter)/applications/[applicationId]', {
