@@ -172,7 +172,6 @@
 			(value) => (reading = value),
 			() => (canRead = true)
 		);
-		if (question?.complete) reader.read(question.id, question.text);
 		canRead = reader.available;
 	});
 	onDestroy(() => {

@@ -76,7 +76,6 @@ describe('createReader', () => {
 		voices.push(voice('en-GB'));
 		listener();
 		listener();
-		reader.read('q1', 'First?');
 		expect(onVoices).toHaveBeenCalled();
 		expect(synth.spoken.map((u) => (u as unknown as Utterance).text)).toEqual(['First?']);
 	});
