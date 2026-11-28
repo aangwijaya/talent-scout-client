@@ -439,7 +439,7 @@
 				variant="secondary"
 				size="lg"
 				class="w-full whitespace-nowrap"
-				disabled={locked}
+				disabled={locked || budgetSpent}
 				onclick={() => recorder?.rerecord()}
 			>
 				<RefreshCw size={16} aria-hidden="true" />{COPY.rerecord}

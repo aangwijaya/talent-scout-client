@@ -463,6 +463,8 @@ test.describe('voice interview (mock)', () => {
 		// No stop click: the recorder stops by itself at the one second left.
 		await expect(page.getByTestId('transcript')).toContainText(TRANSCRIPT);
 		await expect(page.getByRole('button', { name: 'Send answer' })).toBeEnabled();
+		// No time is left to record again, and a new take would drop the one under review.
+		await expect(page.getByRole('button', { name: 'Re-record' })).toBeDisabled();
 		const form = await sendAnswer(page);
 		expect(entryOf(form)).toMatchObject({ mode: 'spoken' });
 		await expect(page.getByText(TEXT_NOTE)).toBeVisible();
