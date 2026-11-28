@@ -230,3 +230,47 @@ describe('review page, answer authenticity', () => {
 		expect(page(bare)).not.toMatch(/chars · \d+ s/);
 	});
 });
+
+describe('review page, voice session', () => {
+	const voice = fixture('voice');
+
+	it('puts the Spoken English card between the authenticity card and the score cards', () => {
+		const body = page(voice);
+		const scores = body.slice(body.indexOf('id="panel-scores"'));
+		const authenticity = scores.indexOf('Answer authenticity');
+		const card = scores.indexOf('Spoken English');
+		const criterion = scores.indexOf(voice.job.rubric[0].label);
+		expect(authenticity).toBeGreaterThan(-1);
+		expect(card).toBeGreaterThan(authenticity);
+		expect(criterion).toBeGreaterThan(card);
+		expect(scores).toContain('132 wpm');
+	});
+
+	it('shows the mode chips and a player pointed at the BFF audio route', () => {
+		const body = page(voice);
+		const spoken = voice.messages.find(({ audio }) => audio?.status === 'available');
+		expect(body).toContain('data-mode="spoken"');
+		expect(body).toContain('Chose to type');
+		expect(body).toContain(
+			`src="/dashboard/applications/${voice.application.id}/messages/${spoken?.id}/audio"`
+		);
+	});
+
+	it('shows "Not available" after a finished voice run without fluency', () => {
+		const body = page(fixture('voiceDeleted'));
+		expect(body).toContain('Not available');
+		expect(body).toContain('Recording deleted after 30 days. The transcript stays.');
+	});
+
+	it('shows no card in a text session or before the run finishes', () => {
+		expect(page(fixture('review'))).not.toContain('Spoken English');
+		const running = {
+			...voice,
+			fluency: null,
+			graph_run: { id: 'r', status: 'running' as const, cost_usd: 0 }
+		};
+		const body = page(running);
+		expect(body).not.toContain('Spoken English');
+		expect(body).not.toContain('Not available');
+	});
+});

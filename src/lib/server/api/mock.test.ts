@@ -136,6 +136,46 @@ describe('mockApi', () => {
 		expect(mockApi.sseBaseUrl()).toBeNull();
 	});
 
+	it('demos a voice review: mode per answer, a spoken recording and the fluency card', async () => {
+		const detail = await mockApi.getApplication(MOCK_APPLICATION_IDS.voice);
+		expect(detail.fluency).toMatchObject({ spoken_answers: 1, typed_answers: 1 });
+		const answers = detail.messages.filter(({ role }) => role === 'applicant');
+		expect(answers.map(({ entry }) => entry?.mode)).toEqual(['spoken', 'typed']);
+		expect(answers[0].audio?.status).toBe('available');
+		expect(answers[1].entry?.fallback_reason).toBe('chose_text');
+	});
+
+	it('streams a spoken answer with byte ranges', async () => {
+		const detail = await mockApi.getApplication(MOCK_APPLICATION_IDS.voice);
+		const spoken = detail.messages.find(({ audio }) => audio?.status === 'available');
+		if (!spoken) throw new Error('no spoken answer');
+		const whole = await mockApi.getMessageAudio(detail.application.id, spoken.id);
+		expect(whole.status).toBe(200);
+		expect(whole.headers.get('Accept-Ranges')).toBe('bytes');
+		const size = (await whole.arrayBuffer()).byteLength;
+		expect(whole.headers.get('Content-Length')).toBe(String(size));
+
+		const part = await mockApi.getMessageAudio(detail.application.id, spoken.id, 'bytes=0-9');
+		expect(part.status).toBe(206);
+		expect(part.headers.get('Content-Range')).toBe(`bytes 0-9/${size}`);
+		expect((await part.arrayBuffer()).byteLength).toBe(10);
+		const tail = await mockApi.getMessageAudio(detail.application.id, spoken.id, 'bytes=4-');
+		expect(tail.headers.get('Content-Range')).toBe(`bytes 4-${size - 1}/${size}`);
+	});
+
+	it('answers 404 for a typed answer and 410 for a recording that is gone', async () => {
+		const detail = await mockApi.getApplication(MOCK_APPLICATION_IDS.voice);
+		const typed = detail.messages.find(({ entry }) => entry?.mode === 'typed');
+		await expect(
+			mockApi.getMessageAudio(detail.application.id, typed?.id ?? '')
+		).rejects.toMatchObject({ status: 404, code: 'not_found' });
+		const gone = await mockApi.getApplication(MOCK_APPLICATION_IDS.voiceDeleted);
+		const deleted = gone.messages.find(({ audio }) => audio?.status === 'deleted');
+		await expect(
+			mockApi.getMessageAudio(gone.application.id, deleted?.id ?? '')
+		).rejects.toMatchObject({ status: 410, code: 'recording_deleted' });
+	});
+
 	it('runs a voice session: consent on start, a fake transcript sent as the answer', async () => {
 		const invited = await mockApi.getSession(MOCK_TOKENS.voiceInvited);
 		expect(invited.voice).toMatchObject({ recording_consent: null, max_answer_seconds: 120 });
