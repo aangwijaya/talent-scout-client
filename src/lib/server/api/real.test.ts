@@ -43,7 +43,7 @@ describe('realApi', () => {
 		event.fetch.mockImplementation(async () => json(200, {}));
 		await realApi.getPublicJob('j');
 		await realApi.apply('j', new FormData());
-		await realApi.sendMessage('t', 'hello');
+		await realApi.sendMessage('t', { content: 'hello' });
 		expect(event.fetch).toHaveBeenCalledTimes(3);
 		for (const [, init] of event.fetch.mock.calls) {
 			const headers = new Headers(init?.headers);
@@ -55,8 +55,8 @@ describe('realApi', () => {
 	it('sends the answer entry in the message body only when there is one', async () => {
 		event.fetch.mockImplementation(async () => json(200, {}));
 		const entry = { pasted_chars: 40, typed_chars: 2, duration_ms: 1_200 };
-		await realApi.sendMessage('t', 'hello', entry);
-		await realApi.sendMessage('t', 'hi');
+		await realApi.sendMessage('t', { content: 'hello', entry });
+		await realApi.sendMessage('t', { content: 'hi' });
 		const bodies = event.fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
 		expect(bodies).toEqual([{ content: 'hello', entry }, { content: 'hi' }]);
 	});
@@ -64,17 +64,26 @@ describe('realApi', () => {
 	it('creates, edits and suggests with the contract methods and paths', async () => {
 		event.fetch.mockImplementation(async () => json(200, {}));
 		const rubric = [{ key: 'k1', label: 'L1', description: 'description', weight: 1 }];
-		await realApi.createJob({ title: 't', description: 'd', rubric });
-		await realApi.updateJob('a/b', { title: 't' });
+		await realApi.createJob({
+			title: 't',
+			description: 'd',
+			rubric,
+			spoken_english_required: false
+		});
+		await realApi.updateJob('a/b', { title: 't', spoken_english_required: true });
 		await realApi.suggestRubric({ title: 't', description: 'd' });
 		const calls = event.fetch.mock.calls.map(([url, init]) => [url, init?.method, init?.body]);
 		expect(calls).toEqual([
 			[
 				'http://api.test/api/v1/jobs',
 				'POST',
-				JSON.stringify({ title: 't', description: 'd', rubric })
+				JSON.stringify({ title: 't', description: 'd', rubric, spoken_english_required: false })
 			],
-			['http://api.test/api/v1/jobs/a%2Fb', 'PATCH', '{"title":"t"}'],
+			[
+				'http://api.test/api/v1/jobs/a%2Fb',
+				'PATCH',
+				'{"title":"t","spoken_english_required":true}'
+			],
 			['http://api.test/api/v1/jobs/rubric-suggestion', 'POST', '{"title":"t","description":"d"}']
 		]);
 	});
@@ -93,7 +102,7 @@ describe('realApi', () => {
 
 	it('sends JSON bodies and the status filter', async () => {
 		event.fetch.mockImplementation(async () => json(200, { items: [] }));
-		await realApi.sendMessage('t', 'hello');
+		await realApi.sendMessage('t', { content: 'hello' });
 		const [, init] = event.fetch.mock.calls[0];
 		expect(init?.method).toBe('POST');
 		expect(init?.body).toBe('{"content":"hello"}');
@@ -170,7 +179,60 @@ describe('realApi', () => {
 		expect(await realApi.getCv('a')).toBe(pdf);
 	});
 
+	it('returns the raw audio response and sends Range only when given', async () => {
+		const audio = new Response('opus', { status: 206 });
+		event.fetch.mockResolvedValue(audio);
+		expect(await realApi.getMessageAudio('a/b', 'm', 'bytes=0-1')).toBe(audio);
+		const [url, init] = event.fetch.mock.calls[0];
+		expect(url).toBe('http://api.test/api/v1/applications/a%2Fb/messages/m/audio');
+		expect(new Headers(init?.headers).get('range')).toBe('bytes=0-1');
+		event.fetch.mockResolvedValue(new Response('opus'));
+		await realApi.getMessageAudio('a', 'm');
+		expect(new Headers(event.fetch.mock.calls[1][1]?.headers).get('range')).toBeNull();
+	});
+
 	it('exposes the SSE base URL', () => {
 		expect(realApi.sseBaseUrl()).toBe('http://api.test/api/v1');
+	});
+
+	it('starts with recording_consent only when it is given', async () => {
+		event.fetch.mockImplementation(async () => json(200, {}));
+		await realApi.startSession('t', true);
+		await realApi.startSession('t', false);
+		await realApi.startSession('t');
+		const bodies = event.fetch.mock.calls.map(([, init]) => init?.body);
+		expect(bodies).toEqual([
+			'{"recording_consent":true}',
+			'{"recording_consent":false}',
+			undefined
+		]);
+		expect(event.fetch.mock.calls[0][0]).toBe('http://api.test/api/v1/sessions/t/start');
+	});
+
+	it('posts a spoken answer as audio_id and entry, without any content', async () => {
+		event.fetch.mockImplementation(async () => json(202, {}));
+		const entry = {
+			pasted_chars: 0,
+			typed_chars: 0,
+			duration_ms: 20_000,
+			mode: 'spoken' as const,
+			start_latency_ms: 900,
+			speaking_ms: 17_500,
+			rerecord_count: 1
+		};
+		await realApi.sendMessage('t', { audio_id: 'a1', entry });
+		const body = JSON.parse(String(event.fetch.mock.calls[0][1]?.body));
+		expect(body).toEqual({ audio_id: 'a1', entry });
+	});
+
+	it('uploads a recording as multipart to the session audio path', async () => {
+		event.fetch.mockResolvedValue(json(200, { audio_id: 'a1', transcript: 'hi' }));
+		const form = new FormData();
+		form.set('audio', new File([new Uint8Array(4)], 'answer.webm', { type: 'audio/webm' }));
+		await expect(realApi.uploadAudio('a/b', form)).resolves.toMatchObject({ audio_id: 'a1' });
+		const [url, init] = event.fetch.mock.calls[0];
+		expect(url).toBe('http://api.test/api/v1/sessions/a%2Fb/audio');
+		expect(init?.method).toBe('POST');
+		expect(init?.body).toBe(form);
 	});
 });

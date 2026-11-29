@@ -41,6 +41,7 @@ type FakeJob = {
 	description: string;
 	rubric: Criterion[];
 	status: 'open' | 'closed';
+	spoken_english_required: boolean;
 	apply_url: string;
 	application_count: number;
 	created_at: string;
@@ -72,6 +73,7 @@ const SUGGESTION: Criterion[] = [
 const editor = {
 	jobs: [] as FakeJob[],
 	suggestLimited: false,
+	suggestSpoken: false,
 	lastCreate: null as unknown,
 	lastPatch: null as unknown
 };
@@ -84,6 +86,7 @@ function fakeJob(id: string, title: string, fields: Partial<FakeJob> = {}): Fake
 		description: `${title} builds the product with a small team. `.repeat(3),
 		rubric: SUGGESTION,
 		status: 'open',
+		spoken_english_required: false,
 		apply_url: `http://localhost/apply/${id}`,
 		application_count: 0,
 		created_at: now,
@@ -92,13 +95,19 @@ function fakeJob(id: string, title: string, fields: Partial<FakeJob> = {}): Fake
 	};
 }
 
-function resetEditor({ count = 1, applicants = 0, suggest_limited = false } = {}): void {
+function resetEditor({
+	count = 1,
+	applicants = 0,
+	suggest_limited = false,
+	suggest_spoken = false
+} = {}): void {
 	editor.jobs = Array.from({ length: count }, (_, i) =>
 		i === 0
 			? fakeJob(SEED_JOB_ID, 'Seeded Engineer', { application_count: applicants })
 			: fakeJob(crypto.randomUUID(), `Filler job ${i}`)
 	);
 	editor.suggestLimited = suggest_limited;
+	editor.suggestSpoken = suggest_spoken;
 	editor.lastCreate = null;
 	editor.lastPatch = null;
 }
@@ -153,7 +162,8 @@ function entrySession(active: boolean) {
 		topic_count: active ? 2 : null,
 		question_count: active ? 1 : 0,
 		max_questions: 6,
-		current_topic: active ? { position: 1, total: 2, title: 'Shipping' } : null
+		current_topic: active ? { position: 1, total: 2, title: 'Shipping' } : null,
+		voice: null
 	};
 }
 
@@ -165,7 +175,8 @@ function reviewedApplication(id: string, assessed: boolean) {
 		topic_id: TOPIC_ID,
 		content,
 		created_at: `2026-11-05T14:0${n}:00Z`,
-		entry
+		entry,
+		audio: null
 	});
 	return {
 		application: {
@@ -195,7 +206,7 @@ function reviewedApplication(id: string, assessed: boolean) {
 			}
 		],
 		messages: [
-			{ ...question, entry: null },
+			{ ...question, entry: null, audio: null },
 			answer(1, 'I rebuilt the checkout flow and measured the drop-off.', {
 				pasted_chars: 412,
 				typed_chars: 3,
@@ -223,6 +234,60 @@ function reviewedApplication(id: string, assessed: boolean) {
 					assessed_at: '2026-11-05T14:12:00Z'
 				}
 			: null
+	};
+}
+
+// A voice review (server#99, server#115) for `auth.e2e.ts`: answer d1 is a 16-byte recording,
+// d2's recording was deleted. Ids are repeated in that file.
+const VOICE_APP = 'e2e00000-0000-4000-8000-0000000000a3';
+const RECORDING = new Uint8Array(16).map((_, i) => i);
+
+function voiceApplication() {
+	const detail = reviewedApplication(VOICE_APP, true);
+	const [question, first, second, third] = detail.messages;
+	const spoken = { pasted_chars: 0, typed_chars: 0, duration_ms: 5_000, mode: 'spoken' };
+	return {
+		...detail,
+		messages: [
+			question,
+			{
+				...first,
+				entry: spoken,
+				audio: { duration_ms: 4_000, language: 'en', status: 'available' }
+			},
+			{
+				...second,
+				entry: spoken,
+				audio: { duration_ms: 3_000, language: 'en', status: 'deleted' }
+			},
+			// Listed as available, but retention deletes it before the recruiter presses Play.
+			{
+				...third,
+				entry: spoken,
+				audio: { duration_ms: 2_000, language: 'en', status: 'available' }
+			}
+		],
+		fluency: null
+	};
+}
+
+function audioRoute(messageId: string): Handler {
+	return (req, res) => {
+		if (/d[23]$/.test(messageId)) {
+			return json(res, 410, { error: { code: 'recording_deleted', message: 'Deleted' } });
+		}
+		const range = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
+		const start = range ? Number(range[1]) : 0;
+		const end = range?.[2] ? Number(range[2]) : RECORDING.length - 1;
+		const body = RECORDING.slice(start, end + 1);
+		res.writeHead(range ? 206 : 200, {
+			'content-type': 'audio/webm',
+			'accept-ranges': 'bytes',
+			'content-length': String(body.length),
+			'x-upstream-url': `http://localhost${req.url}`,
+			...(range ? { 'content-range': `bytes ${start}-${end}/${RECORDING.length}` } : {})
+		});
+		res.end(body);
 	};
 }
 
@@ -341,6 +406,21 @@ function authenticityRoute(method: string, path: string): Handler | null {
 			return json(res, 202, { message, awaiting: 'assistant' });
 		};
 	}
+	// A spoken answer (FR-16): any recording "transcribes" to the same fake text.
+	if (method === 'POST' && path === `${session}/audio`) {
+		return (req, res) => {
+			req.resume();
+			req.on('end', () =>
+				json(res, 200, {
+					audio_id: crypto.randomUUID(),
+					transcript: 'A fake transcript of the recorded answer.',
+					language: 'en',
+					duration_ms: 3000,
+					stored: true
+				})
+			);
+		};
+	}
 	// The browser opens this stream itself (cross-origin); it stays open and quiet.
 	if (method === 'GET' && (path === `${session}/events` || path === `${invited}/events`)) {
 		return (_, res) => {
@@ -373,7 +453,12 @@ function authenticityRoute(method: string, path: string): Handler | null {
 			res.end();
 		};
 	}
+	const audio = path.match(/^\/api\/v1\/applications\/([^/]+)\/messages\/([^/]+)\/audio$/);
+	if (method === 'GET' && audio?.[1] === VOICE_APP) return audioRoute(audio[2]);
 	const app = path.match(/^\/api\/v1\/applications\/([^/]+)$/)?.[1];
+	if (method === 'GET' && app === VOICE_APP) {
+		return (_, res) => json(res, 200, voiceApplication());
+	}
 	if (method === 'GET' && (app === ASSESSED_APP || app === UNASSESSED_APP)) {
 		return (_, res) => json(res, 200, reviewedApplication(app, app === ASSESSED_APP));
 	}
@@ -428,15 +513,22 @@ createServer(async (req, res) => {
 			const error = { code: 'rate_limited', message: 'Suggestion limit reached' };
 			return json(res, 429, { error }, { 'retry-after': '125' });
 		}
-		return json(res, 200, { rubric: SUGGESTION });
+		// The reason carries markup so the editor test sees it rendered as text.
+		return json(res, 200, {
+			rubric: SUGGESTION,
+			spoken_english_required: editor.suggestSpoken,
+			spoken_english_reason: editor.suggestSpoken
+				? '<b>Daily calls</b> with customers in English.'
+				: 'The role is written work.'
+		});
 	}
 	const jobPath = path.match(/^\/api\/v1\/jobs\/([^/]+)(\/public|\/applications)?$/);
 	const job = editor.jobs.find(({ id }) => id === jobPath?.[1]);
 	if (jobPath && job) {
 		if (jobPath[2] === '/applications') return json(res, 200, { items: [], next_cursor: null });
 		if (jobPath[2] === '/public') {
-			const { id, title, description, status } = job;
-			return json(res, 200, { id, title, description, status });
+			const { id, title, description, status, spoken_english_required } = job;
+			return json(res, 200, { id, title, description, status, spoken_english_required });
 		}
 		if (req.method === 'PATCH') {
 			const patch = await readJson(req);

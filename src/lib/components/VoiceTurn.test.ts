@@ -1,0 +1,55 @@
+import { render } from 'svelte/server';
+import { describe, expect, it } from 'vitest';
+import { createEntryCounter } from './entry-counter';
+import VoiceTurn from './VoiceTurn.svelte';
+
+const QUESTION = 'Tell me about a project you led.';
+
+function renderTurn(complete: boolean) {
+	return render(VoiceTurn, {
+		props: {
+			voice: {
+				max_answer_seconds: 120,
+				max_total_seconds: 1200,
+				used_seconds: 0,
+				recording_consent: true
+			},
+			question: { id: 'q1', text: complete ? QUESTION : 'Tell me about', complete },
+			locked: !complete,
+			reconnecting: false,
+			typing: null,
+			draft: '',
+			entry: createEntryCounter(),
+			uploadUrl: '/s/x/audio',
+			submit: () => {},
+			onended: () => {}
+		}
+	}).body;
+}
+
+const announcer = (body: string) =>
+	body.match(/<p[^>]*data-testid="question-announcer"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? null;
+
+describe('VoiceTurn question announcement', () => {
+	it('keeps the streaming question box out of the live regions', () => {
+		const body = renderTurn(false);
+		expect(body).not.toMatch(/aria-live="[^"]*"[^>]*>\s*<p class="whitespace-pre-wrap"/);
+		expect(
+			announcer(body)
+				?.replace(/<!--[^>]*-->/g, '')
+				.trim()
+		).toBe('');
+	});
+
+	it('announces the question once, politely, after it completes', () => {
+		const body = renderTurn(true);
+		expect(body).toMatch(
+			/<p[^>]*class="sr-only"[^>]*aria-live="polite"[^>]*data-testid="question-announcer"/
+		);
+		expect(
+			announcer(body)
+				?.replace(/<!--[^>]*-->/g, '')
+				.trim()
+		).toBe(QUESTION);
+	});
+});

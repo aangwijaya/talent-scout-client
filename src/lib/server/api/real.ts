@@ -94,14 +94,24 @@ export const realApi: TalentScoutApi = {
 	},
 	getApplication: (id) => getJson(`/applications/${seg(id)}`),
 	getCv: (id) => send(`/applications/${seg(id)}/cv`),
+	getMessageAudio: (id, messageId, range) =>
+		send(
+			`/applications/${seg(id)}/messages/${seg(messageId)}/audio`,
+			range ? { headers: { Range: range } } : undefined
+		),
 	decide: (id, decision) => postJson(`/applications/${seg(id)}/decision`, decision),
 	resendInvite: (id) => postJson(`/applications/${seg(id)}/resend-invite`),
 
 	getSession: (token) => getJson(`/sessions/${seg(token)}`),
-	startSession: (token) => postJson(`/sessions/${seg(token)}/start`),
+	startSession: (token, recordingConsent) =>
+		postJson(
+			`/sessions/${seg(token)}/start`,
+			recordingConsent === undefined ? undefined : { recording_consent: recordingConsent }
+		),
 	listMessages: (token) => getJson(`/sessions/${seg(token)}/messages`),
-	sendMessage: (token, content, entry) =>
-		postJson(`/sessions/${seg(token)}/messages`, entry ? { content, entry } : { content }),
+	sendMessage: (token, body) => postJson(`/sessions/${seg(token)}/messages`, body),
+	uploadAudio: async (token, form) =>
+		(await send(`/sessions/${seg(token)}/audio`, { method: 'POST', body: form })).json(),
 	retrySession: (token) => postJson(`/sessions/${seg(token)}/retry`),
 
 	getGraphRun: (runId) => getJson(`/graph-runs/${seg(runId)}`),

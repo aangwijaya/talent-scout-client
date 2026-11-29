@@ -28,7 +28,9 @@ export type ApplicationSummary = Schemas['ApplicationSummary'];
 export type Message = Schemas['Message'];
 export type RecruiterMessage = Schemas['RecruiterMessage'];
 export type MessageEntry = Schemas['MessageEntry'];
+export type MessageAudio = Schemas['MessageAudio'];
 export type Authenticity = Schemas['Authenticity'];
+export type Fluency = Schemas['Fluency'];
 export type Topic = Schemas['Topic'];
 export type Evidence = Schemas['ScoreEvidence'];
 export type Score = Schemas['Score'];
@@ -43,13 +45,13 @@ export type SseTokenResponse = Schemas['SSETokenResponse'];
 export type ApplyResponse = Schemas['ApplyResponse'];
 export type DecisionRequest = Schemas['DecisionRequest'];
 export type ResendInviteResponse = Schemas['ResendInviteResponse'];
+export type SendMessageRequest = Schemas['SendMessageRequest'];
 export type SendMessageResponse = Schemas['SendMessageResponse'];
+export type VoiceSession = Schemas['VoiceSession'];
+export type AudioUploadResponse = Schemas['AudioUploadResponse'];
+export type FallbackReason = NonNullable<MessageEntry['fallback_reason']>;
 export type RetryResponse = Schemas['RetryResponse'];
-// openapi-typescript makes a field with a default required, but the contract lets a client leave
-// `spoken_english_required` out (default false). Leaving it out also keeps job creation working
-// against a server without the voice fields yet: the API rejects unknown fields.
-export type JobCreateRequest = Omit<Schemas['JobCreateRequest'], 'spoken_english_required'> &
-	Partial<Pick<Schemas['JobCreateRequest'], 'spoken_english_required'>>;
+export type JobCreateRequest = Schemas['JobCreateRequest'];
 export type JobUpdateRequest = Schemas['JobUpdateRequest'];
 export type RubricSuggestionRequest = Schemas['RubricSuggestionRequest'];
 export type RubricSuggestionResponse = Schemas['RubricSuggestionResponse'];
@@ -129,13 +131,19 @@ export interface TalentScoutApi {
 	getApplication(applicationId: string): Promise<ApplicationDetail>;
 	/** Resolves to the raw `application/pdf` response, for a `+server.ts` to stream. */
 	getCv(applicationId: string): Promise<Response>;
+	/** Resolves to the raw audio response (200, or 206 for a `range`), for a `+server.ts` to stream. */
+	getMessageAudio(applicationId: string, messageId: string, range?: string): Promise<Response>;
 	decide(applicationId: string, decision: DecisionRequest): Promise<ApplicationSummary>;
 	resendInvite(applicationId: string): Promise<ResendInviteResponse>;
 
 	getSession(token: string): Promise<SessionInfo>;
-	startSession(token: string): Promise<SessionInfo>;
+	/** `recordingConsent` is sent only when given: a voice session requires it, a text one ignores it. */
+	startSession(token: string, recordingConsent?: boolean): Promise<SessionInfo>;
 	listMessages(token: string): Promise<MessageList>;
-	sendMessage(token: string, content: string, entry?: MessageEntry): Promise<SendMessageResponse>;
+	/** A typed answer (`content`) or a spoken one (`audio_id`, never the transcript). */
+	sendMessage(token: string, body: SendMessageRequest): Promise<SendMessageResponse>;
+	/** `form` carries the multipart field `audio` (≤ 1 MB). */
+	uploadAudio(token: string, form: FormData): Promise<AudioUploadResponse>;
 	retrySession(token: string): Promise<RetryResponse>;
 
 	getGraphRun(runId: string): Promise<GraphRun>;

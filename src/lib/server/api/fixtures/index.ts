@@ -13,8 +13,10 @@ import type {
 	ApplicationStatus,
 	ApplicationSummary,
 	Authenticity,
+	Fluency,
 	GraphRun,
 	Job,
+	MessageAudio,
 	MessageEntry,
 	NodeId,
 	NodeStatus,
@@ -31,6 +33,8 @@ const LATER = '2026-11-11T06:00:00Z';
 
 export const MOCK_JOB_ID = '3fa85f64-5717-4562-b3fc-2c963f66afa6';
 export const MOCK_CLOSED_JOB_ID = '5ab27c91-6e34-4d18-a2f0-9d1c3e5b7a60';
+/** The one mock job with a spoken English interview. */
+export const MOCK_SPOKEN_JOB_ID = '8d0f5b2e-3c41-4a7e-9b6d-2e7f1a4c9d35';
 
 export const MOCK_PASSWORD = 'mock-password';
 export const MOCK_ACCESS_TOKEN = 'mock-access-token';
@@ -41,8 +45,19 @@ export const MOCK_TOKENS = {
 	invited: 'mock-invited',
 	active: 'mock-active',
 	expired: 'mock-expired',
-	completed: 'mock-completed'
+	completed: 'mock-completed',
+	/** A voice interview (FR-16): `voice` is set, consent not given yet. */
+	voiceInvited: 'mock-voice-invited',
+	voiceActive: 'mock-voice-active',
+	/** Voice, invited, with one second of recording time left. */
+	voiceLowBudget: 'mock-voice-low-budget',
+	/** Voice, invited; every upload answers 409 `audio_budget_exceeded`. */
+	voiceBudgetRefused: 'mock-voice-budget-refused'
 } as const;
+
+/** What the mock "heard" in every recording; stateless, so every upload gets the same text. */
+export const MOCK_TRANSCRIPT =
+	'I led the move of our checkout to Svelte, and I kept the old flow running until the new one matched it.';
 
 export const MOCK_APPLICATION_IDS = {
 	review: '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d',
@@ -50,7 +65,11 @@ export const MOCK_APPLICATION_IDS = {
 	invited: '6ec0bd7f-11c0-43da-975e-2a8ad9ebae0b',
 	inSession: '7d444840-9dc0-41d8-b6f8-0a2c1d7e5f40',
 	shortlisted: '110ec58a-a0f2-4ac4-8393-c866d813b8d1',
-	failed: 'c9bf9e57-1685-4c89-bafb-ff5af830be8a'
+	failed: 'c9bf9e57-1685-4c89-bafb-ff5af830be8a',
+	/** Voice session with a fluency assessment and a playable spoken answer. */
+	voice: 'e1a7c3f0-5b2d-4c8e-9f16-3d2a8b7c4e51',
+	/** Voice session whose recording was deleted and whose fluency check did not finish. */
+	voiceDeleted: 'f2b8d4a1-6c3e-4d9f-8a27-4e3b9c8d5f62'
 } as const;
 
 const rubric: RubricCriterion[] = [
@@ -98,6 +117,8 @@ export const suggestedRubric: RubricCriterion[] = [
 
 const jobDescription =
 	'Build the recruiter dashboard and applicant chat in SvelteKit, and own frontend quality with the team.';
+const spokenJobDescription =
+	'Lead onboarding calls with customers across time zones, in English, and turn their feedback into product requests.';
 
 export const jobs: Job[] = [
 	{
@@ -108,7 +129,19 @@ export const jobs: Job[] = [
 		status: 'open',
 		spoken_english_required: false,
 		apply_url: `https://talentscout-id.vercel.app/apply/${MOCK_JOB_ID}`,
-		application_count: 6,
+		application_count: 8,
+		created_at: CREATED_AT,
+		updated_at: CREATED_AT
+	},
+	{
+		id: MOCK_SPOKEN_JOB_ID,
+		title: 'Customer Success Lead',
+		description: spokenJobDescription,
+		rubric,
+		status: 'open',
+		spoken_english_required: true,
+		apply_url: `https://talentscout-id.vercel.app/apply/${MOCK_SPOKEN_JOB_ID}`,
+		application_count: 0,
 		created_at: CREATED_AT,
 		updated_at: CREATED_AT
 	}
@@ -121,6 +154,13 @@ export const publicJobs: PublicJob[] = [
 		description: jobDescription,
 		status: 'open',
 		spoken_english_required: false
+	},
+	{
+		id: MOCK_SPOKEN_JOB_ID,
+		title: 'Customer Success Lead',
+		description: spokenJobDescription,
+		status: 'open',
+		spoken_english_required: true
 	},
 	{
 		id: MOCK_CLOSED_JOB_ID,
@@ -242,7 +282,7 @@ const ENTRIES: Record<string, MessageEntry> = {
 };
 
 const withEntry = (messages: typeof mockMessages) =>
-	messages.map((message) => ({ ...message, entry: ENTRIES[message.id] ?? null }));
+	messages.map((message) => ({ ...message, entry: ENTRIES[message.id] ?? null, audio: null }));
 
 /** What the authenticity node of the matching replay reports (`level=` in its output_summary). */
 const likelyAuthenticity: Authenticity = {
@@ -267,6 +307,47 @@ const finishedRun = (id: string, authenticity: Authenticity) => ({
 	graph_run: { id, status: 'succeeded' as const, cost_usd: 0.0041 },
 	authenticity
 });
+
+/** A voice session (server#99): the first answer spoken, the second typed by choice. */
+const voiceMessages = (recording: MessageAudio['status']) =>
+	mockMessages.map((message) => {
+		if (message.id === firstAnswer.id) {
+			return {
+				...message,
+				entry: {
+					pasted_chars: 0,
+					typed_chars: 0,
+					duration_ms: 44_000,
+					mode: 'spoken' as const,
+					start_latency_ms: 900,
+					speaking_ms: 42_000,
+					rerecord_count: 0
+				},
+				audio: { duration_ms: 42_000, language: 'en', status: recording }
+			};
+		}
+		if (message.id === secondAnswer.id) {
+			const entry = { ...ENTRIES[secondAnswer.id], mode: 'typed' as const };
+			return {
+				...message,
+				entry: { ...entry, fallback_reason: 'chose_text' as const },
+				audio: null
+			};
+		}
+		return { ...message, entry: null, audio: null };
+	});
+
+const fluency: Fluency = {
+	words_per_minute: 132.4,
+	pause_ratio: 0.18,
+	filler_rate: 0.03,
+	transcript_confidence: 0.94,
+	languages: ['en'],
+	summary: 'Spoke at an easy pace with few fillers; the transcript was clear throughout.',
+	spoken_answers: 1,
+	typed_answers: 1,
+	assessed_at: '2026-11-04T06:31:50Z'
+};
 
 export const applications: ApplicationDetail[] = [
 	detail(summary(MOCK_APPLICATION_IDS.review, 'Rani Putri', 'review', 'completed', 3.4), {
@@ -313,6 +394,18 @@ export const applications: ApplicationDetail[] = [
 	detail(summary(MOCK_APPLICATION_IDS.failed, 'Adi Nugroho', 'failed', 'completed', null), {
 		session: endedSession('failed'),
 		graph_run: { id: MOCK_PLANNER_FAILED_RUN_ID, status: 'failed', cost_usd: 0.0008 }
+	}),
+	detail(summary(MOCK_APPLICATION_IDS.voice, 'Lina Kusuma', 'review', 'completed', 3.4), {
+		...finishedRun(MOCK_RUN_ID, likelyAuthenticity),
+		messages: voiceMessages('available'),
+		scores: [...validScores, systemDesignValid],
+		fluency
+	}),
+	detail(summary(MOCK_APPLICATION_IDS.voiceDeleted, 'Eko Wibowo', 'review', 'completed', 3.4), {
+		...finishedRun(MOCK_RUN_ID, likelyAuthenticity),
+		messages: voiceMessages('deleted'),
+		scores: [...validScores, systemDesignValid],
+		fluency: null
 	})
 ];
 

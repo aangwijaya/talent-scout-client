@@ -5,6 +5,7 @@ import {
 	MOCK_CLOSED_JOB_ID,
 	MOCK_JOB_ID,
 	MOCK_PASSWORD,
+	MOCK_SPOKEN_JOB_ID,
 	MOCK_TOKENS
 } from './fixtures';
 import { mockApi } from './mock';
@@ -39,6 +40,14 @@ describe('mockApi', () => {
 		const { items } = await mockApi.listApplications(MOCK_JOB_ID, { status: 'review' });
 		expect(items.length).toBeGreaterThan(0);
 		expect(items.every(({ status }) => status === 'review')).toBe(true);
+	});
+
+	it("lists only the job's own applicants", async () => {
+		const { items } = await mockApi.listApplications(MOCK_JOB_ID);
+		expect(items.length).toBeGreaterThan(0);
+		expect(items.every(({ job_id }) => job_id === MOCK_JOB_ID)).toBe(true);
+		const spoken = await mockApi.listApplications(MOCK_SPOKEN_JOB_ID);
+		expect(spoken.items).toEqual([]);
 	});
 
 	it('maps session tokens to the contract states', async () => {
@@ -125,5 +134,68 @@ describe('mockApi', () => {
 		const cv = await mockApi.getCv(MOCK_APPLICATION_IDS.review);
 		expect(cv.headers.get('Content-Type')).toBe('application/pdf');
 		expect(mockApi.sseBaseUrl()).toBeNull();
+	});
+
+	it('demos a voice review: mode per answer, a spoken recording and the fluency card', async () => {
+		const detail = await mockApi.getApplication(MOCK_APPLICATION_IDS.voice);
+		expect(detail.fluency).toMatchObject({ spoken_answers: 1, typed_answers: 1 });
+		const answers = detail.messages.filter(({ role }) => role === 'applicant');
+		expect(answers.map(({ entry }) => entry?.mode)).toEqual(['spoken', 'typed']);
+		expect(answers[0].audio?.status).toBe('available');
+		expect(answers[1].entry?.fallback_reason).toBe('chose_text');
+	});
+
+	it('streams a spoken answer with byte ranges', async () => {
+		const detail = await mockApi.getApplication(MOCK_APPLICATION_IDS.voice);
+		const spoken = detail.messages.find(({ audio }) => audio?.status === 'available');
+		if (!spoken) throw new Error('no spoken answer');
+		const whole = await mockApi.getMessageAudio(detail.application.id, spoken.id);
+		expect(whole.status).toBe(200);
+		expect(whole.headers.get('Accept-Ranges')).toBe('bytes');
+		const size = (await whole.arrayBuffer()).byteLength;
+		expect(whole.headers.get('Content-Length')).toBe(String(size));
+
+		const part = await mockApi.getMessageAudio(detail.application.id, spoken.id, 'bytes=0-9');
+		expect(part.status).toBe(206);
+		expect(part.headers.get('Content-Range')).toBe(`bytes 0-9/${size}`);
+		expect((await part.arrayBuffer()).byteLength).toBe(10);
+		const tail = await mockApi.getMessageAudio(detail.application.id, spoken.id, 'bytes=4-');
+		expect(tail.headers.get('Content-Range')).toBe(`bytes 4-${size - 1}/${size}`);
+	});
+
+	it('answers 404 for a typed answer and 410 for a recording that is gone', async () => {
+		const detail = await mockApi.getApplication(MOCK_APPLICATION_IDS.voice);
+		const typed = detail.messages.find(({ entry }) => entry?.mode === 'typed');
+		await expect(
+			mockApi.getMessageAudio(detail.application.id, typed?.id ?? '')
+		).rejects.toMatchObject({ status: 404, code: 'not_found' });
+		const gone = await mockApi.getApplication(MOCK_APPLICATION_IDS.voiceDeleted);
+		const deleted = gone.messages.find(({ audio }) => audio?.status === 'deleted');
+		await expect(
+			mockApi.getMessageAudio(gone.application.id, deleted?.id ?? '')
+		).rejects.toMatchObject({ status: 410, code: 'recording_deleted' });
+	});
+
+	it('runs a voice session: consent on start, a fake transcript sent as the answer', async () => {
+		const invited = await mockApi.getSession(MOCK_TOKENS.voiceInvited);
+		expect(invited.voice).toMatchObject({ recording_consent: null, max_answer_seconds: 120 });
+		expect((await mockApi.getSession(MOCK_TOKENS.invited)).voice).toBeNull();
+		const started = await mockApi.startSession(MOCK_TOKENS.voiceInvited, false);
+		expect(started.voice?.recording_consent).toBe(false);
+		const audio = new FormData();
+		audio.set('audio', new File([new Uint8Array(4)], 'answer.webm', { type: 'audio/webm' }));
+		const upload = await mockApi.uploadAudio(MOCK_TOKENS.voiceActive, audio);
+		expect(upload.transcript.length).toBeGreaterThan(0);
+		const { message } = await mockApi.sendMessage(MOCK_TOKENS.voiceActive, {
+			audio_id: upload.audio_id
+		});
+		expect(message.content).toBe(upload.transcript);
+	});
+
+	it('refuses an upload for a text session', async () => {
+		await expect(mockApi.uploadAudio(MOCK_TOKENS.active, new FormData())).rejects.toMatchObject({
+			status: 409,
+			code: 'invalid_state'
+		});
 	});
 });

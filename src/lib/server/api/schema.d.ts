@@ -505,8 +505,8 @@ export interface components {
 		};
 		RubricSuggestionResponse: {
 			rubric: components['schemas']['RubricCriterion'][];
-			spoken_english_required?: boolean;
-			spoken_english_reason?: string;
+			spoken_english_required: boolean;
+			spoken_english_reason: string;
 		};
 		PublicJob: {
 			/** Format: uuid */
@@ -574,7 +574,7 @@ export interface components {
 		};
 		RecruiterMessage: components['schemas']['Message'] & {
 			entry: components['schemas']['MessageEntry'] | null;
-			audio?: components['schemas']['MessageAudio'] | null;
+			audio: components['schemas']['MessageAudio'] | null;
 		};
 		MessageAudio: {
 			duration_ms: number;
@@ -719,7 +719,7 @@ export interface components {
 			question_count: number;
 			max_questions: number;
 			current_topic: components['schemas']['CurrentTopic'] | null;
-			voice?: components['schemas']['VoiceSession'] | null;
+			voice: components['schemas']['VoiceSession'] | null;
 		};
 		StartSessionRequest: {
 			recording_consent?: boolean;
@@ -1292,6 +1292,19 @@ export interface operations {
 			/** @description Spoken answer recording in its uploaded format. */
 			200: {
 				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'audio/webm': string;
+					'audio/ogg': string;
+					'audio/mp4': string;
+				};
+			};
+			/** @description A byte range of the spoken answer recording. */
+			206: {
+				headers: {
+					/** @description The byte range returned. */
+					'Content-Range'?: string;
 					[name: string]: unknown;
 				};
 				content: {

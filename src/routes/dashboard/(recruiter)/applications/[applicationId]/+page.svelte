@@ -14,8 +14,10 @@
 	import Button from '$lib/components/Button.svelte';
 	import CopyButton from '$lib/components/CopyButton.svelte';
 	import ScoreCard from '$lib/components/ScoreCard.svelte';
+	import SpokenEnglishCard from '$lib/components/SpokenEnglishCard.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import Transcript from '$lib/components/Transcript.svelte';
+	import { fluencyState } from '$lib/components/voice-review';
 	import { formatDate, formatScore } from '$lib/components/format';
 	import {
 		canDecide,
@@ -64,6 +66,11 @@
 			applicationId: application.id
 		})
 	);
+	// Root-relative on purpose: `resolve` is page-relative during SSR, and Svelte resets an `<audio>`
+	// src that differs after hydration, which aborts the first Play.
+	const audioSrc = (messageId: string) =>
+		`/dashboard/applications/${encodeURIComponent(application.id)}/messages/${encodeURIComponent(messageId)}/audio`;
+	const fluencyCard = $derived(fluencyState(detail));
 	const selfHref = $derived(
 		resolve('/dashboard/(recruiter)/applications/[applicationId]', {
 			applicationId: application.id
@@ -442,6 +449,7 @@
 				scores={detail.scores}
 				applicantName={application.name}
 				{highlighted}
+				{audioSrc}
 			/>
 		{:else if status === 'applied' || status === 'invited'}
 			<div
@@ -493,6 +501,7 @@
 					scores={detail.scores}
 					applicantName={application.name}
 					{highlighted}
+					{audioSrc}
 				/>
 			</div>
 
@@ -545,6 +554,11 @@
 					<div class="max-lg:order-first">
 						<AuthenticityCard authenticity={detail.authenticity} />
 					</div>
+					{#if fluencyCard}
+						<div class="max-lg:order-first">
+							<SpokenEnglishCard fluency={detail.fluency ?? null} />
+						</div>
+					{/if}
 					{#each detail.job.rubric as criterion (criterion.key)}
 						<ScoreCard {criterion} score={scoreByKey.get(criterion.key)} onjump={jump} />
 					{/each}
