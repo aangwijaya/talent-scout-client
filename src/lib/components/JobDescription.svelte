@@ -17,6 +17,8 @@
 		toc?: boolean;
 		/** True when the description is long enough to collapse. */
 		collapsible?: boolean;
+		/** The card heading; the apply page says "About the role". */
+		title?: string;
 		class?: string;
 	};
 
@@ -27,11 +29,11 @@
 		fade = 72,
 		toc = false,
 		collapsible = $bindable(false),
+		title = 'Job description',
 		class: className
 	}: Props = $props();
 
 	const COPY = {
-		title: 'Job description',
 		toc: 'On this page',
 		more: 'Show full description',
 		less: 'Show less'
@@ -94,7 +96,7 @@
 		id={ids.title}
 		class={['font-semibold text-ink', size === 'lg' ? 'text-subheading' : 'text-base']}
 	>
-		{COPY.title}
+		{title}
 	</h2>
 
 	{#if headings.length >= 3}

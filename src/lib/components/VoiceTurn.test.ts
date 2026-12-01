@@ -5,6 +5,38 @@ import VoiceTurn from './VoiceTurn.svelte';
 
 const QUESTION = 'Tell me about a project you led.';
 
+describe('VoiceTurn recording budget', () => {
+	const withUsed = (used_seconds: number) =>
+		render(VoiceTurn, {
+			props: {
+				voice: {
+					max_answer_seconds: 120,
+					max_total_seconds: 1200,
+					used_seconds,
+					recording_consent: true
+				},
+				question: { id: 'q1', text: QUESTION, complete: true },
+				locked: false,
+				reconnecting: false,
+				typing: null,
+				draft: '',
+				entry: createEntryCounter(),
+				uploadUrl: '/s/x/audio',
+				submit: () => {},
+				onended: () => {}
+			}
+		}).body;
+
+	it('hides the budget line at 5:00 or more left', () => {
+		expect(withUsed(0)).not.toContain('Recording time left');
+		expect(withUsed(900)).not.toContain('Recording time left');
+	});
+
+	it('shows the budget line under 5:00 left', () => {
+		expect(withUsed(901)).toContain('Recording time left: 4:59 of 20:00');
+	});
+});
+
 function renderTurn(complete: boolean) {
 	return render(VoiceTurn, {
 		props: {

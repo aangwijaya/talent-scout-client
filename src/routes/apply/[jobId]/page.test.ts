@@ -22,10 +22,10 @@ const page = (spoken: boolean) => {
 };
 
 describe('apply page', () => {
-	it('says the interview is spoken, under the title, only when the job has it on', () => {
+	it('says the interview is spoken, in an ai notice under the title, only when the job has it on', () => {
 		const html = page(true).replaceAll('&#39;', "'");
 		const afterTitle = html.split('</h1>')[1];
-		expect(afterTitle).toMatch(/text-muted[^>]*>[\s\S]*lucide-mic/);
+		expect(afterTitle).toMatch(/role="status"[^>]*bg-ai-tint[\s\S]*lucide-mic/);
 		expect(afterTitle).toContain(LINE);
 		expect(page(false)).not.toContain('The interview is spoken');
 	});

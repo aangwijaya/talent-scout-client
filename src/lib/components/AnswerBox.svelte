@@ -1,6 +1,6 @@
 <script lang="ts">
 	import AlertCircle from '@lucide/svelte/icons/circle-alert';
-	import SendHorizontal from '@lucide/svelte/icons/send-horizontal';
+	import Send from '@lucide/svelte/icons/send';
 	import { answerCounter, autosize, canSend, MAX_ANSWER } from './composer';
 	import type { EntryCounter } from './entry-counter';
 
@@ -33,8 +33,8 @@
 		label: 'Your answer',
 		placeholder: 'Type your answer…',
 		lockedPlaceholder: 'You can answer once the question arrives',
-		send: 'Send',
-		sendWaiting: 'Send (waiting for the connection)',
+		send: 'Send answer',
+		sendWaiting: 'Send answer (waiting for the connection)',
 		hint: 'Enter to send · Shift+Enter for a new line'
 	};
 	const MAX_HEIGHT_RATIO = 0.4;
@@ -64,49 +64,50 @@
 	}
 </script>
 
-<div
-	class={[
-		'grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 rounded-panel border px-3 py-2 transition-colors focus-within:ring-2 focus-within:ring-focus sm:px-4 sm:py-3',
-		counter?.atLimit ? 'border-danger' : 'border-line-strong focus-within:border-brand-strong',
-		locked ? 'bg-subtle' : 'bg-card'
-	]}
->
-	<label for="answer" class="sr-only">{COPY.label}</label>
-	<textarea
-		bind:this={field}
-		id="answer"
-		name="content"
-		rows="3"
-		maxlength={MAX_ANSWER}
-		placeholder={locked ? COPY.lockedPlaceholder : COPY.placeholder}
-		aria-describedby={counter ? 'answer-counter' : undefined}
-		bind:value
-		onkeydown={onKeydown}
-		onbeforeinput={onBeforeinput}
-		oninput={onInput}
-		disabled={locked}
-		class={[
-			'col-start-1 row-start-1 w-full resize-none bg-transparent py-1 text-base text-body outline-hidden placeholder:text-helper disabled:text-helper',
-			stacked ? 'col-span-2' : 'sm:col-span-2'
-		]}></textarea>
-	{#if !stacked}<button
-			type="submit"
-			aria-label={reconnecting ? COPY.sendWaiting : COPY.send}
-			disabled={!sendable}
+<div class="flex flex-col gap-1.5">
+	<label for="answer" class="text-body-sm font-semibold text-ink">{COPY.label}</label>
+	<div class="flex items-end gap-2">
+		<div
 			class={[
-				'col-start-2 row-start-1 flex h-11 min-w-11 items-center justify-center gap-2 self-end rounded-full outline-hidden transition-colors [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 sm:row-start-2 sm:px-4',
-				sendable
-					? 'cursor-pointer bg-brand-strong text-card hover:shadow-hover active:bg-ink'
-					: 'cursor-not-allowed bg-line text-muted'
+				'min-w-0 flex-1 rounded-input border px-3 py-2 transition-colors focus-within:ring-2 focus-within:ring-focus',
+				counter?.atLimit ? 'border-danger' : 'border-line-strong focus-within:border-brand-strong',
+				locked ? 'bg-subtle' : 'bg-card'
 			]}
 		>
-			<span class="hidden text-body-sm font-medium sm:inline" aria-hidden="true">{COPY.send}</span>
-			<SendHorizontal size={20} aria-hidden="true" />
-		</button>{/if}
+			<textarea
+				bind:this={field}
+				id="answer"
+				name="content"
+				rows="3"
+				maxlength={MAX_ANSWER}
+				placeholder={locked ? COPY.lockedPlaceholder : COPY.placeholder}
+				aria-describedby={counter ? 'answer-counter' : undefined}
+				bind:value
+				onkeydown={onKeydown}
+				onbeforeinput={onBeforeinput}
+				oninput={onInput}
+				disabled={locked}
+				class="block w-full resize-none bg-transparent py-1 text-base text-body outline-hidden placeholder:text-helper disabled:text-helper"
+			></textarea>
+		</div>
+		{#if !stacked}<button
+				type="submit"
+				aria-label={reconnecting ? COPY.sendWaiting : COPY.send}
+				disabled={!sendable}
+				class={[
+					'flex size-12 shrink-0 items-center justify-center rounded-full outline-hidden transition-colors [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
+					sendable
+						? 'cursor-pointer bg-brand-strong text-card hover:shadow-hover active:bg-ink'
+						: 'cursor-not-allowed bg-line text-muted'
+				]}
+			>
+				<Send size={20} aria-hidden="true" />
+			</button>{/if}
+	</div>
 	<div
 		class={[
-			'col-span-2 row-start-2 flex min-h-5 flex-wrap items-center gap-x-3 self-center',
-			stacked ? 'justify-end' : 'justify-between sm:col-span-1 sm:col-start-1'
+			'flex min-h-5 flex-wrap items-center gap-x-3',
+			stacked ? 'justify-end' : 'justify-between'
 		]}
 	>
 		{#if !stacked}

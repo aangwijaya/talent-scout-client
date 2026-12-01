@@ -68,11 +68,14 @@ test.describe('answer authenticity', () => {
 
 	test('the intro tells the applicant that typing and pasting are noted', async ({ page }) => {
 		await page.goto(`/s/${INVITED_SESSION}`);
-		const notice = page.getByRole('listitem').last();
+		// A Notice under the rules card (DESIGN.md §4 "Applicant session").
+		const notice = page.getByRole('status').filter({ hasText: 'We note whether' });
 		await expect(notice).toHaveText(
 			'We note whether answers were typed or pasted. A person reviews this.'
 		);
-		await expect(notice).toHaveClass(/font-medium/);
+		await expect(page.getByRole('listitem').last()).toHaveText(
+			'If you refresh or lose your connection, open this link again to continue.'
+		);
 	});
 
 	test('a pasted answer goes through with its entry, and the applicant sees no numbers', async ({

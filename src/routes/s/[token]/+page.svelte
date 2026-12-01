@@ -4,17 +4,16 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import Mic from '@lucide/svelte/icons/mic';
-	import VoiceTurn from '$lib/components/VoiceTurn.svelte';
-	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import Clock from '@lucide/svelte/icons/clock';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import UserCheck from '@lucide/svelte/icons/user-check';
 	import AnswerBox from '$lib/components/AnswerBox.svelte';
-	import Button from '$lib/components/Button.svelte';
-	import Card from '$lib/components/Card.svelte';
 	import { canSend } from '$lib/components/composer';
 	import InlineError from '$lib/components/InlineError.svelte';
 	import MessageBubble from '$lib/components/MessageBubble.svelte';
+	import SessionEnd from '$lib/components/SessionEnd.svelte';
+	import SessionIntro from '$lib/components/SessionIntro.svelte';
+	import VoiceTurn from '$lib/components/VoiceTurn.svelte';
 	import TypingIndicator from '$lib/components/TypingIndicator.svelte';
 	import { keepSessionStream, replayEvents, type SessionEvent } from '$lib/events';
 	import { mockSessionTurns } from '$lib/mock';
@@ -33,37 +32,13 @@
 	import type { PageProps } from './$types';
 
 	const COPY = {
-		introHeading: 'Before you start',
-		rules: [
-			'The conversation takes about {minutes} minutes. A timer starts when you press Start.',
-			'An AI interviewer asks a few questions about your experience. Answer in your own words.',
-			'Wait for each question to finish before you reply. You cannot edit an answer once sent.',
-			'If you refresh or lose your connection, open this link again to continue.'
-		],
-		entryNotice: 'We note whether answers were typed or pasted. A person reviews this.',
-		voiceBody: (seconds: number) => {
-			const minutes = Math.max(1, Math.round(seconds / 60));
-			const limit = `${minutes} minute${minutes === 1 ? '' : 's'}`;
-			return `This interview is spoken, in English. Questions are read aloud, and you answer by speaking, up to ${limit} per answer.`;
-		},
-		// FR-16 consent copy, word for word.
-		voiceConsent:
-			'Your spoken answers are recorded and transcribed by a third-party service (Groq). The recordings are kept for 30 days so the recruiter can listen, then deleted. You can answer in text instead.',
-		startVoice: 'Start with voice',
-		startText: 'Answer in text instead',
-		start: 'Start screening',
-		connecting: 'Connecting…',
+		headerCaption: 'Talent Scout interview',
 		topic: (position: number, total: number) => `Topic ${position} of ${total}`,
 		timeLeft: 'Time left',
 		reconnecting: 'Reconnecting… your draft is kept.',
 		timeUp: 'Time is up. Wrapping up your session…',
 		retryError: 'The interviewer ran into a temporary problem.',
-		fatalError: 'The interviewer ran into a problem. Please wait a moment.',
-		doneHeading: 'Thank you!',
-		done: 'Your screening is complete. The recruiter will review it and get back to you.',
-		failedHeading: 'We could not finish your screening',
-		failed:
-			'Something went wrong on our side, not yours. The recruiter has been notified and will send you a new link.'
+		fatalError: 'The interviewer ran into a problem. Please wait a moment.'
 	};
 	const STREAM_RETRY_MS = 5000;
 	const FOLLOW_SLACK_PX = 80;
@@ -261,11 +236,23 @@
 </svelte:head>
 
 <main class="flex h-dvh flex-col bg-canvas text-body">
-	<header class="sticky top-0 z-10 border-b border-line bg-card px-4 py-3">
-		<div class="mx-auto flex max-w-[720px] flex-wrap items-center justify-between gap-x-4 gap-y-2">
-			<div class="min-w-0 flex-1">
-				<p class="text-caption font-medium text-brand-strong">Talent Scout</p>
-				<h1 class="truncate text-base font-semibold text-ink">{data.session.job_title}</h1>
+	<header class="sticky top-0 z-10 border-b border-line bg-card px-4 py-2.5">
+		<div
+			class="mx-auto flex min-h-10 max-w-[720px] flex-wrap items-center justify-between gap-x-4 gap-y-2"
+		>
+			<div class="flex min-w-0 flex-1 items-center gap-2.5">
+				<span
+					aria-hidden="true"
+					class="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-card"
+				>
+					<UserCheck size={16} strokeWidth={2.5} />
+				</span>
+				<div class="min-w-0">
+					<p class="text-caption text-muted">{COPY.headerCaption}</p>
+					<h1 class="truncate text-[15px] leading-snug font-bold text-ink">
+						{data.session.job_title}
+					</h1>
+				</div>
 			</div>
 			{#if chat.status === 'active' && !ended}
 				{#if chat.current_topic}
@@ -277,8 +264,12 @@
 							{#each { length: topic.total }, i (i)}
 								<span
 									class={[
-										'h-1 flex-1 rounded-full sm:w-6 sm:flex-none',
-										i < topic.position ? 'bg-brand' : 'bg-line'
+										'h-1.5 flex-1 rounded-full sm:w-6 sm:flex-none',
+										i + 1 < topic.position
+											? 'bg-brand-strong'
+											: i + 1 === topic.position
+												? 'bg-brand'
+												: 'bg-line'
 									]}
 								></span>
 							{/each}
@@ -291,8 +282,10 @@
 				{#if countdown}
 					<span
 						class={[
-							'flex shrink-0 items-center gap-1 font-mono text-body-sm font-medium tabular-nums',
-							remainingMs !== null && remainingMs < 120_000 ? 'text-warning-text' : 'text-muted'
+							'flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 font-mono text-body-sm font-medium tabular-nums',
+							remainingMs !== null && remainingMs < 120_000
+								? 'bg-warning-tint text-warning-text'
+								: 'bg-subtle text-ink'
 						]}
 						aria-label="{COPY.timeLeft}: {countdown}"
 					>
@@ -304,87 +297,20 @@
 	</header>
 
 	{#if ended}
-		<div class="flex flex-1 items-center justify-center px-4">
-			<Card class="flex max-w-[480px] flex-col items-center gap-3 p-8 text-center">
-				{#if chat.finish_reason === 'failed'}
-					<h2 class="text-subheading font-semibold text-ink">{COPY.failedHeading}</h2>
-					<p role="status" class="text-muted">{COPY.failed}</p>
-				{:else}
-					<CircleCheck size={40} aria-hidden="true" class="text-success-text" />
-					<h2 class="text-subheading font-semibold text-ink">{COPY.doneHeading}</h2>
-					<p role="status" class="text-muted">{COPY.done}</p>
-				{/if}
-			</Card>
+		<div class="flex flex-1 items-center overflow-y-auto px-4 py-8">
+			<SessionEnd failed={chat.finish_reason === 'failed'} />
 		</div>
 	{:else if chat.status === 'invited'}
 		<div class="flex-1 overflow-y-auto px-4 py-8">
-			<Card class="mx-auto flex max-w-[640px] flex-col gap-5 p-6 sm:p-8">
-				<div>
-					<p class="text-body-sm text-muted">Hi {data.session.applicant_name},</p>
-					<h2 class="mt-1 text-heading-sm font-semibold text-ink">{COPY.introHeading}</h2>
-				</div>
-				{#if voice}
-					<p class="text-muted">{COPY.voiceBody(voice.max_answer_seconds)}</p>
-					<p
-						class="flex items-start gap-2 rounded-card border border-line p-3 text-caption text-muted"
-					>
-						<Mic size={16} aria-hidden="true" class="mt-0.5 shrink-0" />
-						{COPY.voiceConsent}
-					</p>
-				{:else}
-					<ul class="flex list-disc flex-col gap-2 pl-5 text-muted">
-						{#each COPY.rules as rule (rule)}
-							<li>{rule.replace('{minutes}', String(data.session.max_minutes))}</li>
-						{/each}
-						<li class="font-medium text-ink">{COPY.entryNotice}</li>
-					</ul>
-				{/if}
-				{#if formError}<InlineError message={formError} />{/if}
-				{#if voice}
-					<form
-						method="POST"
-						action="?/start"
-						use:enhance={startSubmit}
-						class="flex flex-col gap-2"
-					>
-						<Button
-							type="submit"
-							name="recording_consent"
-							value="true"
-							variant="primary"
-							size="lg"
-							class="w-full whitespace-nowrap"
-							disabled={!streamReady || submitting}
-						>
-							{streamReady ? COPY.startVoice : COPY.connecting}
-						</Button>
-						<Button
-							type="submit"
-							name="recording_consent"
-							value="false"
-							variant="secondary"
-							size="lg"
-							class="w-full whitespace-nowrap"
-							disabled={!streamReady || submitting}
-						>
-							{COPY.startText}
-						</Button>
-					</form>
-				{:else}
-					<form method="POST" action="?/start" use:enhance={startSubmit}>
-						<Button
-							type="submit"
-							variant="primary"
-							size="lg"
-							class="w-full sm:w-auto"
-							disabled={!streamReady || submitting}
-							loading={submitting}
-						>
-							{streamReady ? COPY.start : COPY.connecting}
-						</Button>
-					</form>
-				{/if}
-			</Card>
+			<SessionIntro
+				{voice}
+				applicantName={data.session.applicant_name}
+				maxMinutes={data.session.max_minutes}
+				{streamReady}
+				{submitting}
+				{formError}
+				submit={startSubmit}
+			/>
 		</div>
 	{:else}
 		{#if reconnecting}

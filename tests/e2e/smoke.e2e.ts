@@ -77,8 +77,8 @@ test('apply, finish the screening chat, then review the application', async ({ p
 	});
 
 	const answer = page.getByLabel('Your answer');
-	const send = page.getByRole('button', { name: 'Send' });
-	const done = page.getByRole('heading', { name: 'Thank you!' });
+	const send = page.getByRole('button', { name: 'Send answer' });
+	const done = page.getByRole('heading', { name: 'Thank you' });
 
 	await test.step('the composer stays usable on a small screen', async () => {
 		await expectNoZoomOnFocus(answer);
@@ -208,7 +208,7 @@ test('without DEMO_PASSWORD there is no demo card and no apply notice', async ({
 
 	await page.goto(`/apply/${JOB_ID}`);
 	await expect(page.getByRole('heading', { name: 'Your details' })).toBeVisible();
-	await expect(page.getByRole('note')).toHaveCount(0);
+	await expect(page.getByText(/This is a public demo/)).toHaveCount(0);
 });
 
 test.describe('public demo', () => {
@@ -267,7 +267,7 @@ test.describe('public demo', () => {
 
 	test('the apply page warns that the demo is public', async ({ page }) => {
 		await page.goto(`${base}/apply/${JOB_ID}`);
-		await expect(page.getByRole('note')).toContainText(
+		await expect(page.getByRole('status').filter({ hasText: 'public demo' })).toContainText(
 			'This is a public demo: anyone can read what you submit. Use a sample CV, not your real one.'
 		);
 	});
@@ -411,7 +411,8 @@ test.describe('voice interview (mock)', () => {
 		const record = page.getByRole('button', { name: 'Start recording your answer' });
 		await expect(record).toBeEnabled();
 		expect((await record.boundingBox())?.width).toBeGreaterThanOrEqual(44);
-		await expect(page.getByText('Recording time left: 20:00 of 20:00')).toBeVisible();
+		// The budget line shows only under 5:00 left.
+		await expect(page.getByText(/Recording time left/)).toHaveCount(0);
 
 		await record.click();
 		const stop = page.getByRole('button', { name: 'Stop recording' });
@@ -578,6 +579,47 @@ test.describe('voice interview (mock)', () => {
 		await page.getByRole('button', { name: 'Stop recording' }).click();
 		await oneLine('Send answer');
 		await oneLine('Re-record');
+		await oneLine('Type instead');
+		await expectNoHorizontalScroll(page);
+	});
+});
+
+test.describe('applicant pages at 390px', () => {
+	test.use({ viewport: { width: 390, height: 844 } });
+
+	async function minTarget(locator: Locator) {
+		const box = await locator.boundingBox();
+		expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+	}
+
+	test('apply: a chosen CV, Remove and Submit fit without sideways scroll', async ({ page }) => {
+		await page.goto(`/apply/${JOB_ID}`);
+		await expect(page.getByRole('list', { name: 'What happens next' })).toBeVisible();
+		await page.locator('input[name="cv"]').setInputFiles({
+			name: 'a-very-long-sample-curriculum-vitae-file-name-for-testing.pdf',
+			mimeType: 'application/pdf',
+			buffer: Buffer.from('%PDF-1.4 e2e CV')
+		});
+		const remove = page.getByRole('button', { name: /^Remove / });
+		await expect(remove).toBeVisible();
+		await minTarget(remove);
+		await minTarget(page.getByRole('button', { name: 'Submit application' }));
+		await expectNoHorizontalScroll(page);
+		await remove.click();
+		await expect(page.getByText('PDF, up to 2 MB')).toBeVisible();
+	});
+
+	test('session: the intro and the composer fit, and Send answer is a 48px target', async ({
+		page
+	}) => {
+		await page.goto(`/s/${INVITED_TOKEN}`);
+		await expect(page.getByRole('heading', { name: 'Before you start' })).toBeVisible();
+		await expectNoHorizontalScroll(page);
+		await page.getByRole('button', { name: 'Start screening' }).click();
+		const send = page.getByRole('button', { name: 'Send answer' });
+		await expect(send).toBeVisible();
+		await expect(page.getByText('Your answer', { exact: true })).toBeVisible();
+		expect((await send.boundingBox())?.height).toBe(48);
 		await expectNoHorizontalScroll(page);
 	});
 });

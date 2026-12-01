@@ -27,8 +27,20 @@ describe('AnswerBox', () => {
 		const { body } = render(AnswerBox, { props: { ...base, value: 'x'.repeat(2000) } });
 		expect(body).toContain('limit reached');
 		expect(body).toContain('text-danger-text');
-		expect(body).toMatch(/<button[^>]*aria-label="Send"/);
+		expect(body).toMatch(/<button[^>]*aria-label="Send answer"/);
 		expect(body).not.toMatch(/<button[^>]*disabled/);
+	});
+
+	it('shows the "Your answer" label and a 48px round Send button', () => {
+		const { body } = render(AnswerBox, { props: { ...base, value: 'hi' } });
+		const label = body.match(/<label for="answer" class="([^"]*)">Your answer<\/label>/)?.[1] ?? '';
+		expect(label.split(' ')).toEqual(
+			expect.arrayContaining(['text-body-sm', 'font-semibold', 'text-ink'])
+		);
+		expect(label).not.toContain('text-muted');
+		expect(body).not.toMatch(/<label[^>]*sr-only/);
+		const send = body.match(/<button[^>]*aria-label="Send answer"[^>]*>/)?.[0] ?? '';
+		expect(send).toMatch(/class="[^"]*\bsize-12\b[^"]*\brounded-full\b/);
 	});
 
 	it('blocks sending above 2,000 characters', () => {
@@ -47,7 +59,7 @@ describe('AnswerBox', () => {
 			props: { ...base, reconnecting: true, value: 'my draft' }
 		});
 		expect(body).toContain('my draft');
-		expect(body).toContain('aria-label="Send (waiting for the connection)"');
+		expect(body).toContain('aria-label="Send answer (waiting for the connection)"');
 		expect(body).toMatch(/<button[^>]*disabled/);
 	});
 });
