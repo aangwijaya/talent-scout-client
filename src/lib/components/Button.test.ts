@@ -1,0 +1,57 @@
+import { createRawSnippet } from 'svelte';
+import { render } from 'svelte/server';
+import { describe, expect, it } from 'vitest';
+import Button from './Button.svelte';
+
+const children = createRawSnippet(() => ({ render: () => '<span>Label</span>' }));
+
+function html(props: Record<string, unknown>) {
+	return render(Button, { props: { children, ...props } as never }).body;
+}
+
+function tag(props: Record<string, unknown>) {
+	return html(props).match(/<(button|a)[^>]*>/)?.[0] ?? '';
+}
+
+describe('Button', () => {
+	it('fills the primary button with brand-strong and white text', () => {
+		const t = tag({ variant: 'primary' });
+		expect(t).toContain('bg-brand-strong');
+		expect(t).toContain('text-card');
+	});
+
+	it('gives the ai variant the ai tint, ai text and a sparkles icon', () => {
+		const t = tag({ variant: 'ai' });
+		expect(t).toContain('bg-ai-tint');
+		expect(t).toContain('text-ai-text');
+		expect(html({ variant: 'ai' })).toContain('lucide-sparkles ');
+	});
+
+	it('draws the ghost variant without a border or fill', () => {
+		const t = tag({ variant: 'ghost' });
+		expect(t).toContain('border-transparent');
+		expect(t).toContain('bg-transparent');
+		expect(t).toContain('text-muted');
+	});
+
+	it('makes lg the 52px main action with 16px 700 text', () => {
+		const t = tag({ size: 'lg' });
+		expect(t).toContain('h-13');
+		expect(t).toContain('text-base');
+		expect(t).toContain('font-bold');
+	});
+
+	it('is 40px by default, 600, never wraps, and shows a focus ring', () => {
+		const t = tag({});
+		expect(t).toContain('h-10');
+		expect(t).toContain('font-semibold');
+		expect(t).toContain('whitespace-nowrap');
+		expect(t).toContain('focus-visible:ring-focus');
+	});
+
+	it('uses subtle and muted when disabled', () => {
+		const t = tag({ disabled: true });
+		expect(t).toContain('disabled:bg-subtle');
+		expect(t).toContain('disabled:text-muted');
+	});
+});
