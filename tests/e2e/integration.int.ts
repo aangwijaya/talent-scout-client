@@ -222,8 +222,9 @@ test('the recruiter creates a job, then edits its title and status', async ({ pa
 		await page.goto(`/dashboard/jobs/${jobId}/edit`);
 		await expect(page.locator('#field-title')).toHaveValue(title);
 		await page.locator('#field-title').fill(editedTitle);
+		// Status is a radio SegmentedControl (`button role="radio"`), mirrored into a hidden input.
 		const closed = page.getByRole('radio', { name: 'Closed' });
-		await page.locator('label').filter({ has: closed }).click();
+		await closed.click();
 		await expect(closed).toBeChecked();
 		await page.getByRole('button', { name: 'Save changes' }).click();
 
@@ -231,7 +232,8 @@ test('the recruiter creates a job, then edits its title and status', async ({ pa
 		await expect(page.getByRole('status').filter({ hasText: 'Changes saved' })).toBeVisible();
 		await page.reload();
 		await expect(page.getByRole('heading', { name: editedTitle, level: 1 })).toBeVisible();
-		await expect(page.getByText(/applicants · Closed$/)).toBeVisible();
+		// The job's status is a StatusBadge on the title's line of the PageHeader.
+		await expect(page.locator('header').getByText('Closed', { exact: true })).toBeVisible();
 
 		await page.goto('/dashboard/jobs');
 		await expect(listLink(editedTitle)).toBeVisible();

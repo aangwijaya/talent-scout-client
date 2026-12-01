@@ -210,6 +210,25 @@ test('edit a job with applicants: the rubric is locked and the title change save
 	expectOnlyJobFields(lastPatch);
 });
 
+// The same selectors as the edit step in `integration.int.ts`, which only runs against Go in CI.
+test('closing a job through the Status radio shows Closed in the header', async ({
+	page,
+	request
+}) => {
+	await setup(page, request, { count: 1 });
+	await page.goto(`/dashboard/jobs/${SEED_JOB_ID}/edit`);
+	const closed = page.getByRole('radio', { name: 'Closed' });
+	await closed.click();
+	await expect(closed).toBeChecked();
+	await page.getByRole('button', { name: 'Save changes' }).click();
+
+	await expect(page).toHaveURL(`/dashboard/jobs/${SEED_JOB_ID}?saved=updated`);
+	const { lastPatch } = await editorState(request);
+	expect(lastPatch).toMatchObject({ status: 'closed' });
+	await page.reload();
+	await expect(page.locator('header').getByText('Closed', { exact: true })).toBeVisible();
+});
+
 test('a used-up suggestion limit shows the wait and keeps the criteria', async ({
 	page,
 	request
