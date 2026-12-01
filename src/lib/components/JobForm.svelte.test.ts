@@ -1,8 +1,16 @@
+import type { SubmitFunction } from '@sveltejs/kit';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JobValues } from './job-form';
 
-vi.mock('$app/forms', () => ({ applyAction: vi.fn(), enhance: () => ({}) }));
+const captured = vi.hoisted(() => ({ submit: undefined as unknown }));
+vi.mock('$app/forms', () => ({
+	applyAction: vi.fn(),
+	enhance: (_form: HTMLFormElement, submit: unknown) => {
+		captured.submit = submit;
+		return {};
+	}
+}));
 vi.mock('$app/paths', () => ({ resolve: (route: string) => route.replace('/(recruiter)', '') }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://app.test/dashboard/jobs/new') } }));
 
@@ -162,5 +170,41 @@ describe('JobForm Suggest with AI over existing criteria', () => {
 		button('Replace')!.click();
 		await vi.waitFor(() => expect(labels()[0]).toBe('New System design'));
 		expect(fetch).toHaveBeenCalledOnce();
+	});
+});
+
+describe('JobForm weight errors', () => {
+	const submit = () => captured.submit as SubmitFunction;
+	const weightRadios = (form: HTMLFormElement, name: string) => [
+		...form.querySelectorAll<HTMLButtonElement>(
+			`[role="radiogroup"][aria-label="Weight for ${name}"] [role="radio"]`
+		)
+	];
+
+	it('focuses the first weight segment when a weight fails client validation', async () => {
+		const rubric = criteria.map((c, i) => (i === 1 ? { ...c, weight: 5 } : c));
+		const { form } = setup(values(rubric));
+		const cancel = vi.fn();
+		await submit()({ cancel } as never);
+		await vi.waitFor(() =>
+			expect(document.activeElement).toBe(weightRadios(form, 'Communication')[0])
+		);
+		expect(cancel).toHaveBeenCalledOnce();
+		expect(form.textContent).toContain('Pick a weight of ×1, ×2 or ×3.');
+	});
+
+	it('focuses the selected weight segment of the criterion the server rejected', async () => {
+		const { form } = setup(values());
+		const after = (await submit()({ cancel: vi.fn() } as never)) as (
+			opts: unknown
+		) => Promise<void>;
+		await after({
+			result: {
+				type: 'failure',
+				status: 400,
+				data: { errors: { 'rubric[2].weight': 'Bad weight.' } }
+			}
+		});
+		expect(document.activeElement).toBe(weightRadios(form, 'Ownership')[1]);
 	});
 });
