@@ -2,39 +2,46 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
-	import FileText from '@lucide/svelte/icons/file-text';
-	import Info from '@lucide/svelte/icons/info';
 	import Mic from '@lucide/svelte/icons/mic';
 	import Button from '$lib/components/Button.svelte';
-	import Card from '$lib/components/Card.svelte';
+	import CvDropzone from '$lib/components/CvDropzone.svelte';
 	import InlineError from '$lib/components/InlineError.svelte';
 	import Input from '$lib/components/Input.svelte';
 	import JobDescription from '$lib/components/JobDescription.svelte';
+	import Logo from '$lib/components/Logo.svelte';
+	import Notice from '$lib/components/Notice.svelte';
 	import { validateApplication, validateCv, type ApplicationErrors } from './validate';
 	import type { PageProps } from './$types';
 
 	const COPY = {
+		applyingFor: "You're applying for",
+		stepsLabel: 'What happens next',
+		steps: [
+			{ title: 'Apply with your CV', body: 'Name, email and a PDF.' },
+			{ title: 'Get your interview link', body: "Start whenever you're ready." },
+			{ title: 'Talk for about 15 minutes', body: 'An AI interviewer asks about your experience.' },
+			{ title: 'A person reviews it', body: 'The recruiter decides, not the AI.' }
+		],
+		about: 'About the role',
 		submit: 'Submit application',
 		submitting: 'Submitting…',
+		next: "Next, you'll receive a link to start your interview.",
 		apply: 'Apply',
 		formHeading: 'Your details',
 		name: 'Full name',
 		email: 'Email',
-		cv: 'CV (PDF, max 2 MB)',
-		cvHint: 'Choose a PDF file',
+		cv: 'CV',
 		closed: 'This job is no longer accepting applications.',
 		spoken:
 			"The interview is spoken, in English. You'll need a microphone, or you can answer in text.",
 		successHeading: 'Application received',
-		demoLead: 'This is a public demo:',
-		demoRest: 'anyone can read what you submit. Use a sample CV, not your real one.'
+		demo: 'This is a public demo: anyone can read what you submit. Use a sample CV, not your real one.'
 	};
 
 	let { data, form }: PageProps = $props();
 
 	let submitting = $state(false);
 	let clientErrors = $state<ApplicationErrors>({});
-	let cvName = $state('');
 	let collapsible = $state(false);
 	let formCard = $state<HTMLDivElement>();
 	let formInView = $state(false);
@@ -65,10 +72,8 @@
 		formCard.querySelector('input')?.focus({ preventScroll: true });
 	}
 
-	function onCvChange(event: Event & { currentTarget: HTMLInputElement }) {
-		const file = event.currentTarget.files?.[0] ?? null;
-		cvName = file?.name ?? '';
-		clientErrors = { ...clientErrors, cv: validateCv(file) };
+	function onCvChange(file: File | null) {
+		clientErrors = { ...clientErrors, cv: file ? validateCv(file) : undefined };
 	}
 
 	const submit: SubmitFunction = ({ formData, cancel }) => {
@@ -87,114 +92,126 @@
 </svelte:head>
 
 <main class={['min-h-dvh bg-canvas text-body', applyBar && 'max-lg:pb-28']}>
-	<header class="bg-wash px-4 py-10 lg:px-6">
-		<div class="mx-auto max-w-[640px] lg:max-w-[1080px]">
-			<p class="text-body-sm font-medium text-brand-strong">Talent Scout</p>
-			<h1 class="mt-2 text-heading-sm font-semibold text-ink sm:text-heading">
-				{data.job.title}
-			</h1>
+	<header class="bg-wash px-4 pt-7 pb-8 lg:px-6 lg:pb-10">
+		<div class="mx-auto flex max-w-[1120px] flex-col gap-5">
+			<Logo />
+			<div class="flex flex-col gap-1">
+				<p class="text-body-sm font-semibold text-muted">{COPY.applyingFor}</p>
+				<h1 class="text-heading font-extrabold break-words text-ink lg:text-display">
+					{data.job.title}
+				</h1>
+			</div>
 			{#if data.job.spoken_english_required}
-				<p class="mt-2 flex items-start gap-1.5 text-body-sm text-muted">
-					<Mic size={16} aria-hidden="true" class="mt-0.5 shrink-0" />{COPY.spoken}
-				</p>
+				<Notice variant="ai" icon={Mic} class="max-w-[640px]">{COPY.spoken}</Notice>
 			{/if}
+			<ol
+				aria-label={COPY.stepsLabel}
+				class="flex flex-col overflow-hidden rounded-card bg-card lg:flex-row lg:flex-wrap lg:gap-3 lg:overflow-visible lg:bg-transparent"
+			>
+				{#each COPY.steps as step, i (step.title)}
+					<li
+						class="flex items-center gap-3 border-line px-4 py-3 not-last:border-b lg:items-start lg:rounded-input lg:border-0 lg:bg-card lg:shadow-hover"
+					>
+						<span
+							aria-hidden="true"
+							class={[
+								'flex size-6 shrink-0 items-center justify-center rounded-full text-caption font-bold lg:size-7 lg:text-body-sm',
+								i === 0 ? 'bg-brand-strong text-card' : 'bg-wash text-brand-strong'
+							]}
+						>
+							{i + 1}
+						</span>
+						<span class="flex flex-col">
+							<span class="text-body-sm font-semibold text-ink">{step.title}</span>
+							<span class="hidden text-caption text-muted lg:block">{step.body}</span>
+						</span>
+					</li>
+				{/each}
+			</ol>
 		</div>
 	</header>
 
-	<div class="mx-auto flex max-w-[640px] flex-col gap-6 px-4 py-8 lg:max-w-[1080px] lg:px-6">
-		{#if data.demo}
-			<p
-				role="note"
-				class="flex gap-2.5 rounded-input border border-brand-strong bg-wash px-3.5 py-3 text-body-sm text-body"
-			>
-				<Info size={18} aria-hidden="true" class="mt-px shrink-0 text-brand-strong" />
-				<span><strong class="font-semibold">{COPY.demoLead}</strong> {COPY.demoRest}</span>
-			</p>
-		{/if}
+	<div class="mx-auto flex max-w-[1120px] flex-col gap-6 px-4 py-8 lg:px-6">
 		{#if success}
-			<Card class="flex flex-col items-center gap-3 p-8 text-center">
+			<div
+				class="mx-auto flex w-full max-w-[640px] flex-col items-center gap-3 rounded-panel border border-line bg-card p-8 text-center shadow-panel"
+			>
 				<CircleCheck size={40} aria-hidden="true" class="text-success-text" />
 				<h2 class="text-subheading font-semibold text-ink">{COPY.successHeading}</h2>
 				<p role="status">{success}</p>
-			</Card>
+			</div>
 		{:else}
 			<div
-				class="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8"
+				class="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-8"
 			>
-				<JobDescription source={data.job.description} toc bind:collapsible />
+				<JobDescription
+					source={data.job.description}
+					title={COPY.about}
+					toc
+					bind:collapsible
+					class="shadow-card"
+				/>
 
 				{#if !open}
-					<InlineError message={COPY.closed} />
+					<Notice variant="neutral">{COPY.closed}</Notice>
 				{:else}
-					<div id="apply" bind:this={formCard} class="scroll-mt-6 lg:sticky lg:top-6">
-						<Card>
-							<form
-								method="POST"
-								enctype="multipart/form-data"
-								novalidate
-								use:enhance={submit}
-								class="flex flex-col gap-4"
-							>
-								<h2 class="text-subheading font-semibold text-ink">{COPY.formHeading}</h2>
+					<div
+						id="apply"
+						bind:this={formCard}
+						class="scroll-mt-6 rounded-panel border border-line bg-card p-5 shadow-panel sm:p-6 lg:sticky lg:top-6"
+					>
+						<form
+							method="POST"
+							enctype="multipart/form-data"
+							novalidate
+							use:enhance={submit}
+							class="flex flex-col gap-4"
+						>
+							<h2 class="text-subheading font-bold text-ink">{COPY.formHeading}</h2>
 
-								{#if apiError}
-									<InlineError message={apiError} />
-								{/if}
+							{#if data.demo}
+								<Notice variant="info">{COPY.demo}</Notice>
+							{/if}
+							{#if apiError}
+								<InlineError message={apiError} />
+							{/if}
 
-								<Input
-									label={COPY.name}
-									name="name"
-									autocomplete="name"
-									required
-									minlength={2}
-									maxlength={100}
-									value={values.name}
-									error={errors.name}
-								/>
-								<Input
-									label={COPY.email}
-									name="email"
-									type="email"
-									autocomplete="email"
-									required
-									value={values.email}
-									error={errors.email}
-								/>
+							<Input
+								label={COPY.name}
+								name="name"
+								autocomplete="name"
+								required
+								minlength={2}
+								maxlength={100}
+								value={values.name}
+								error={errors.name}
+								class="h-12 lg:h-11"
+							/>
+							<Input
+								label={COPY.email}
+								name="email"
+								type="email"
+								autocomplete="email"
+								required
+								value={values.email}
+								error={errors.email}
+								class="h-12 lg:h-11"
+							/>
+							<CvDropzone name="cv" label={COPY.cv} error={errors.cv} onchange={onCvChange} />
 
-								<div class="flex flex-col gap-1">
-									<span class="font-medium" id="cv-label">{COPY.cv}</span>
-									<label
-										class={[
-											'flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-panel border border-dashed bg-card p-4 text-center focus-within:ring-2 focus-within:ring-focus hover:bg-wash',
-											errors.cv ? 'border-danger' : 'border-line-strong'
-										]}
-									>
-										<FileText size={24} aria-hidden="true" class="text-helper" />
-										<span class="text-body-sm text-muted">{cvName || COPY.cvHint}</span>
-										<input
-											type="file"
-											name="cv"
-											accept="application/pdf,.pdf"
-											required
-											aria-labelledby="cv-label"
-											aria-invalid={errors.cv ? true : undefined}
-											aria-describedby={errors.cv ? 'cv-error' : undefined}
-											onchange={onCvChange}
-											class="sr-only"
-										/>
-									</label>
-									{#if errors.cv}
-										<p id="cv-error" role="alert" class="text-caption text-danger-text">
-											{errors.cv}
-										</p>
-									{/if}
-								</div>
-
-								<Button type="submit" variant="primary" size="lg" loading={submitting}>
+							<div class="flex flex-col gap-2">
+								<Button
+									type="submit"
+									variant="primary"
+									size="lg"
+									class="w-full lg:h-12"
+									loading={submitting}
+								>
 									{submitting ? COPY.submitting : COPY.submit}
 								</Button>
-							</form>
-						</Card>
+								<p class="text-center text-caption text-muted">{COPY.next}</p>
+							</div>
+						</form>
 					</div>
 				{/if}
 			</div>
@@ -205,7 +222,7 @@
 		<div
 			class="fixed inset-x-0 bottom-0 border-t border-line bg-card px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] shadow-panel lg:hidden"
 		>
-			<Button href="#apply" variant="primary" class="h-12 w-full" onclick={goToForm}>
+			<Button href="#apply" variant="primary" size="lg" class="w-full" onclick={goToForm}>
 				{COPY.apply}<ArrowDown size={18} aria-hidden="true" />
 			</Button>
 		</div>
