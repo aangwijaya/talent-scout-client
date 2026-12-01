@@ -658,6 +658,8 @@
 									options={WEIGHTS}
 									value={String(row.weight)}
 									onchange={(value) => (row.weight = Number(value))}
+									invalid={Boolean(errors[`${at}.weight`])}
+									describedby={describedBy(`${at}.weight`)}
 								/>
 							{/if}
 							<p class="mt-1.5 text-caption text-helper">{COPY.weightHint}</p>
