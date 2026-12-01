@@ -57,9 +57,9 @@ talent-scout-client/
 │               ├── applications/[applicationId]/  # review + decision/resend-invite actions; cv/+server.ts streams the CV
 │               └── runs/[runId]/   # live graph view; load mints sse_token; sse-token/+server.ts (POST) for reconnects
 ├── tests/e2e/                      # 1 Playwright smoke (mock): apply → chat → review
-├── DESIGN.md                       # design system (Refero: Relate)
+├── DESIGN.md                       # design system v2 "Harbor" (palette, Figtree, components, layouts)
 ├── docs/                           # PRD, API, EVENTS (identical to the server), LESSONS
-│   └── design-refs/                # Relate reference assets (images, original DESIGN.md & tokens)
+│   └── design-refs/                # style references: cord-DESIGN.source.md (v2), relate-* (v1 history)
 ├── .claude/skills/                 # issue-workflow, new-page-with-mock, use-design-tokens + review/CI: verify-this, deslop, thermo-nuclear-review, thermo-nuclear-code-quality-review, loop-on-ci, fix-ci, get-pr-comments + design: impeccable
 ├── .github/                        # ISSUE_TEMPLATE/task.md, pull_request_template.md, workflows/ci.yml
 └── .env.example                    # API_BASE_URL, USE_MOCK, BFF_SHARED_SECRET (names only, private env)
@@ -128,9 +128,9 @@ Work is scheduled by the control plane in `aangwijaya/talent-scout` (`WORKFLOW.m
 **Learning:** add an entry to `docs/LESSONS.md` when there is a real lesson. Repeats become `skill-update` nodes through `ops/triage`. Prefer a test, lint rule, or CI check over text.
 
 ## Impeccable (design skill)
-`.claude/skills/impeccable/` (pinned v4.8.0, manual copy, no hook, no subagents). Project config: `.impeccable/config.json` (telemetry off; detector ignores `overused-font` = Inter).
+`.claude/skills/impeccable/` (pinned v4.8.0, manual copy, no hook, no subagents). Project config: `.impeccable/config.json` (telemetry off; detector ignores `overused-font` for the brand font).
 - **Allowed:** `audit` (report-only), `polish` (final pass on the PR's own page, existing `DESIGN.md` tokens only), `harden`, `clarify`. `critique` is optional, once per major screen (dashboard, review page, graph view, chat), not on every PR.
-- **`DESIGN.md` is authoritative and wins** over any impeccable suggestion (Relate tokens, Inter, light mode, darkened status colors).
+- **`DESIGN.md` is authoritative and wins** over any impeccable suggestion (Harbor tokens, Figtree, light mode, AA text partners for every status color).
 - **Never run:** `document`, `extract`, `init`, redesign, `shape`, `bolder`, `colorize`, `delight`, `overdrive`, `animate`, `typeset`, `live`, `generate`.
 - No dark mode. No new fonts. Don't install the impeccable hook, don't run `npx impeccable install`, don't edit `DESIGN.md` through impeccable.
 - If the launcher (`scripts/impeccable context`) is unavailable or would download its binary, skip it and read `DESIGN.md` directly.
