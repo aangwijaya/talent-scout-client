@@ -16,8 +16,8 @@
 	.md :global(h2),
 	.md :global(h3) {
 		margin: 20px 0 8px;
-		font-size: var(--text-base);
-		font-weight: 700;
+		font-size: 16px;
+		font-weight: 600;
 		line-height: 1.4;
 		color: var(--color-ink);
 		scroll-margin-top: 24px;
@@ -27,7 +27,7 @@
 	}
 	.md :global(:is(p, ul, ol)) {
 		margin: 0 0 12px;
-		font-size: var(--text-body-sm);
+		font-size: 15px;
 		line-height: 1.6;
 		color: var(--color-muted);
 	}
@@ -53,7 +53,7 @@
 		color: var(--color-body);
 	}
 	.md :global(a) {
-		color: var(--color-brand-strong);
+		color: var(--color-brand);
 		text-decoration: underline;
 		text-underline-offset: 2px;
 		overflow-wrap: anywhere;
@@ -65,9 +65,9 @@
 	}
 	.md :global(code) {
 		font-family: var(--font-mono);
-		font-size: var(--text-caption);
+		font-size: 13px;
 		background: var(--color-subtle);
-		border-radius: var(--radius-badge);
+		border-radius: 6px;
 		padding: 1px 6px;
 	}
 </style>
