@@ -129,7 +129,7 @@
 						<td class="min-w-56 px-4 py-2.5">
 							<a
 								href={resolve('/dashboard/(recruiter)/jobs/[jobId]', { jobId: job.id })}
-								class="inline-flex items-center gap-1 rounded-sm font-medium text-ink hover:text-brand focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
+								class="inline-flex items-center gap-1 rounded-sm font-medium text-ink hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
 							>
 								<span class="[overflow-wrap:anywhere]">{job.title}</span>
 								<ChevronRight size={16} aria-hidden="true" class="shrink-0" />
@@ -160,7 +160,7 @@
 							<a
 								href={resolve('/dashboard/(recruiter)/jobs/[jobId]/edit', { jobId: job.id })}
 								aria-label="Edit {job.title}"
-								class="rounded-sm text-body-sm font-medium text-brand hover:underline focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
+								class="rounded-sm text-body-sm font-medium text-brand-strong hover:underline focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
 								>{COPY.edit}</a
 							>
 						</td>

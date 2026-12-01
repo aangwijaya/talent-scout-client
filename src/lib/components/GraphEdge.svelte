@@ -64,12 +64,13 @@
 {/if}
 
 <style>
+	/* DESIGN.md §3 Graph edge: untaken line-strong 1.5px, taken brand-strong 2px, latest 3px dashed. */
 	.graph-edge {
-		stroke: var(--color-helper);
+		stroke: var(--color-line-strong);
 		stroke-width: 1.5px;
 	}
 	.graph-edge-head {
-		fill: var(--color-helper);
+		fill: var(--color-line-strong);
 	}
 	.graph-edge[data-retry='true'] {
 		stroke: var(--color-warning);
@@ -79,19 +80,19 @@
 		fill: var(--color-warning);
 	}
 	.graph-edge[data-state='taken'] {
-		stroke: var(--color-brand-soft);
+		stroke: var(--color-brand-strong);
 		stroke-width: 2px;
 	}
 	.graph-edge-head[data-state='taken'] {
-		fill: var(--color-brand-soft);
+		fill: var(--color-brand-strong);
 	}
 	.graph-edge[data-state='latest'] {
-		stroke: var(--color-brand);
-		stroke-width: 2.5px;
+		stroke: var(--color-brand-strong);
+		stroke-width: 3px;
 		stroke-dasharray: 6 4;
 	}
 	.graph-edge-head[data-state='latest'] {
-		fill: var(--color-brand);
+		fill: var(--color-brand-strong);
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.graph-edge[data-state='latest'] {

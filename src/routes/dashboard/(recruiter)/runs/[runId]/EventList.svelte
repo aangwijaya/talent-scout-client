@@ -23,8 +23,8 @@
 	let { events, startedAt, onpick }: Props = $props();
 
 	const ICONS: Record<RunEvent['event'], [Component, string]> = {
-		'run.started': [Play, 'text-brand'],
-		'node.started': [Loader, 'text-brand'],
+		'run.started': [Play, 'text-brand-strong'],
+		'node.started': [Loader, 'text-brand-strong'],
 		'node.completed': [Check, 'text-success-text'],
 		'node.failed': [X, 'text-danger-text'],
 		'node.skipped': [Minus, 'text-muted'],

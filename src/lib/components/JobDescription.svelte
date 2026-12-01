@@ -111,7 +111,7 @@
 						<a
 							href="#{heading.id}"
 							onclick={(event) => jump(event, heading.id)}
-							class="flex min-h-11 items-center rounded-input px-2 text-body-sm font-medium text-brand hover:bg-card focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden lg:h-8 lg:min-h-0 lg:rounded-full lg:border lg:border-line lg:bg-card lg:px-3 lg:hover:bg-wash"
+							class="flex min-h-11 items-center rounded-input px-2 text-body-sm font-medium text-brand-strong hover:bg-card focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden lg:h-8 lg:min-h-0 lg:rounded-full lg:border lg:border-line lg:bg-card lg:px-3 lg:hover:bg-wash"
 						>
 							{heading.text}
 						</a>

@@ -1,9 +1,7 @@
 <script lang="ts">
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-	import Check from '@lucide/svelte/icons/check';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import Loader from '@lucide/svelte/icons/loader';
 	import Pause from '@lucide/svelte/icons/pause';
 	import Play from '@lucide/svelte/icons/play';
 	import SkipBack from '@lucide/svelte/icons/skip-back';
@@ -14,6 +12,7 @@
 	import { page } from '$app/state';
 	import Button from '$lib/components/Button.svelte';
 	import GraphView from '$lib/components/GraphView.svelte';
+	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { RunEvent } from '$lib/events';
 	import { mockRunEvents } from '$lib/mock';
 	import type { NodeId } from '$lib/server/api/types';
@@ -176,13 +175,6 @@
 	const startedLabel = $derived(
 		full.startedAt ? `${dateTime.format(new Date(full.startedAt))} UTC` : null
 	);
-	const statusBadge = $derived(
-		header.status === 'running'
-			? { label: 'Running', icon: Loader, cls: 'bg-wash text-brand', spin: true }
-			: header.status === 'succeeded'
-				? { label: 'Succeeded', icon: Check, cls: 'bg-success/10 text-success-text', spin: false }
-				: { label: 'Failed', icon: X, cls: 'bg-danger/10 text-danger-text', spin: false }
-	);
 	const skeleton = 'inline-block rounded-full bg-subtle align-middle motion-safe:animate-pulse';
 	const pressed = 'bg-card text-ink shadow-card';
 	const iconButton =
@@ -195,7 +187,7 @@
 	<header class="border-b border-line bg-card px-6 pt-3 pb-4">
 		<a
 			href={backHref}
-			class="inline-flex items-center gap-1 rounded-sm text-body-sm font-medium text-brand hover:underline focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
+			class="inline-flex items-center gap-1 rounded-sm text-body-sm font-medium text-brand-strong hover:underline focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
 		>
 			<ArrowLeft size={16} aria-hidden="true" />
 			{data.from ? 'Application review' : 'Jobs'}
@@ -208,19 +200,7 @@
 					{#if loading}
 						<span aria-hidden="true" class={[skeleton, 'h-6 w-20']}></span>
 					{:else}
-						<span
-							class={[
-								'inline-flex items-center gap-1 rounded-full px-2 py-1 text-caption font-medium',
-								statusBadge.cls
-							]}
-						>
-							<statusBadge.icon
-								size={12}
-								aria-hidden="true"
-								class={statusBadge.spin ? 'motion-safe:animate-spin' : ''}
-							/>
-							{statusBadge.label}
-						</span>
+						<StatusBadge status={header.status} />
 					{/if}
 				</div>
 				<p class="mt-1 text-body-sm text-muted">
@@ -263,9 +243,7 @@
 						aria-hidden="true"
 						class={[
 							'size-2 rounded-full',
-							!ended && connection === 'live'
-								? 'bg-brand-soft motion-safe:animate-pulse'
-								: 'bg-helper'
+							!ended && connection === 'live' ? 'bg-brand motion-safe:animate-pulse' : 'bg-helper'
 						]}
 					></span>
 					Live
@@ -309,7 +287,7 @@
 							aria-label={playing ? 'Pause' : 'Play'}
 							disabled={events.length === 0}
 							onclick={togglePlay}
-							class="inline-flex size-9 cursor-pointer items-center justify-center rounded-full bg-brand text-card hover:bg-brand/90 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-hidden disabled:cursor-not-allowed disabled:bg-subtle disabled:text-helper touch:size-11"
+							class="inline-flex size-9 cursor-pointer items-center justify-center rounded-full bg-brand-strong text-card hover:shadow-hover focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-hidden disabled:cursor-not-allowed disabled:bg-subtle disabled:text-helper touch:size-11"
 						>
 							{#if playing}<Pause size={16} fill="currentColor" aria-hidden="true" />{:else}<Play
 									size={16}
@@ -338,7 +316,7 @@
 							playing = false;
 							seek(Number(e.currentTarget.value));
 						}}
-						class="w-40 accent-brand"
+						class="w-40 accent-brand-strong"
 					/>
 					<span class="text-caption text-muted">
 						Event <span class="font-mono">{shown.at(-1)?.seq ?? 0}</span> of
@@ -360,7 +338,7 @@
 			role="alert"
 			class="flex flex-wrap items-center gap-3 border-b border-warning bg-card px-6 py-3 text-body-sm"
 		>
-			<span class="-mx-6 -my-3 flex flex-1 flex-wrap items-center gap-3 bg-warning/10 px-6 py-3">
+			<span class="-mx-6 -my-3 flex flex-1 flex-wrap items-center gap-3 bg-warning-tint px-6 py-3">
 				<WifiOff size={16} aria-hidden="true" class="shrink-0 text-warning-text" />
 				<span class="min-w-0 flex-1 text-body">
 					{connectionAlertText(mode, lastSeq)}
@@ -373,7 +351,7 @@
 	{/if}
 	{#if run.status === 'failed'}
 		<div role="alert" class="border-b border-danger bg-card text-body-sm">
-			<p class="flex items-center gap-2 bg-danger/10 px-6 py-3 text-danger-text">
+			<p class="flex items-center gap-2 bg-danger-tint px-6 py-3 text-danger-text">
 				<X size={16} aria-hidden="true" class="shrink-0" />
 				<span class="[overflow-wrap:anywhere]">
 					The run failed with <code class="font-mono">{run.error}</code>. The nodes after it were
@@ -384,7 +362,7 @@
 	{/if}
 
 	<div class="flex flex-wrap">
-		<section aria-label="Graph" class="min-w-0 shrink grow-[999] basis-[640px] bg-wash pt-6">
+		<section aria-label="Graph" class="min-w-0 shrink grow-[999] basis-[640px] bg-canvas pt-6">
 			{#if loading}
 				<div role="status" aria-label="Loading graph run" class="overflow-x-auto">
 					<div class="relative mx-auto h-[400px] w-[1072px]">

@@ -155,7 +155,7 @@ test('apply, finish the screening chat, then review the application', async ({ p
 	await test.step('replay the run up to the authenticity node', async () => {
 		await page.goto(`/dashboard/runs/${SUCCEEDED_RUN_ID}`);
 		const node = page.getByRole('button', { name: /^Authenticity\b/ });
-		await expect(node).toHaveAttribute('aria-label', 'Authenticity, worker, Passed');
+		await expect(node).toHaveAttribute('aria-label', 'Authenticity, AI step, Passed');
 	});
 });
 
@@ -568,7 +568,8 @@ test.describe('voice interview (mock)', () => {
 		await page.goto(`/s/${VOICE_TOKEN}`);
 		const oneLine = async (name: string) => {
 			const box = await page.getByRole('button', { name }).boundingBox();
-			expect(box?.height, name).toBeLessThanOrEqual(48);
+			// `lg` is the 52px main applicant action (DESIGN.md §3); a second line would make it taller.
+			expect(box?.height, name).toBeLessThanOrEqual(52);
 		};
 		await oneLine('Start with voice');
 		await oneLine('Answer in text instead');

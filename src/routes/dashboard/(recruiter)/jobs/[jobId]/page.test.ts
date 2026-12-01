@@ -147,6 +147,8 @@ describe('applicants page', () => {
 		const body = page([], 'shortlisted');
 		expect(body).toContain('No shortlisted applicants');
 		expect(body).toContain('lucide-search');
-		expect(body).toMatch(/href="\/dashboard\/jobs\/job-1"[^>]*>(<!---->)*Show all applicants/);
+		expect(body).toMatch(
+			/href="\/dashboard\/jobs\/job-1"[^>]*>(<!--[^>]*-->|\s)*Show all applicants/
+		);
 	});
 });

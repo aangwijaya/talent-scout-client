@@ -2,7 +2,7 @@
   "telemetry": false,
   "detector": {
     "ignoreValues": [
-      { "rule": "overused-font", "value": "Inter", "reason": "Brand font (DESIGN.md)" }
+      { "rule": "overused-font", "value": "Figtree", "reason": "Brand font (DESIGN.md)" }
     ]
   }
 }

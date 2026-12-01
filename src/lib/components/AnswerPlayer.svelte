@@ -81,7 +81,7 @@
 				oninput={seek}
 				aria-label="Answer {number} position"
 				aria-valuetext="{formatClock(position)} of {formatClock(total)}"
-				class="h-1 min-w-0 flex-1 cursor-pointer accent-brand focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
+				class="h-1 min-w-0 flex-1 cursor-pointer accent-brand-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
 			/>
 			<span class="shrink-0 font-mono text-caption text-helper tabular-nums">{clock}</span>
 			<audio

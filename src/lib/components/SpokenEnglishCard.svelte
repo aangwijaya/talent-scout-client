@@ -2,6 +2,7 @@
 	import Info from '@lucide/svelte/icons/info';
 	import Mic from '@lucide/svelte/icons/mic';
 	import type { Fluency } from '$lib/server/api/types';
+	import StatusBadge from './StatusBadge.svelte';
 	import { FLUENCY_ADVISORY, FLUENCY_UNAVAILABLE, fluencyView } from './voice-review';
 
 	/** `null` renders the "Not available" card; the page leaves the card out when it doesn't apply. */
@@ -21,9 +22,7 @@
 			<Mic size={16} aria-hidden="true" class="text-muted" />Spoken English
 		</h2>
 		{#if view}
-			<span class="rounded-full bg-subtle px-2 py-1 text-caption font-medium text-muted">
-				Advisory
-			</span>
+			<StatusBadge status="advisory" />
 		{:else}
 			<span class="text-caption text-helper">Not available</span>
 		{/if}

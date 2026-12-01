@@ -241,7 +241,7 @@
 	const describedBy = (field: string) => (errors[field] ? `${fieldId(field)}-error` : undefined);
 	const inputClass = (field: string, extra = '') => [
 		'w-full rounded-input border bg-card px-3 text-base outline-hidden placeholder:text-helper focus:ring-2 focus:ring-focus read-only:bg-subtle read-only:text-muted',
-		errors[field] ? 'border-danger' : 'border-line',
+		errors[field] ? 'border-danger' : 'border-line-strong',
 		extra
 	];
 </script>
@@ -286,7 +286,7 @@
 			<div
 				class={[
 					'overflow-hidden rounded-input border',
-					errors.description ? 'border-danger' : 'border-line'
+					errors.description ? 'border-danger' : 'border-line-strong'
 				]}
 			>
 				<div
@@ -365,7 +365,7 @@
 			<div class="flex gap-2">
 				{#each [['open', 'Open'], ['closed', 'Closed']] as const as [value, name] (value)}
 					<label
-						class="flex h-9 cursor-pointer items-center rounded-full border border-line bg-card px-4 text-body-sm font-medium text-body has-checked:border-brand has-checked:bg-wash has-checked:text-brand has-focus-visible:ring-2 has-focus-visible:ring-focus touch:h-11"
+						class="flex h-9 cursor-pointer items-center rounded-full border border-line bg-card px-4 text-body-sm font-medium text-body has-checked:border-brand-strong has-checked:bg-wash has-checked:text-brand-strong has-focus-visible:ring-2 has-focus-visible:ring-focus touch:h-11"
 					>
 						<input type="radio" name="status" {value} bind:group={status} class="sr-only" />
 						{name}
@@ -410,7 +410,7 @@
 					/>
 					<span
 						aria-hidden="true"
-						class="relative h-[22px] w-10 rounded-full bg-helper transition-colors group-has-checked:bg-brand group-has-focus-visible:ring-2 group-has-focus-visible:ring-focus group-has-focus-visible:ring-offset-2"
+						class="relative h-[22px] w-10 rounded-full bg-helper transition-colors group-has-checked:bg-brand-strong group-has-focus-visible:ring-2 group-has-focus-visible:ring-focus group-has-focus-visible:ring-offset-2"
 					>
 						<span
 							class="absolute top-0.5 left-0.5 size-[18px] rounded-full bg-card shadow-card transition-transform group-has-checked:translate-x-[18px] motion-reduce:transition-none"
@@ -471,7 +471,7 @@
 		{#if suggestError}
 			<div
 				role="alert"
-				class="mt-4 flex items-start gap-2 rounded-input border border-danger bg-danger/10 p-3 text-body-sm text-danger-text"
+				class="mt-4 flex items-start gap-2 rounded-input border border-danger bg-danger-tint p-3 text-body-sm text-danger-text"
 			>
 				<CircleAlert size={16} aria-hidden="true" class="mt-0.5 shrink-0" />
 				<p>
@@ -498,9 +498,9 @@
 		{:else if suggested}
 			<div
 				role="status"
-				class="mt-4 flex items-start gap-2 rounded-input border border-brand bg-wash p-3 text-body-sm text-body"
+				class="mt-4 flex items-start gap-2 rounded-input border border-brand-strong bg-wash p-3 text-body-sm text-body"
 			>
-				<Info size={16} aria-hidden="true" class="mt-0.5 shrink-0 text-brand" />
+				<Info size={16} aria-hidden="true" class="mt-0.5 shrink-0 text-brand-strong" />
 				<p><strong class="font-semibold">{COPY.suggestedTitle}</strong> {COPY.suggestedBody}</p>
 			</div>
 		{/if}
@@ -606,7 +606,7 @@
 											class={[
 												'h-9 w-10 font-mono text-body-sm outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset disabled:cursor-not-allowed touch:h-11 touch:w-11',
 												row.weight === weight
-													? 'bg-brand text-card'
+													? 'bg-brand-strong text-card'
 													: 'bg-card text-body hover:bg-subtle disabled:bg-subtle'
 											]}>×{weight}</button
 										>
@@ -639,7 +639,7 @@
 					type="button"
 					onclick={add}
 					disabled={rows.length >= RUBRIC_MAX}
-					class="inline-flex h-9 items-center gap-2 rounded-full px-3 text-body-sm font-medium text-brand outline-hidden hover:bg-wash focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:text-helper disabled:hover:bg-transparent touch:h-11"
+					class="inline-flex h-9 items-center gap-2 rounded-full px-3 text-body-sm font-medium text-brand-strong outline-hidden hover:bg-wash focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:text-helper disabled:hover:bg-transparent touch:h-11"
 				>
 					<Plus size={16} aria-hidden="true" />{COPY.add}
 				</button>
@@ -653,7 +653,7 @@
 			id="form-error"
 			tabindex="-1"
 			role="alert"
-			class="flex items-start gap-2 rounded-input border border-danger bg-danger/10 p-3 text-body-sm text-danger-text"
+			class="flex items-start gap-2 rounded-input border border-danger bg-danger-tint p-3 text-body-sm text-danger-text"
 		>
 			<CircleAlert size={16} aria-hidden="true" class="mt-0.5 shrink-0" />
 			<p>{errors.form}</p>
@@ -665,7 +665,7 @@
 	>
 		<Button
 			href={cancelHref}
-			class="max-sm:h-12 max-sm:flex-1 max-sm:border-brand max-sm:text-brand sm:border-transparent sm:bg-transparent"
+			class="max-sm:h-12 max-sm:flex-1 max-sm:border-brand-strong max-sm:text-brand-strong sm:border-transparent sm:bg-transparent"
 		>
 			{COPY.cancel}
 		</Button>

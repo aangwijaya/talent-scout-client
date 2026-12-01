@@ -19,7 +19,7 @@
 		aria-describedby={error ? errorId : undefined}
 		class={[
 			'rounded-input border bg-card p-3 text-base outline-hidden placeholder:text-helper focus:ring-2 focus:ring-focus disabled:cursor-not-allowed disabled:bg-subtle disabled:text-helper',
-			error ? 'border-danger' : 'border-line',
+			error ? 'border-danger' : 'border-line-strong',
 			className
 		]}
 	/>

@@ -130,7 +130,7 @@ test.describe('answer authenticity', () => {
 			await page.goto('/dashboard/runs/e2e00000-0000-4000-8000-0000000000e1');
 			const node = page.getByRole('button', { name: /^Authenticity\b/ });
 			await expect(node).toBeVisible();
-			await expect(node).toHaveAttribute('aria-label', 'Authenticity, worker, Passed');
+			await expect(node).toHaveAttribute('aria-label', 'Authenticity, AI step, Passed');
 			await expect(page.getByRole('button', { name: /^Recruiter gate\b/ })).toBeVisible();
 		});
 

@@ -65,31 +65,36 @@
 
 	const legend = [
 		{ label: 'Idle', icon: Circle, chip: 'border-line', icn: 'text-helper' },
-		{ label: 'Running', icon: Loader, chip: 'border-brand bg-wash', icn: 'text-brand' },
+		{
+			label: 'Running',
+			icon: Loader,
+			chip: 'border-brand-strong bg-wash',
+			icn: 'text-brand-strong'
+		},
 		{
 			label: 'Passed',
 			icon: Check,
-			chip: 'border-success bg-success/10',
+			chip: 'border-success bg-success-tint',
 			icn: 'text-success-text'
 		},
 		{
 			label: 'Retry',
 			icon: RotateCcw,
-			chip: 'border-dashed border-warning bg-warning/10',
+			chip: 'border-dashed border-warning bg-warning-tint',
 			icn: 'text-warning-text'
 		},
-		{ label: 'Failed', icon: X, chip: 'border-danger bg-danger/10', icn: 'text-danger-text' },
+		{ label: 'Failed', icon: X, chip: 'border-danger bg-danger-tint', icn: 'text-danger-text' },
 		{
 			label: 'Skipped',
 			icon: Minus,
-			chip: 'border-dashed border-helper bg-subtle',
+			chip: 'border-dashed border-line-strong bg-subtle',
 			icn: 'text-muted'
 		}
 	];
 	const lines = [
-		{ label: 'Not taken yet', cls: 'border-helper border-t-[1.5px]' },
-		{ label: 'Taken', cls: 'border-brand-soft border-t-2' },
-		{ label: 'Latest', cls: 'border-brand border-t-[2.5px]' },
+		{ label: 'Not taken yet', cls: 'border-line-strong border-t-[1.5px]' },
+		{ label: 'Taken', cls: 'border-brand-strong border-t-2' },
+		{ label: 'Latest', cls: 'border-brand-strong border-t-[3px]' },
 		{ label: 'Retry path', cls: 'border-warning border-t-2 border-dashed' }
 	];
 </script>

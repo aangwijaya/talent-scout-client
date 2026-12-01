@@ -16,7 +16,7 @@
 	<a
 		href="#{evidence.message_id}"
 		onclick={jump}
-		class="mt-1 inline-flex min-h-6 items-center text-body-sm font-medium text-brand underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
+		class="mt-1 inline-flex min-h-6 items-center text-body-sm font-medium text-brand-strong underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
 	>
 		Jump to message →
 	</a>

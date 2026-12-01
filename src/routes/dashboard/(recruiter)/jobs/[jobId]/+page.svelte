@@ -172,7 +172,7 @@
 					<span
 						class={[
 							'shrink-0 rounded-full px-2 py-0.5 font-mono text-caption',
-							criterion.weight > 1 ? 'bg-wash text-brand' : 'bg-subtle text-muted'
+							criterion.weight > 1 ? 'bg-wash text-brand-strong' : 'bg-subtle text-muted'
 						]}
 						><span aria-hidden="true">×{criterion.weight}</span><span class="sr-only"
 							>Weight {criterion.weight}</span
@@ -196,7 +196,7 @@
 				class={[
 					'h-9 shrink-0 cursor-pointer rounded-full border px-3 text-body-sm font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden sm:h-8 touch:h-11',
 					active
-						? 'border-brand bg-wash text-brand'
+						? 'border-brand-strong bg-wash text-brand-strong'
 						: 'border-line bg-card text-muted hover:bg-subtle'
 				]}
 			>
@@ -226,7 +226,7 @@
 						<td class="min-w-56 px-4 py-2.5">
 							<a
 								href={applicationHref(application.id)}
-								class="rounded-sm font-medium [overflow-wrap:anywhere] text-ink hover:text-brand focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
+								class="rounded-sm font-medium [overflow-wrap:anywhere] text-ink hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
 							>
 								{application.name}
 							</a>
