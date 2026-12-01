@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PublicJob } from '$lib/server/api/types';
@@ -15,6 +16,7 @@ beforeAll(() => {
 	vi.stubGlobal('IntersectionObserver', Observer);
 	vi.stubGlobal('ResizeObserver', Observer);
 	vi.stubGlobal('matchMedia', () => ({ matches: false }));
+	vi.stubGlobal('DataTransfer', FakeDataTransfer);
 });
 
 let instance: ReturnType<typeof mount> | undefined;
@@ -52,6 +54,29 @@ const pdf = (name: string, bytes: number, type = 'application/pdf') =>
 	new File([new Uint8Array(bytes)], name, { type });
 
 const zone = (body: HTMLElement) => body.querySelector('[data-testid="cv-dropzone"]')!;
+const fileInput = (body: HTMLElement) =>
+	body.querySelector<HTMLInputElement>('input[type="file"][name="cv"]')!;
+
+const jsdomIdl = createRequire(import.meta.url)('jsdom/lib/generated/idl/utils.js') as {
+	implForWrapper: (wrapper: object) => File[];
+};
+
+/**
+ * jsdom has no `DataTransfer`, and `input.files` only accepts a real `FileList`.
+ * This stub fills the empty `FileList` of a spare file input through its jsdom impl
+ * (an array), so the component's own drop code runs unchanged.
+ */
+class FakeDataTransfer {
+	readonly files: FileList;
+	readonly items: { add: (file: File) => void };
+	constructor() {
+		const spare = document.createElement('input');
+		spare.type = 'file';
+		this.files = spare.files!;
+		const impl = jsdomIdl.implForWrapper(this.files);
+		this.items = { add: (file) => impl.push(file) };
+	}
+}
 
 describe('apply page', () => {
 	it('lists the four next steps', () => {
@@ -86,6 +111,36 @@ describe('apply page', () => {
 		flushSync();
 		expect(body.textContent).not.toContain('rani-cv.pdf');
 		expect(body.textContent).toContain('Drop your CV here or');
+	});
+
+	it('puts a dropped PDF on the real file input so the form submits it', () => {
+		const body = setup();
+		const file = pdf('rani-cv.pdf', 48 * 1024);
+		drop(zone(body), file);
+		const input = fileInput(body);
+		expect(input.files?.length).toBe(1);
+		expect(input.files?.[0]).toBe(file);
+	});
+
+	it('Remove empties the real file input as well as the row', () => {
+		const body = setup();
+		drop(zone(body), pdf('rani-cv.pdf', 48 * 1024));
+		const input = fileInput(body);
+		expect(input.files?.length).toBe(1);
+
+		[...body.querySelectorAll('button')].find((b) => b.textContent?.includes('Remove'))!.click();
+		flushSync();
+		expect(input.files?.length).toBe(0);
+		expect(body.textContent).not.toContain('rani-cv.pdf');
+	});
+
+	it('shows a focus ring on the chosen-file row when the input has keyboard focus', () => {
+		const body = setup();
+		drop(zone(body), pdf('rani-cv.pdf', 48 * 1024));
+		const row = fileInput(body).nextElementSibling!;
+		expect(row.textContent).toContain('rani-cv.pdf');
+		expect(row.className).toContain('peer-focus-visible:ring-2');
+		expect(row.className).toContain('peer-focus-visible:ring-focus');
 	});
 
 	it('still rejects a non-PDF file', () => {
