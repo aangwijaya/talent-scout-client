@@ -248,7 +248,7 @@ test.describe('public demo', () => {
 		await page.goto(`${base}/`);
 		await expect(page).toHaveURL(/\/dashboard\/login/);
 
-		const card = page.getByRole('region', { name: 'Demo access' });
+		const card = page.getByRole('status').filter({ hasText: 'Demo access' });
 		await expect(card).toContainText('This is a public demo. Sign in with the password below.');
 		const shown = await card.getByTestId('demo-password').innerText();
 		expect(shown).toBe(PASSWORD);
