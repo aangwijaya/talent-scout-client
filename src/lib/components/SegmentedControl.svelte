@@ -20,12 +20,32 @@
 		options: Option[];
 		value: T;
 		onchange?: (value: T) => void;
+		/** Marks the tab stop with `data-invalid`, so a form can focus it on error. */
+		invalid?: boolean;
+		/** Id of the error text that describes the group. */
+		describedby?: string;
 		class?: string;
 	};
 
-	let { mode, label, options, value = $bindable(), onchange, class: className }: Props = $props();
+	let {
+		mode,
+		label,
+		options,
+		value = $bindable(),
+		onchange,
+		invalid = false,
+		describedby,
+		class: className
+	}: Props = $props();
 
 	const tabs = $derived(mode === 'tabs');
+	// The tab stop: the selected segment, or the first when nothing matches `value`.
+	const stop = $derived(
+		Math.max(
+			0,
+			options.findIndex((o) => o.value === value)
+		)
+	);
 	const buttons: HTMLButtonElement[] = $state([]);
 
 	function select(next: T) {
@@ -46,6 +66,7 @@
 <div
 	role={tabs ? 'tablist' : 'radiogroup'}
 	aria-label={label}
+	aria-describedby={describedby}
 	class={['inline-flex max-w-full gap-1 rounded-full bg-subtle p-1', className]}
 >
 	{#each options as option, i (option.value)}
@@ -58,7 +79,8 @@
 			aria-checked={tabs ? undefined : selected}
 			id={option.id}
 			aria-controls={tabs ? option.controls : undefined}
-			tabindex={selected ? 0 : -1}
+			tabindex={i === stop ? 0 : -1}
+			data-invalid={invalid && i === stop ? '' : undefined}
 			onclick={() => select(option.value)}
 			onkeydown={(event) => onkeydown(event, i)}
 			class={[

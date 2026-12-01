@@ -16,11 +16,11 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
-function setup(value: string) {
+function setup(value: string, invalid = false) {
 	const onchange = vi.fn();
 	instance = mount(SegmentedControl, {
 		target: document.body,
-		props: { mode: 'radio', label: 'Pick', options, value, onchange }
+		props: { mode: 'radio', label: 'Pick', options, value, onchange, invalid }
 	});
 	// `mount` does not run effects; flush so `bind:this` fills the component's button refs.
 	flushSync();
@@ -53,6 +53,22 @@ describe('SegmentedControl in the DOM', () => {
 		flushSync();
 		expect(selected()).toBe('Alpha');
 		expect(onchange).not.toHaveBeenCalled();
+	});
+
+	it('marks no segment invalid by default', () => {
+		setup('b');
+		expect(document.querySelectorAll('[data-invalid]')).toHaveLength(0);
+	});
+
+	it('marks the selected segment as the focus target when invalid', () => {
+		const { segments } = setup('b', true);
+		expect([...document.querySelectorAll('[data-invalid]')]).toEqual([segments[1]]);
+	});
+
+	it('marks the first segment, and keeps it tabbable, when invalid with nothing selected', () => {
+		const { segments } = setup('z', true);
+		expect([...document.querySelectorAll('[data-invalid]')]).toEqual([segments[0]]);
+		expect(segments.map((b) => b.tabIndex)).toEqual([0, -1, -1]);
 	});
 
 	it.each([
