@@ -8,6 +8,7 @@ vi.mock('$app/paths', () => ({
 			.replace('/(recruiter)', '')
 			.replace(/\[(\w+)\]/g, (_: string, key: string) => params[key] ?? '')
 }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 const state = vi.hoisted(() => ({
 	navigating: { to: null },
 	page: {
@@ -18,17 +19,7 @@ const state = vi.hoisted(() => ({
 vi.mock('$app/state', () => state);
 
 const { default: Page } = await import('./+page.svelte');
-
-const STATUSES = [
-	'applied',
-	'invited',
-	'in_session',
-	'scoring',
-	'review',
-	'shortlisted',
-	'rejected',
-	'failed'
-] as const;
+const { countByStatus } = await import('./applicants');
 
 const job = {
 	id: 'job-1',
@@ -55,99 +46,132 @@ const application: ApplicationSummary = {
 	created_at: '2026-11-04T10:00:00Z'
 };
 
-function page(
+const second: ApplicationSummary = {
+	...application,
+	id: 'app-2',
+	name: 'Budi Santoso',
+	email: 'budi@example.com',
+	status: 'invited',
+	session_status: 'invited',
+	overall_score: null,
+	created_at: '2026-11-06T10:00:00Z'
+};
+
+type Status = ApplicationSummary['status'];
+
+function body(
 	applications: ApplicationSummary[],
-	status: (typeof STATUSES)[number] | null = null
+	{ status = null, jobPatch = {} }: { status?: Status | null; jobPatch?: Partial<Job> } = {}
 ): string {
-	const data = { job, applications, status, statuses: STATUSES };
+	const data = {
+		job: { ...job, ...jobPatch },
+		applications: status ? applications.filter((a) => a.status === status) : applications,
+		status,
+		counts: countByStatus(applications),
+		total: applications.length
+	};
 	return render(Page, { props: { data, params: { jobId: 'job-1' } } as never }).body;
 }
 
+const header = (html: string) => html.split('</header>')[0];
+
 describe('applicants page', () => {
-	it('shows the Spoken English badge in the header only when the job has it on', () => {
-		const header = (spoken: boolean) => {
-			const data = {
-				job: { ...job, spoken_english_required: spoken },
-				applications: [],
-				status: null,
-				statuses: STATUSES
-			};
-			const body = render(Page, { props: { data, params: { jobId: 'job-1' } } as never }).body;
-			return body.split('</h1>')[1].split('<button')[0];
-		};
-		expect(header(true)).toMatch(
-			/bg-subtle[^"]*text-muted[^>]*>[\s\S]*lucide-mic[\s\S]*Spoken English/
+	it('shows the shared Spoken English chip in the header only when the job has it on', () => {
+		const spoken = (on: boolean) => header(body([], { jobPatch: { spoken_english_required: on } }));
+		expect(spoken(true)).toMatch(
+			/bg-ai-tint[^"]*text-ai-text[^"]*font-semibold[^>]*>[\s\S]*lucide-mic[\s\S]*Spoken English/
 		);
-		expect(header(false)).not.toContain('Spoken English');
+		expect(spoken(false)).not.toContain('Spoken English');
+	});
+
+	it('has a Jobs breadcrumb, the job status badge, the meta and both actions', () => {
+		const top = header(body([application, second]));
+		expect(top).toMatch(/aria-label="Breadcrumb"[\s\S]*href="\/dashboard\/jobs"[^>]*>Jobs</);
+		expect(top).toContain('Open');
+		expect(top).toContain('2 applicants · 1 ready to review');
+		expect(top).toContain('Edit job');
+		expect(top).toContain('Copy apply link');
+	});
+
+	it('filters with a radio SegmentedControl: All plus one segment per status with applicants', () => {
+		const html = body([application, second]);
+		expect(html).toContain('role="radiogroup" aria-label="Filter by status"');
+		expect(html.match(/role="radio"/g)).toHaveLength(3);
+		expect(html).toMatch(/All[^<]*<span[^>]*font-mono[^>]*>2</);
+		expect(html).toMatch(/Ready to review[^<]*<span[^>]*font-mono[^>]*>1</);
+		expect(html).toMatch(/Invited[^<]*<span[^>]*font-mono[^>]*>1</);
+		expect(html).not.toMatch(/Shortlisted[^<]*<span[^>]*font-mono/);
+	});
+
+	it('marks the filtered status as checked and shows only those rows', () => {
+		const html = body([application, second], { status: 'review' });
+		expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
+		expect(html).toMatch(/aria-checked="true"[^>]*>(<!--[^>]*-->|\s)*Ready to review/);
+		expect(html).toContain(longName);
+		expect(html).not.toContain('Budi Santoso');
+	});
+
+	it('shows the status badge with the session label under it, and no Session column', () => {
+		const html = body([application]);
+		const table = html.split('<tbody>')[1].split('</tbody>')[0];
+		expect(table).toMatch(/Ready to review[\s\S]*text-muted[^>]*>Completed</);
+		expect(html).not.toMatch(/<th[^>]*>Session<\/th>/);
+	});
+
+	it('sorts by overall score high to low by default, with aria-sort on its header', () => {
+		const html = body([second, application]);
+		expect(html).toMatch(/<th[^>]*aria-sort="descending"[^>]*>(<!--[^>]*-->|\s)*<button/);
+		const rows = html.split('<tbody>')[1];
+		expect(rows.indexOf(longName)).toBeLessThan(rows.indexOf('Budi Santoso'));
+		expect(html).toContain('Sort by applied date');
+	});
+
+	it('keeps About this job collapsed below the table', () => {
+		const html = body([application]);
+		const details = html.match(/<details[^>]*>/)?.[0] ?? '';
+		expect(details).not.toMatch(/\sopen/);
+		expect(html.indexOf('<details')).toBeGreaterThan(html.indexOf('</table>'));
+		expect(html).toContain('About this job');
+		expect(html).toContain('Description and rubric · 2 criteria');
+		expect(html).toContain('<h2 id="jd-about">About</h2>');
+		expect(html).toContain('<strong>screening</strong>');
+		expect(html).toContain('Clear tradeoffs');
 	});
 
 	it('links to the job editor and confirms a save from ?saved=', () => {
-		expect(page([])).toContain('href="/dashboard/jobs/job-1/edit"');
-		expect(page([])).not.toContain('Job created');
+		expect(body([])).toContain('href="/dashboard/jobs/job-1/edit"');
+		expect(body([])).not.toContain('Job created');
 		state.page.url = new URL('http://app.test/dashboard/jobs/job-1?saved=created');
-		expect(page([])).toContain('Job created');
+		expect(body([])).toContain('Job created');
 		state.page.url = new URL('http://app.test/dashboard/jobs/job-1?saved=updated');
-		expect(page([])).toContain('Changes saved');
+		expect(body([])).toContain('Changes saved');
 		state.page.url = new URL('http://app.test/dashboard/jobs/job-1');
 	});
 
 	it('renders each applicant in the table and in the phone list, never truncated', () => {
-		const body = page([application]);
-		expect(body.split(longName)).toHaveLength(3);
-		// The list serves phones and tablets; the five-column table starts at 1024px.
-		expect(body).toMatch(/<ul class="[^"]*lg:hidden/);
-		expect(body).toMatch(/<div class="[^"]*max-lg:hidden[^"]*"><table/);
+		const html = body([application]);
+		expect(html.split(longName)).toHaveLength(3);
+		expect(html).toMatch(/<ul class="[^"]*lg:hidden/);
+		expect(html).toMatch(/<div class="[^"]*max-lg:hidden[^"]*"><table/);
 		// Secondary text in rows stays above 4.5:1 on the `wash` hover background.
-		expect(body.split('<tbody>')[1]).not.toMatch(/[\s"]text-helper/);
-		expect(body).toContain('min-h-11');
-		expect(body).not.toContain('truncate');
-		expect(body).toContain('[overflow-wrap:anywhere]');
-		expect(body).toContain('4.50');
-		expect(body).toContain('Completed');
-		expect(body).toContain('Nov 4, 2026');
-	});
-
-	it('shows the job description collapsed, as markdown, without a table of contents', () => {
-		const body = page([application]);
-		expect(body).toContain('<h2 id="jd-about">About</h2>');
-		expect(body).toContain('<strong>screening</strong>');
-		expect(body).toMatch(/aria-expanded="false"[^>]*>(<!--[^>]*>| )*Show full description/);
-		expect(body).toContain('max-height: 150px');
-		expect(body).not.toContain('On this page');
-	});
-
-	it('lists the rubric criteria with their weights', () => {
-		const body = page([application]);
-		expect(body).toContain('Frontend depth');
-		expect(body).toContain('Clear tradeoffs');
-		// A label on a plain span isn't announced, so the weight is read from sr-only text.
-		expect(body).toMatch(
-			/bg-wash text-brand[^>]*><span aria-hidden="true">×2<\/span><span class="sr-only">Weight 2<\/span>/
-		);
-		expect(body).toMatch(
-			/bg-subtle text-muted[^>]*><span aria-hidden="true">×1<\/span><span class="sr-only">Weight 1<\/span>/
-		);
-		expect(body).not.toContain('aria-label="Weight');
-	});
-
-	it('labels the filter pills as a group and marks the active one', () => {
-		const body = page([application], 'review');
-		expect(body).toContain('role="group" aria-label="Filter by status"');
-		expect(body.match(/aria-pressed="true"/g)).toHaveLength(1);
+		expect(html.split('<tbody>')[1]).not.toMatch(/[\s"]text-helper/);
+		expect(html).toContain('min-h-11');
+		expect(html).toContain('[overflow-wrap:anywhere]');
+		expect(html).toContain('4.50');
+		expect(html).toContain('Nov 4, 2026');
 	});
 
 	it('shows the no-applicants empty state with the copy action', () => {
-		const body = page([]);
-		expect(body).toContain('No applicants yet');
-		expect(body).toContain('lucide-users');
-		expect(body).toContain('Copy apply link');
+		const html = body([]);
+		expect(html).toContain('No applicants yet');
+		expect(html).toContain('lucide-users');
 	});
 
 	it('shows the no-match empty state with a way back to all applicants', () => {
-		const body = page([], 'shortlisted');
-		expect(body).toContain('No shortlisted applicants');
-		expect(body).toContain('lucide-search');
-		expect(body).toMatch(
+		const html = body([application], { status: 'shortlisted' });
+		expect(html).toContain('No shortlisted applicants');
+		expect(html).toContain('lucide-search');
+		expect(html).toMatch(
 			/href="\/dashboard\/jobs\/job-1"[^>]*>(<!--[^>]*-->|\s)*Show all applicants/
 		);
 	});
