@@ -65,7 +65,7 @@
 </script>
 
 <div class="flex flex-col gap-1.5">
-	<label for="answer" class="text-body-sm font-semibold text-muted">{COPY.label}</label>
+	<label for="answer" class="text-body-sm font-semibold text-ink">{COPY.label}</label>
 	<div class="flex items-end gap-2">
 		<div
 			class={[

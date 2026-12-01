@@ -89,7 +89,7 @@
 		{#if file}
 			<div
 				class={[
-					'flex items-center gap-3 rounded-input border bg-card p-3',
+					'flex items-center gap-3 rounded-input border bg-card p-3 peer-focus-visible:ring-2 peer-focus-visible:ring-focus peer-focus-visible:ring-offset-2',
 					error ? 'border-danger' : 'border-line-strong'
 				]}
 			>
