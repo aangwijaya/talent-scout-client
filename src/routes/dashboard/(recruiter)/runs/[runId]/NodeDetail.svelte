@@ -2,6 +2,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import { resolve } from '$app/paths';
 	import Button from '$lib/components/Button.svelte';
+	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import {
 		NODE_NAMES,
 		NODE_TYPE_LABELS,
@@ -24,24 +25,6 @@
 
 	const isCode = $derived(node.type === 'code');
 	const isGate = $derived(node.type === 'human_gate');
-	const badge = {
-		idle: 'bg-subtle text-muted',
-		running: 'bg-wash text-brand',
-		passed: 'bg-success/10 text-success-text',
-		failed: 'bg-danger/10 text-danger-text',
-		retry: 'bg-warning/10 text-warning-text',
-		skipped: 'bg-subtle text-muted',
-		gate: 'bg-wash text-brand'
-	};
-	const dot = {
-		idle: 'bg-helper',
-		running: 'bg-brand',
-		passed: 'bg-success',
-		failed: 'bg-danger',
-		retry: 'bg-warning',
-		skipped: 'bg-helper',
-		gate: 'bg-brand'
-	};
 	const nodeName = (id: string) => NODE_NAMES[id as keyof typeof NODE_NAMES] ?? id;
 </script>
 
@@ -55,15 +38,7 @@
 				<span class="font-mono">{node.id}</span> · {NODE_TYPE_LABELS[node.type]}
 			</p>
 		</div>
-		<span
-			class={[
-				'inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-caption font-medium',
-				badge[node.visual]
-			]}
-		>
-			<span class={['size-1.5 rounded-full', dot[node.visual]]} aria-hidden="true"></span>
-			{statusLabel(node)}
-		</span>
+		<StatusBadge status={node.visual} label={statusLabel(node)} />
 	</div>
 
 	{#if pinned}
@@ -76,7 +51,7 @@
 
 	{#if node.visual === 'retry'}
 		<p
-			class="mt-3 flex gap-2 rounded-card border border-warning bg-warning/10 p-3 text-body-sm [overflow-wrap:anywhere] text-warning-text"
+			class="mt-3 flex gap-2 rounded-card border border-warning bg-warning-tint p-3 text-body-sm [overflow-wrap:anywhere] text-warning-text"
 		>
 			<TriangleAlert size={16} aria-hidden="true" class="mt-0.5 shrink-0" />
 			<span>
@@ -86,7 +61,7 @@
 		</p>
 	{:else if node.defaultedVerdict}
 		<p
-			class="mt-3 flex gap-2 rounded-card border border-warning bg-warning/10 p-3 text-body-sm text-warning-text"
+			class="mt-3 flex gap-2 rounded-card border border-warning bg-warning-tint p-3 text-body-sm text-warning-text"
 		>
 			<TriangleAlert size={16} aria-hidden="true" class="mt-0.5 shrink-0" />
 			<span>
@@ -108,7 +83,7 @@
 		{#if applicationId}
 			<a
 				href={resolve('/dashboard/(recruiter)/applications/[applicationId]', { applicationId })}
-				class="mt-2 inline-block rounded-sm text-body-sm font-medium text-brand hover:underline focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
+				class="mt-2 inline-block rounded-sm text-body-sm font-medium text-brand-strong hover:underline focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
 				>Open the application review →</a
 			>
 		{/if}

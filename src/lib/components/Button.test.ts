@@ -1,12 +1,14 @@
-import { createRawSnippet } from 'svelte';
+import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
-import Button from './Button.svelte';
+import ButtonComponent from './Button.svelte';
 
+// Button's props are a button | link union that TypeScript can't spread into here.
+const Button = ButtonComponent as unknown as Component<Record<string, unknown>>;
 const children = createRawSnippet(() => ({ render: () => '<span>Label</span>' }));
 
 function html(props: Record<string, unknown>) {
-	return render(Button, { props: { children, ...props } as never }).body;
+	return render(Button, { props: { children, ...props } }).body;
 }
 
 function tag(props: Record<string, unknown>) {

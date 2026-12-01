@@ -31,6 +31,8 @@
 		>
 			<a
 				href={resolve('/dashboard/(recruiter)/jobs')}
+				aria-label="Talent Scout, jobs"
+				aria-current={jobsActive ? 'page' : undefined}
 				class={[
 					'flex items-center rounded-full focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-hidden',
 					touch
@@ -38,15 +40,6 @@
 			>
 				<Logo />
 			</a>
-			<a
-				href={resolve('/dashboard/(recruiter)/jobs')}
-				aria-current={jobsActive ? 'page' : undefined}
-				class={[
-					'flex h-8 items-center justify-center rounded-full px-3 text-body-sm font-medium focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-hidden',
-					touch,
-					jobsActive ? 'bg-wash text-brand' : 'text-muted hover:bg-subtle hover:text-ink'
-				]}>Jobs</a
-			>
 			<form method="POST" action="/dashboard/logout" class="ml-auto">
 				<button
 					type="submit"

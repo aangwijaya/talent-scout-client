@@ -13,9 +13,9 @@
 	const view = $derived(authenticityView(authenticity));
 
 	const PILLS: Record<AuthenticityTone, string> = {
-		likely: 'bg-warning/10 text-warning-text',
+		likely: 'bg-warning-tint text-warning-text',
 		possible: 'bg-subtle text-muted',
-		none: 'bg-success/10 text-success-text',
+		none: 'bg-success-tint text-success-text',
 		unassessed: 'bg-subtle text-muted'
 	};
 	const ICONS = { likely: TriangleAlert, possible: CircleAlert, none: Check, unassessed: Minus };

@@ -89,7 +89,7 @@
 <main class={['min-h-dvh bg-canvas text-body', applyBar && 'max-lg:pb-28']}>
 	<header class="bg-wash px-4 py-10 lg:px-6">
 		<div class="mx-auto max-w-[640px] lg:max-w-[1080px]">
-			<p class="text-body-sm font-medium text-brand">Talent Scout</p>
+			<p class="text-body-sm font-medium text-brand-strong">Talent Scout</p>
 			<h1 class="mt-2 text-heading-sm font-semibold text-ink sm:text-heading">
 				{data.job.title}
 			</h1>
@@ -105,9 +105,9 @@
 		{#if data.demo}
 			<p
 				role="note"
-				class="flex gap-2.5 rounded-input border border-brand bg-wash px-3.5 py-3 text-body-sm text-body"
+				class="flex gap-2.5 rounded-input border border-brand-strong bg-wash px-3.5 py-3 text-body-sm text-body"
 			>
-				<Info size={18} aria-hidden="true" class="mt-px shrink-0 text-brand" />
+				<Info size={18} aria-hidden="true" class="mt-px shrink-0 text-brand-strong" />
 				<span><strong class="font-semibold">{COPY.demoLead}</strong> {COPY.demoRest}</span>
 			</p>
 		{/if}
@@ -166,7 +166,7 @@
 									<label
 										class={[
 											'flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-panel border border-dashed bg-card p-4 text-center focus-within:ring-2 focus-within:ring-focus hover:bg-wash',
-											errors.cv ? 'border-danger' : 'border-line'
+											errors.cv ? 'border-danger' : 'border-line-strong'
 										]}
 									>
 										<FileText size={24} aria-hidden="true" class="text-helper" />

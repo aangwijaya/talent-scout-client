@@ -158,14 +158,20 @@
 			<ol class="flex flex-wrap items-center gap-1 text-body-sm text-helper">
 				<li>
 					<a
-						class={['inline-flex min-h-6 items-center hover:text-brand hover:underline', RING]}
+						class={[
+							'inline-flex min-h-6 items-center hover:text-brand-strong hover:underline',
+							RING
+						]}
 						href={resolve('/dashboard/(recruiter)/jobs')}>Jobs</a
 					>
 				</li>
 				<li aria-hidden="true">›</li>
 				<li>
 					<a
-						class={['inline-flex min-h-6 items-center hover:text-brand hover:underline', RING]}
+						class={[
+							'inline-flex min-h-6 items-center hover:text-brand-strong hover:underline',
+							RING
+						]}
 						href={resolve('/dashboard/(recruiter)/jobs/[jobId]', { jobId: detail.job.id })}
 						>{detail.job.title}</a
 					>
@@ -198,7 +204,7 @@
 						target="_blank"
 						rel="noopener"
 						class={[
-							'inline-flex min-h-11 items-center gap-1.5 text-brand hover:underline lg:min-h-6',
+							'inline-flex min-h-11 items-center gap-1.5 text-brand-strong hover:underline lg:min-h-6',
 							RING
 						]}
 					>
@@ -208,7 +214,7 @@
 						<a
 							href="{runHref}?from={application.id}"
 							class={[
-								'inline-flex min-h-11 items-center gap-1.5 text-brand hover:underline lg:min-h-6',
+								'inline-flex min-h-11 items-center gap-1.5 text-brand-strong hover:underline lg:min-h-6',
 								RING
 							]}
 						>
@@ -316,7 +322,7 @@
 			use:enhance={submitDecision}
 			class={[
 				'flex flex-col gap-3 rounded-card border bg-card p-4',
-				shortlist ? 'border-brand' : 'border-danger'
+				shortlist ? 'border-brand-strong' : 'border-danger'
 			]}
 		>
 			<h2 class="text-subheading font-semibold text-ink">
@@ -335,7 +341,7 @@
 					maxlength={NOTE_MAX}
 					bind:value={note}
 					aria-describedby="decision-note-count"
-					class="rounded-input border border-line bg-card px-3 py-3 text-body outline-hidden placeholder:text-helper focus-visible:ring-2 focus-visible:ring-focus"
+					class="rounded-input border border-line-strong bg-card px-3 py-3 text-body outline-hidden placeholder:text-helper focus-visible:ring-2 focus-visible:ring-focus"
 				></textarea>
 				<p id="decision-note-count" class="self-end font-mono text-caption text-helper">
 					{note.length} / {NOTE_MAX}
@@ -408,7 +414,7 @@
 				<a
 					href="{runHref}?from={application.id}"
 					class={[
-						'mt-2 inline-flex min-h-6 text-body-sm font-medium text-brand hover:underline',
+						'mt-2 inline-flex min-h-6 text-body-sm font-medium text-brand-strong hover:underline',
 						RING
 					]}
 				>
@@ -417,8 +423,14 @@
 			{/if}
 		</div>
 	{:else if status === 'in_session'}
-		<div class="flex flex-wrap items-center gap-3 rounded-card border border-brand bg-wash p-4">
-			<LoaderCircle size={16} aria-hidden="true" class="text-brand motion-safe:animate-spin" />
+		<div
+			class="flex flex-wrap items-center gap-3 rounded-card border border-brand-strong bg-wash p-4"
+		>
+			<LoaderCircle
+				size={16}
+				aria-hidden="true"
+				class="text-brand-strong motion-safe:animate-spin"
+			/>
 			<p class="flex-1 text-body-sm text-body">
 				Screening in progress.{#if detail.session?.started_at}
 					Started {minutesSince(detail.session.started_at, now)} minutes ago.{/if}
@@ -427,7 +439,7 @@
 				<a
 					href="{runHref}?from={application.id}"
 					class={[
-						'inline-flex min-h-6 items-center text-body-sm font-medium text-brand hover:underline',
+						'inline-flex min-h-6 items-center text-body-sm font-medium text-brand-strong hover:underline',
 						RING
 					]}
 				>

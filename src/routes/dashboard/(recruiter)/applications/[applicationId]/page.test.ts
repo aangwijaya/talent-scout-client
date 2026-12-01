@@ -78,7 +78,7 @@ describe('review page, needs manual review', () => {
 	const body = page(fixture('needsManual'));
 
 	it('shows the badge, the dash and the left-out note', () => {
-		expect(body).toContain('Needs manual review');
+		expect(body).toContain('Needs your review');
 		expect(body).toContain('gave up after 3 attempts');
 		expect(body).toContain('1 criterion needs manual review and is left out');
 		expect(body).toContain('Scores · 1 needs review');

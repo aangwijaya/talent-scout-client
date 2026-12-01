@@ -18,7 +18,7 @@
 		<div
 			role="status"
 			aria-label={first ? COPY.firstLabel : COPY.label}
-			class="flex items-center gap-[5px] rounded-panel rounded-bl-card border border-line bg-card px-4 py-[15px] shadow-card"
+			class="flex items-center gap-[5px] rounded-panel rounded-tl-[6px] border border-line bg-card px-4 py-[15px] shadow-card"
 		>
 			{#each [0, 200, 400] as delay (delay)}
 				<span

@@ -16,8 +16,8 @@
 		class={[
 			'max-w-[85%] rounded-panel px-4 py-3 text-base whitespace-pre-line',
 			role === 'applicant'
-				? 'rounded-br-card bg-brand text-card'
-				: 'rounded-bl-card border border-line bg-card text-body shadow-card'
+				? 'rounded-tr-[6px] bg-wash text-ink'
+				: 'rounded-tl-[6px] border border-line bg-card text-body shadow-card'
 		]}
 	>
 		{content}{#if streaming}<span

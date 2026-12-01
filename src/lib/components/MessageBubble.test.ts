@@ -19,8 +19,16 @@ describe('MessageBubble', () => {
 	it('shows the interviewer avatar, hidden from assistive tech, only on interviewer messages', () => {
 		const assistant = render(MessageBubble, { props: { role: 'assistant', content: 'Q' } }).body;
 		const applicant = render(MessageBubble, { props: { role: 'applicant', content: 'A' } }).body;
-		expect(assistant).toMatch(/<span[^>]*bg-wash[^>]*aria-hidden="true"/);
-		expect(applicant).not.toContain('bg-wash');
+		expect(assistant).toMatch(/<span[^>]*bg-ai-tint[^>]*aria-hidden="true"/);
+		expect(applicant).not.toContain('bg-ai-tint');
+	});
+
+	it('draws the tail as a 6px top corner on the speaker side (DESIGN.md §2.4)', () => {
+		const assistant = render(MessageBubble, { props: { role: 'assistant', content: 'Q' } }).body;
+		const applicant = render(MessageBubble, { props: { role: 'applicant', content: 'A' } }).body;
+		expect(assistant).toContain('rounded-tl-[6px]');
+		expect(applicant).toContain('rounded-tr-[6px]');
+		expect(applicant).toMatch(/<p[^>]*bg-wash[^>]*text-ink/);
 	});
 
 	it('animates the caret only for users who allow motion', () => {

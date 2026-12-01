@@ -36,7 +36,7 @@
 
 {#snippet answerText(message: RecruiterMessage)}
 	{#each highlight(message.content, quotes.get(message.id) ?? []) as segment, i (i)}
-		{#if segment.quoted}<mark class="border-b-2 border-brand bg-brand/10 text-body"
+		{#if segment.quoted}<mark class="border-b-2 border-warning bg-highlight text-body"
 				>{segment.text}</mark
 			>{:else}{segment.text}{/if}
 	{/each}
@@ -50,7 +50,7 @@
 		{#if quotes.size > 0}
 			<p class="flex items-center gap-2 text-caption text-helper">
 				Quoted as evidence:
-				<mark class="border-b-2 border-brand bg-brand/10 px-0.5 text-body">sample</mark>
+				<mark class="border-b-2 border-warning bg-highlight px-0.5 text-body">sample</mark>
 			</p>
 		{/if}
 	</header>
@@ -87,7 +87,7 @@
 							class={[
 								'flex w-full max-w-[85%] flex-col gap-2 rounded-panel border border-line bg-card px-4 py-3',
 								BOX,
-								lit ? 'bg-warning/10! outline-warning' : 'outline-transparent'
+								lit ? 'bg-highlight! outline-warning' : 'outline-transparent'
 							]}
 						>
 							<p class="flex flex-wrap items-center gap-2 text-caption">
@@ -95,7 +95,7 @@
 									data-mode={mode.kind}
 									class={[
 										'inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium',
-										spoken ? 'bg-wash text-brand' : 'bg-subtle text-muted'
+										spoken ? 'bg-wash text-brand-strong' : 'bg-subtle text-muted'
 									]}
 								>
 									{#if spoken}<Mic size={12} aria-hidden="true" />Spoken{:else}<Keyboard
@@ -126,7 +126,7 @@
 								mine
 									? 'rounded-panel rounded-tr-sm bg-wash'
 									: 'rounded-panel rounded-tl-sm border border-line bg-card',
-								lit ? 'bg-warning/10! outline-warning' : 'outline-transparent'
+								lit ? 'bg-highlight! outline-warning' : 'outline-transparent'
 							]}
 						>
 							{#if mine}{@render answerText(message)}{:else}{message.content}{/if}

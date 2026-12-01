@@ -264,7 +264,7 @@
 	<header class="sticky top-0 z-10 border-b border-line bg-card px-4 py-3">
 		<div class="mx-auto flex max-w-[720px] flex-wrap items-center justify-between gap-x-4 gap-y-2">
 			<div class="min-w-0 flex-1">
-				<p class="text-caption font-medium text-brand">Talent Scout</p>
+				<p class="text-caption font-medium text-brand-strong">Talent Scout</p>
 				<h1 class="truncate text-base font-semibold text-ink">{data.session.job_title}</h1>
 			</div>
 			{#if chat.status === 'active' && !ended}
@@ -390,7 +390,11 @@
 		{#if reconnecting}
 			<div role="status" class="bg-wash px-4 py-2">
 				<p class="mx-auto flex max-w-[720px] items-center gap-2 text-body-sm text-muted">
-					<LoaderCircle size={16} aria-hidden="true" class="text-brand motion-safe:animate-spin" />
+					<LoaderCircle
+						size={16}
+						aria-hidden="true"
+						class="text-brand-strong motion-safe:animate-spin"
+					/>
 					{COPY.reconnecting}
 				</p>
 			</div>

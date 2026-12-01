@@ -67,7 +67,7 @@
 <div
 	class={[
 		'grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 rounded-panel border px-3 py-2 transition-colors focus-within:ring-2 focus-within:ring-focus sm:px-4 sm:py-3',
-		counter?.atLimit ? 'border-danger' : 'border-line focus-within:border-brand',
+		counter?.atLimit ? 'border-danger' : 'border-line-strong focus-within:border-brand-strong',
 		locked ? 'bg-subtle' : 'bg-card'
 	]}
 >
@@ -96,7 +96,7 @@
 			class={[
 				'col-start-2 row-start-1 flex h-11 min-w-11 items-center justify-center gap-2 self-end rounded-full outline-hidden transition-colors [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 sm:row-start-2 sm:px-4',
 				sendable
-					? 'cursor-pointer bg-brand text-card hover:bg-brand/90 active:bg-brand/80'
+					? 'cursor-pointer bg-brand-strong text-card hover:shadow-hover active:bg-ink'
 					: 'cursor-not-allowed bg-line text-muted'
 			]}
 		>

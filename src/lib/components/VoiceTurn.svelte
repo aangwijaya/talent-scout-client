@@ -287,9 +287,9 @@
 		class={[
 			'flex items-start gap-3 rounded-card border p-3 text-body-sm',
 			failure.kind === 'no_speech' || failure.kind === 'too_long' || failure.kind === 'other'
-				? 'border-warning bg-warning/10 text-warning-text'
+				? 'border-warning bg-warning-tint text-warning-text'
 				: failure.kind === 'transcription'
-					? 'border-danger bg-danger/10 text-danger-text'
+					? 'border-danger bg-danger-tint text-danger-text'
 					: 'border-line bg-card text-muted'
 		]}
 	>
@@ -500,8 +500,8 @@
 						class={[
 							'flex size-16 items-center justify-center rounded-full text-card outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-line disabled:text-helper',
 							rec.kind === 'recording'
-								? 'bg-danger hover:bg-danger/90'
-								: 'bg-brand hover:bg-brand/90'
+								? 'bg-danger-text hover:shadow-hover'
+								: 'bg-brand-strong hover:shadow-hover'
 						]}
 					>
 						{#if rec.kind === 'recording'}
@@ -527,7 +527,7 @@
 							<button
 								type="button"
 								onclick={() => toText('chose_text')}
-								class="min-h-11 px-2 text-body-sm font-medium whitespace-nowrap text-brand underline-offset-2 outline-hidden hover:underline focus-visible:ring-2 focus-visible:ring-focus"
+								class="min-h-11 px-2 text-body-sm font-medium whitespace-nowrap text-brand-strong underline-offset-2 outline-hidden hover:underline focus-visible:ring-2 focus-visible:ring-focus"
 							>
 								{COPY.typeInstead}
 							</button>
