@@ -22,8 +22,11 @@ function setup(value: string) {
 		target: document.body,
 		props: { mode: 'radio', label: 'Pick', options, value, onchange }
 	});
+	// `mount` does not run effects; flush so `bind:this` fills the component's button refs.
+	flushSync();
 	const segments = [...document.body.querySelectorAll<HTMLButtonElement>('button')];
-	const selected = () => segments.find((b) => b.getAttribute('aria-checked') === 'true')?.textContent?.trim();
+	const selected = () =>
+		segments.find((b) => b.getAttribute('aria-checked') === 'true')?.textContent?.trim();
 	return { onchange, segments, selected };
 }
 
