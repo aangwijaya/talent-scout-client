@@ -2,27 +2,84 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import StatusBadge from './StatusBadge.svelte';
 
+// DESIGN.md §2.2: variant → tint fill and `-text` label (brand → wash / brand-strong).
+const variants = {
+	idle: ['bg-subtle', 'text-muted'],
+	brand: ['bg-wash', 'text-brand-strong'],
+	success: ['bg-success-tint', 'text-success-text'],
+	danger: ['bg-danger-tint', 'text-danger-text'],
+	warning: ['bg-warning-tint', 'text-warning-text'],
+	ai: ['bg-ai-tint', 'text-ai-text'],
+	skipped: ['border-dashed', 'text-muted']
+} as const;
+
+function badge(props: Record<string, unknown>) {
+	return render(StatusBadge, { props: props as never }).body;
+}
+
 describe('StatusBadge', () => {
 	it.each([
-		['applied', 'Applied', 'circle', 'text-muted'],
-		['invited', 'Invited', 'mail', 'text-muted'],
-		['in_session', 'In session', 'message-circle', 'text-brand'],
-		['scoring', 'Scoring', 'hourglass', 'text-warning-text'],
-		['review', 'Review', 'eye', 'text-brand'],
-		['shortlisted', 'Shortlisted', 'check', 'text-success-text'],
-		['rejected', 'Rejected', 'x', 'text-danger-text'],
-		['failed', 'Failed', 'triangle-alert', 'text-danger-text'],
-		['open', 'Open', 'check', 'text-success-text'],
-		['closed', 'Closed', 'circle', 'text-muted']
-	] as const)('shows %s with its label, icon and tone', (status, label, icon, text) => {
-		const { body } = render(StatusBadge, { props: { status } });
-		expect(body).toContain(label);
-		expect(body).toContain(`lucide-${icon} `);
-		expect(body).toContain(text);
+		['applied', 'Applied', 'circle', 'idle'],
+		['invited', 'Invited', 'mail', 'idle'],
+		['in_session', 'In interview', 'message-circle', 'brand'],
+		['scoring', 'Scoring', 'hourglass', 'warning'],
+		['review', 'Ready to review', 'eye', 'brand'],
+		['shortlisted', 'Shortlisted', 'check', 'success'],
+		['rejected', 'Rejected', 'x', 'danger'],
+		['failed', 'Failed', 'x', 'danger'],
+		['open', 'Open', 'check', 'success'],
+		['closed', 'Closed', 'circle', 'idle'],
+		['needs_manual', 'Needs your review', 'triangle-alert', 'warning'],
+		['advisory', 'Advisory', 'sparkles', 'ai']
+	] as const)(
+		'shows status %s as "%s" with the %s icon and the %s variant',
+		(status, label, icon, variant) => {
+			const body = badge({ status });
+			expect(body).toContain(label);
+			expect(body).toContain(`lucide-${icon} `);
+			for (const cls of variants[variant]) expect(body).toContain(cls);
+		}
+	);
+
+	it.each([
+		['pending', 'Idle', 'circle', 'idle'],
+		['idle', 'Idle', 'circle', 'idle'],
+		['running', 'Running', 'loader', 'brand'],
+		['succeeded', 'Passed', 'check', 'success'],
+		['passed', 'Passed', 'check', 'success'],
+		['failed', 'Failed', 'x', 'danger'],
+		['retry', 'Retry', 'rotate-ccw', 'warning'],
+		['skipped', 'Skipped', 'minus', 'skipped'],
+		['gate', 'Your review', 'user-check', 'brand']
+	] as const)(
+		'shows node status %s as "%s" with the %s icon and the %s variant',
+		(status, label, icon, variant) => {
+			const body = badge({ status });
+			expect(body).toContain(label);
+			expect(body).toContain(`lucide-${icon} `);
+			for (const cls of variants[variant]) expect(body).toContain(cls);
+		}
+	);
+
+	it('never says "Succeeded"', () => {
+		expect(badge({ status: 'succeeded' })).not.toContain('Succeeded');
 	});
 
-	it('does not spin the in_session icon, which is not a running node', () => {
-		const { body } = render(StatusBadge, { props: { status: 'in_session' } });
-		expect(body).not.toContain('animate-spin');
+	it('uses the badge radius and caption 600; skipped is card with a dashed line-strong border', () => {
+		const body = badge({ status: 'skipped' });
+		expect(body).toContain('rounded-badge');
+		expect(body).toContain('text-caption');
+		expect(body).toContain('font-semibold');
+		expect(body).toContain('border-line-strong');
+		expect(body).toContain('bg-card');
+	});
+
+	it('replaces the label when one is given', () => {
+		expect(badge({ status: 'retry', label: 'Retry 2/3' })).toContain('Retry 2/3');
+	});
+
+	it('spins only the running node icon', () => {
+		expect(badge({ status: 'running' })).toContain('animate-spin');
+		expect(badge({ status: 'in_session' })).not.toContain('animate-spin');
 	});
 });

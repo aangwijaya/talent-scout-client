@@ -9,7 +9,7 @@
 	import Pause from '@lucide/svelte/icons/pause';
 	import Play from '@lucide/svelte/icons/play';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+	import Check from '@lucide/svelte/icons/check';
 	import Square from '@lucide/svelte/icons/square';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -33,6 +33,8 @@
 	import AnswerBox from './AnswerBox.svelte';
 	import Button from './Button.svelte';
 	import type { EntryCounter } from './entry-counter';
+	import InterviewerAvatar from './InterviewerAvatar.svelte';
+	import Notice from './Notice.svelte';
 	import TypingIndicator from './TypingIndicator.svelte';
 
 	type Props = {
@@ -69,6 +71,7 @@
 	}: Props = $props();
 
 	const COPY = {
+		interviewer: 'Interviewer',
 		reading: 'Reading aloud…',
 		stopReading: 'Reading aloud. Tap to stop.',
 		replay: 'Replay question',
@@ -94,6 +97,10 @@
 		waiting: 'Waiting for the next question…'
 	};
 	const BARS = 5;
+	/** DESIGN.md §4: the recording budget shows only when less than 5 minutes are left. */
+	const BUDGET_SHOWN_UNDER_MS = 5 * 60_000;
+	/** Fixed bar heights for the review waveform; the take's real shape is not measured. */
+	const WAVE = [6, 12, 18, 10, 16, 22, 14, 8, 18, 12, 20, 10, 14, 6, 12, 18, 8, 14, 20, 10];
 
 	// svelte-ignore state_referenced_locally
 	const initialReason: FallbackReason | null =
@@ -116,6 +123,7 @@
 
 	const leftMs = $derived(Math.max(0, voice.max_total_seconds * 1000 - usedMs));
 	const budgetSpent = $derived(leftMs <= 0);
+	const budgetShown = $derived(leftMs < BUDGET_SHOWN_UNDER_MS);
 	const answerMs = $derived(voice.max_answer_seconds * 1000);
 	// A spent budget blocks new recordings only: the take under review can still be sent.
 	const inText = $derived(textReason !== null || (budgetSpent && rec.kind !== 'review'));
@@ -287,9 +295,9 @@
 		class={[
 			'flex items-start gap-3 rounded-card border p-3 text-body-sm',
 			failure.kind === 'no_speech' || failure.kind === 'too_long' || failure.kind === 'other'
-				? 'border-warning bg-warning/10 text-warning-text'
+				? 'border-warning bg-warning-tint text-warning-text'
 				: failure.kind === 'transcription'
-					? 'border-danger bg-danger/10 text-danger-text'
+					? 'border-danger bg-danger-tint text-danger-text'
 					: 'border-line bg-card text-muted'
 		]}
 	>
@@ -315,31 +323,26 @@
 <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6">
 	<div class="mx-auto flex max-w-[640px] flex-col gap-3">
 		{#if question}
-			<div
-				class={[
-					'rounded-panel bg-subtle p-4 text-body transition-opacity',
-					(rec.kind === 'recording' || rec.kind === 'review') && 'opacity-60'
-				]}
-			>
-				<p class="whitespace-pre-wrap">{question.text}</p>
+			<div class="flex flex-col gap-3 rounded-panel border border-line bg-card p-4 shadow-card">
+				<div class="flex items-center gap-2">
+					<InterviewerAvatar />
+					<p class="text-body-sm font-semibold text-muted">{COPY.interviewer}</p>
+				</div>
+				<p class="text-[19px] leading-snug font-semibold whitespace-pre-wrap text-ink">
+					{question.text}
+				</p>
+				{#if question.complete && canRead}
+					<button
+						type="button"
+						onclick={() => (reading ? reader?.stop() : reader?.speak(question.text))}
+						aria-label={reading ? COPY.stopReading : COPY.replay}
+						class="inline-flex h-10 items-center gap-2 self-start rounded-full border border-line bg-card px-4 text-body-sm font-semibold whitespace-nowrap text-ink outline-hidden hover:bg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 touch:h-11"
+					>
+						<Volume2 size={16} aria-hidden="true" class="shrink-0 text-brand-strong" />
+						{reading ? COPY.reading : COPY.replay}
+					</button>
+				{/if}
 			</div>
-			{#if question.complete && canRead}
-				<button
-					type="button"
-					onclick={() => (reading ? reader?.stop() : reader?.speak(question.text))}
-					aria-label={reading ? COPY.stopReading : COPY.replay}
-					class="flex h-11 max-w-full items-center gap-2 self-start rounded-full pr-3 text-caption font-medium text-muted outline-hidden hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
-				>
-					<span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-subtle">
-						{#if reading}
-							<Volume2 size={14} aria-hidden="true" />
-						{:else}
-							<RotateCcw size={14} aria-hidden="true" />
-						{/if}
-					</span>
-					<span class="truncate">{reading ? COPY.reading : COPY.replay}</span>
-				</button>
-			{/if}
 		{/if}
 		{#if typing}
 			<TypingIndicator first={typing === 'first'} />
@@ -348,31 +351,38 @@
 		{/if}
 
 		{#if rec.kind === 'review' && !inText}
-			<div class="flex items-center gap-3 rounded-panel border border-line bg-card p-2">
-				<button
-					type="button"
-					onclick={togglePlay}
-					aria-label={playing ? COPY.pause : COPY.play}
-					class="flex size-11 shrink-0 items-center justify-center rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
-				>
-					<span
-						class="flex size-8 items-center justify-center rounded-full border border-line bg-card text-body"
+			{@const played = playLength ? Math.min(1, position / playLength) : 0}
+			<div class="flex flex-col gap-3 rounded-panel border border-line bg-card p-4">
+				<p class="flex items-center gap-1.5 text-body-sm font-semibold text-success-text">
+					<Check size={16} aria-hidden="true" class="shrink-0" />{COPY.reviewStatus}
+				</p>
+				<div class="flex items-center gap-3">
+					<button
+						type="button"
+						onclick={togglePlay}
+						aria-label={playing ? COPY.pause : COPY.play}
+						class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-wash text-brand-strong outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
 					>
-						{#if playing}<Pause size={14} aria-hidden="true" />{:else}<Play
-								size={14}
+						{#if playing}<Pause size={18} aria-hidden="true" />{:else}<Play
+								size={18}
 								aria-hidden="true"
 							/>{/if}
+					</button>
+					<div class="flex h-6 min-w-0 flex-1 items-center gap-[3px]" aria-hidden="true">
+						{#each WAVE as height, i (i)}
+							<span
+								class={[
+									'min-w-0 flex-1 rounded-full',
+									i / WAVE.length < played ? 'bg-brand' : 'bg-line'
+								]}
+								style:height="{height}px"
+							></span>
+						{/each}
+					</div>
+					<span class="shrink-0 font-mono text-caption text-muted tabular-nums">
+						{formatClock(position)} / {formatClock(playLength)}
 					</span>
-				</button>
-				<div class="relative h-1 min-w-0 flex-1 rounded-full bg-line" aria-hidden="true">
-					<span
-						class="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand"
-						style:left="{playLength ? Math.min(100, (position / playLength) * 100) : 0}%"
-					></span>
 				</div>
-				<span class="shrink-0 pr-2 font-mono text-caption text-muted tabular-nums">
-					{formatClock(position)} / {formatClock(playLength)}
-				</span>
 				<audio
 					bind:this={audio}
 					src={audioUrl}
@@ -382,11 +392,11 @@
 					ontimeupdate={() => (position = (audio?.currentTime ?? 0) * 1000)}
 					preload="metadata"
 				></audio>
+				<div class="flex flex-col gap-1 border-t border-line pt-3">
+					<p class="text-body-sm font-semibold text-muted">{COPY.heard}</p>
+					<p class="text-base text-ink" data-testid="transcript">{rec.upload.transcript}</p>
+				</div>
 			</div>
-			<p class="text-caption text-muted">{COPY.heard}</p>
-			<p class="rounded-panel border border-line bg-canvas p-4 text-body" data-testid="transcript">
-				{rec.upload.transcript}
-			</p>
 		{/if}
 	</div>
 </div>
@@ -395,10 +405,7 @@
 	<div class="mx-auto flex max-w-[640px] flex-col gap-2">
 		{#if inText}
 			{#if notice}{@render failureBox(notice)}{/if}
-			<p class="flex items-start gap-2 rounded-card border border-line p-3 text-body-sm text-muted">
-				<Keyboard size={18} aria-hidden="true" class="mt-0.5 shrink-0" />
-				{COPY.textNote}
-			</p>
+			<Notice variant="neutral" icon={Keyboard}>{COPY.textNote}</Notice>
 			<form
 				bind:this={typedForm}
 				method="POST"
@@ -418,7 +425,7 @@
 				</Button>
 			</form>
 			{#if showByVoice}
-				<Button variant="secondary" size="lg" class="w-full whitespace-nowrap" onclick={toVoice}>
+				<Button variant="ghost" class="self-center" onclick={toVoice}>
 					<Mic size={16} aria-hidden="true" />{COPY.byVoice}
 				</Button>
 			{/if}
@@ -435,15 +442,19 @@
 					{COPY.send}
 				</Button>
 			</form>
-			<Button
-				variant="secondary"
-				size="lg"
-				class="w-full whitespace-nowrap"
-				disabled={locked || budgetSpent}
-				onclick={() => recorder?.rerecord()}
-			>
-				<RefreshCw size={16} aria-hidden="true" />{COPY.rerecord}
-			</Button>
+			<div class="grid grid-cols-2 gap-2">
+				<Button
+					variant="neutral"
+					class="h-11"
+					disabled={locked || budgetSpent}
+					onclick={() => recorder?.rerecord()}
+				>
+					<RefreshCw size={16} aria-hidden="true" />{COPY.rerecord}
+				</Button>
+				<Button variant="ghost" class="h-11" onclick={() => toText('chose_text')}>
+					<Keyboard size={16} aria-hidden="true" />{COPY.typeInstead}
+				</Button>
+			</div>
 		{:else}
 			{#if rec.kind === 'error'}
 				{@render failureBox(rec.failure)}
@@ -500,8 +511,8 @@
 						class={[
 							'flex size-16 items-center justify-center rounded-full text-card outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-line disabled:text-helper',
 							rec.kind === 'recording'
-								? 'bg-danger hover:bg-danger/90'
-								: 'bg-brand hover:bg-brand/90'
+								? 'bg-danger-text hover:shadow-hover'
+								: 'bg-brand-strong hover:shadow-hover'
 						]}
 					>
 						{#if rec.kind === 'recording'}
@@ -520,17 +531,15 @@
 					{#if rec.kind === 'recording'}
 						<p class="text-caption text-helper">{COPY.autoStop(formatClock(rec.limitMs))}</p>
 					{:else}
-						<p class="text-caption text-helper">
-							{COPY.budget(formatClock(leftMs), formatClock(voice.max_total_seconds * 1000))}
-						</p>
+						{#if budgetShown}
+							<p class="text-caption text-helper">
+								{COPY.budget(formatClock(leftMs), formatClock(voice.max_total_seconds * 1000))}
+							</p>
+						{/if}
 						{#if rec.kind !== 'uploading'}
-							<button
-								type="button"
-								onclick={() => toText('chose_text')}
-								class="min-h-11 px-2 text-body-sm font-medium whitespace-nowrap text-brand underline-offset-2 outline-hidden hover:underline focus-visible:ring-2 focus-visible:ring-focus"
-							>
-								{COPY.typeInstead}
-							</button>
+							<Button variant="ghost" onclick={() => toText('chose_text')}>
+								<Keyboard size={16} aria-hidden="true" />{COPY.typeInstead}
+							</Button>
 						{/if}
 					{/if}
 				</div>

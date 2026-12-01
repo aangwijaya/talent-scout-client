@@ -1,0 +1,69 @@
+<script lang="ts" generics="T extends string">
+	import { keyTarget } from './segmented';
+
+	type Option = {
+		value: T;
+		label: string;
+		/** Tabs mode: the id of the panel this tab shows. */
+		controls?: string;
+	};
+
+	type Props = {
+		/** `tabs` switches panels (`tablist`); `radio` is a single choice (`radiogroup`). */
+		mode: 'tabs' | 'radio';
+		/** Accessible name of the group. */
+		label: string;
+		options: Option[];
+		value: T;
+		onchange?: (value: T) => void;
+		class?: string;
+	};
+
+	let { mode, label, options, value = $bindable(), onchange, class: className }: Props = $props();
+
+	const tabs = $derived(mode === 'tabs');
+	const buttons: HTMLButtonElement[] = $state([]);
+
+	function select(next: T) {
+		if (next === value) return;
+		value = next;
+		onchange?.(next);
+	}
+
+	function onkeydown(event: KeyboardEvent, index: number) {
+		const target = keyTarget(event.key, index, options.length);
+		if (target === null) return;
+		event.preventDefault();
+		select(options[target].value);
+		buttons[target]?.focus();
+	}
+</script>
+
+<div
+	role={tabs ? 'tablist' : 'radiogroup'}
+	aria-label={label}
+	class={['inline-flex max-w-full gap-1 rounded-full bg-subtle p-1', className]}
+>
+	{#each options as option, i (option.value)}
+		{@const selected = option.value === value}
+		<button
+			bind:this={buttons[i]}
+			type="button"
+			role={tabs ? 'tab' : 'radio'}
+			aria-selected={tabs ? selected : undefined}
+			aria-checked={tabs ? undefined : selected}
+			aria-controls={tabs ? option.controls : undefined}
+			tabindex={selected ? 0 : -1}
+			onclick={() => select(option.value)}
+			onkeydown={(event) => onkeydown(event, i)}
+			class={[
+				'inline-flex h-8 cursor-pointer items-center justify-center rounded-full px-3.5 text-body-sm whitespace-nowrap outline-hidden transition-[color,background-color,box-shadow] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 touch:h-11',
+				selected
+					? 'bg-card font-bold text-ink shadow-hover'
+					: 'font-semibold text-muted hover:text-ink'
+			]}
+		>
+			{option.label}
+		</button>
+	{/each}
+</div>

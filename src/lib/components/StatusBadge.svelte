@@ -8,71 +8,76 @@
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Minus from '@lucide/svelte/icons/minus';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import UserCheck from '@lucide/svelte/icons/user-check';
 	import X from '@lucide/svelte/icons/x';
 	import type { Component } from 'svelte';
 	import type { ApplicationStatus, JobStatus, NodeStatus } from '$lib/server/api/types';
+	import type { NodeVisual } from '$lib/stores/graph';
 
-	type Status = ApplicationStatus | JobStatus | NodeStatus | 'retry' | 'needs_manual';
+	type Status =
+		ApplicationStatus | JobStatus | NodeStatus | NodeVisual | 'needs_manual' | 'advisory';
 
 	type Props = {
 		status: Status;
-		/** Replaces the default label when it carries data, e.g. "Retry 2/3". */
+		/** Replaces the default label when it carries data, e.g. "Retry 2/3" or "Advisory · possible". */
 		label?: string;
 	};
 
 	let { status, label }: Props = $props();
 
-	// DESIGN.md §2.2. `neutral` is the approved idle tone for applications and jobs (client#36).
-	const tones = {
-		idle: { dot: 'bg-line', fill: 'bg-card', text: 'text-helper' },
-		neutral: { dot: 'bg-line', fill: 'bg-subtle', text: 'text-muted' },
-		running: { dot: 'bg-brand', fill: 'bg-wash', text: 'text-brand' },
-		brand: { dot: 'bg-brand', fill: 'bg-brand/10', text: 'text-brand' },
-		passed: { dot: 'bg-success', fill: 'bg-success/10', text: 'text-success-text' },
-		failed: { dot: 'bg-danger', fill: 'bg-danger/10', text: 'text-danger-text' },
-		retry: { dot: 'bg-warning', fill: 'bg-warning/10', text: 'text-warning-text' },
-		skipped: { dot: 'bg-line', fill: 'bg-subtle', text: 'text-muted' }
+	// DESIGN.md §2.2 and §3: role tint fill, role `-text` label and icon.
+	const variants = {
+		idle: 'bg-subtle text-muted',
+		brand: 'bg-wash text-brand-strong',
+		success: 'bg-success-tint text-success-text',
+		danger: 'bg-danger-tint text-danger-text',
+		warning: 'bg-warning-tint text-warning-text',
+		ai: 'bg-ai-tint text-ai-text',
+		skipped: 'border border-dashed border-line-strong bg-card text-muted'
 	};
 
-	const statuses: Record<Status, { tone: keyof typeof tones; label: string; icon: Component }> = {
-		applied: { tone: 'neutral', label: 'Applied', icon: Circle },
-		invited: { tone: 'neutral', label: 'Invited', icon: Mail },
-		in_session: { tone: 'brand', label: 'In session', icon: MessageCircle },
-		scoring: { tone: 'retry', label: 'Scoring', icon: Hourglass },
-		review: { tone: 'brand', label: 'Review', icon: Eye },
-		shortlisted: { tone: 'passed', label: 'Shortlisted', icon: Check },
-		rejected: { tone: 'failed', label: 'Rejected', icon: X },
-		failed: { tone: 'failed', label: 'Failed', icon: TriangleAlert },
-		open: { tone: 'passed', label: 'Open', icon: Check },
-		closed: { tone: 'neutral', label: 'Closed', icon: Circle },
-		pending: { tone: 'idle', label: 'Idle', icon: Circle },
-		running: { tone: 'running', label: 'Running', icon: Loader },
-		succeeded: { tone: 'passed', label: 'Passed', icon: Check },
-		skipped: { tone: 'skipped', label: 'Skipped', icon: Minus },
-		retry: { tone: 'retry', label: 'Retry', icon: RotateCcw },
-		needs_manual: { tone: 'retry', label: 'Needs manual review', icon: RotateCcw }
+	type Entry = { variant: keyof typeof variants; label: string; icon: Component };
+	const idle: Entry = { variant: 'idle', label: 'Idle', icon: Circle };
+	const passed: Entry = { variant: 'success', label: 'Passed', icon: Check };
+
+	const statuses: Record<Status, Entry> = {
+		applied: { variant: 'idle', label: 'Applied', icon: Circle },
+		invited: { variant: 'idle', label: 'Invited', icon: Mail },
+		in_session: { variant: 'brand', label: 'In interview', icon: MessageCircle },
+		scoring: { variant: 'warning', label: 'Scoring', icon: Hourglass },
+		review: { variant: 'brand', label: 'Ready to review', icon: Eye },
+		shortlisted: { variant: 'success', label: 'Shortlisted', icon: Check },
+		rejected: { variant: 'danger', label: 'Rejected', icon: X },
+		failed: { variant: 'danger', label: 'Failed', icon: X },
+		open: { variant: 'success', label: 'Open', icon: Check },
+		closed: { variant: 'idle', label: 'Closed', icon: Circle },
+		pending: idle,
+		idle,
+		running: { variant: 'brand', label: 'Running', icon: Loader },
+		succeeded: passed,
+		passed,
+		skipped: { variant: 'skipped', label: 'Skipped', icon: Minus },
+		retry: { variant: 'warning', label: 'Retry', icon: RotateCcw },
+		gate: { variant: 'brand', label: 'Your review', icon: UserCheck },
+		needs_manual: { variant: 'warning', label: 'Needs your review', icon: TriangleAlert },
+		advisory: { variant: 'ai', label: 'Advisory', icon: Sparkles }
 	};
 
 	const entry = $derived(statuses[status]);
-	const tone = $derived(tones[entry.tone]);
 </script>
 
-<!-- The opaque base keeps status tints readable on any background (DESIGN.md §2.1). -->
-<span class="inline-flex rounded-full bg-card">
-	<span
-		class={[
-			'inline-flex items-center gap-1 rounded-full px-2 py-1 text-caption font-medium whitespace-nowrap',
-			tone.fill,
-			tone.text
-		]}
-	>
-		<span class={['size-1.5 rounded-full', tone.dot]}></span>
-		<entry.icon
-			size={12}
-			aria-hidden="true"
-			class={status === 'running' ? 'motion-safe:animate-spin' : ''}
-		/>
-		{label ?? entry.label}
-	</span>
+<span
+	class={[
+		'inline-flex items-center gap-1 rounded-badge px-2.5 py-1 text-caption font-semibold whitespace-nowrap',
+		variants[entry.variant]
+	]}
+>
+	<entry.icon
+		size={12}
+		aria-hidden="true"
+		class={['shrink-0', status === 'running' && 'motion-safe:animate-spin']}
+	/>
+	{label ?? entry.label}
 </span>

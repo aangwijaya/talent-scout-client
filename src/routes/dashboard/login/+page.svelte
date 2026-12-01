@@ -55,9 +55,9 @@
 		{#if data.sessionEnded && !form?.error}
 			<p
 				role="status"
-				class="mb-6 flex gap-2 rounded-card border border-brand bg-wash p-3 text-body-sm text-body"
+				class="mb-6 flex gap-2 rounded-card border border-brand-strong bg-wash p-3 text-body-sm text-body"
 			>
-				<Lock size={16} aria-hidden="true" class="mt-0.5 shrink-0 text-brand" />
+				<Lock size={16} aria-hidden="true" class="mt-0.5 shrink-0 text-brand-strong" />
 				{COPY.sessionEnded}
 			</p>
 		{/if}
@@ -87,7 +87,7 @@
 						aria-describedby={form?.error ? errorId : undefined}
 						class={[
 							'h-11 w-full rounded-input border bg-card py-2 pr-12 pl-3 text-base outline-hidden focus:ring-2 focus:ring-focus',
-							form?.error ? 'border-danger' : 'border-line'
+							form?.error ? 'border-danger' : 'border-line-strong'
 						]}
 					/>
 					<button
@@ -127,7 +127,7 @@
 			class="flex w-full max-w-[400px] flex-col gap-3.5 rounded-panel border border-line bg-wash px-6 py-5"
 		>
 			<div class="flex gap-2.5">
-				<Info size={18} aria-hidden="true" class="mt-0.5 shrink-0 text-brand" />
+				<Info size={18} aria-hidden="true" class="mt-0.5 shrink-0 text-brand-strong" />
 				<div>
 					<h2 id={demoHeadingId} class="text-body-sm font-semibold text-ink">{COPY.demoTitle}</h2>
 					<p class="text-body-sm text-muted">{COPY.demoBody}</p>

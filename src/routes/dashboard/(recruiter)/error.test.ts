@@ -29,7 +29,7 @@ describe('dashboard and graph run error pages', () => {
 			expect(body).toMatch(/<h2[^>]*>Couldn't load/);
 			expect(body).toContain('Server error');
 			expect(body).toContain('Try again');
-			expect(body).toMatch(/href="\/dashboard\/jobs"[^>]*>(<!---->)*Back to jobs/);
+			expect(body).toMatch(/href="\/dashboard\/jobs"[^>]*>(<!--[^>]*-->|\s)*Back to jobs/);
 		}
 	);
 });
@@ -50,7 +50,7 @@ describe('root error page', () => {
 		const body = render(RootError).body;
 		expect(body).toMatch(/<h1[^>]*>Page not found<\/h1>/);
 		expect(body).toContain('404');
-		expect(body).toMatch(/href="\/dashboard\/login"[^>]*>(<!---->)*Go to sign in/);
+		expect(body).toMatch(/href="\/dashboard\/login"[^>]*>(<!--[^>]*-->|\s)*Go to sign in/);
 		expect(body).not.toContain('Try again');
 	});
 

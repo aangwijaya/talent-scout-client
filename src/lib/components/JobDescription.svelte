@@ -17,6 +17,8 @@
 		toc?: boolean;
 		/** True when the description is long enough to collapse. */
 		collapsible?: boolean;
+		/** The card heading; the apply page says "About the role". */
+		title?: string;
 		class?: string;
 	};
 
@@ -27,11 +29,11 @@
 		fade = 72,
 		toc = false,
 		collapsible = $bindable(false),
+		title = 'Job description',
 		class: className
 	}: Props = $props();
 
 	const COPY = {
-		title: 'Job description',
 		toc: 'On this page',
 		more: 'Show full description',
 		less: 'Show less'
@@ -94,7 +96,7 @@
 		id={ids.title}
 		class={['font-semibold text-ink', size === 'lg' ? 'text-subheading' : 'text-base']}
 	>
-		{COPY.title}
+		{title}
 	</h2>
 
 	{#if headings.length >= 3}
@@ -111,7 +113,7 @@
 						<a
 							href="#{heading.id}"
 							onclick={(event) => jump(event, heading.id)}
-							class="flex min-h-11 items-center rounded-input px-2 text-body-sm font-medium text-brand hover:bg-card focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden lg:h-8 lg:min-h-0 lg:rounded-full lg:border lg:border-line lg:bg-card lg:px-3 lg:hover:bg-wash"
+							class="flex min-h-11 items-center rounded-input px-2 text-body-sm font-medium text-brand-strong hover:bg-card focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden lg:h-8 lg:min-h-0 lg:rounded-full lg:border lg:border-line lg:bg-card lg:px-3 lg:hover:bg-wash"
 						>
 							{heading.text}
 						</a>

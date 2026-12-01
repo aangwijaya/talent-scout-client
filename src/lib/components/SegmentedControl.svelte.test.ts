@@ -1,0 +1,72 @@
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import SegmentedControl from './SegmentedControl.svelte';
+
+const options = [
+	{ value: 'a', label: 'Alpha' },
+	{ value: 'b', label: 'Beta' },
+	{ value: 'c', label: 'Gamma' }
+];
+
+let instance: ReturnType<typeof mount> | undefined;
+
+afterEach(() => {
+	if (instance) unmount(instance);
+	instance = undefined;
+	document.body.innerHTML = '';
+});
+
+function setup(value: string) {
+	const onchange = vi.fn();
+	instance = mount(SegmentedControl, {
+		target: document.body,
+		props: { mode: 'radio', label: 'Pick', options, value, onchange }
+	});
+	// `mount` does not run effects; flush so `bind:this` fills the component's button refs.
+	flushSync();
+	const segments = [...document.body.querySelectorAll<HTMLButtonElement>('button')];
+	const selected = () =>
+		segments.find((b) => b.getAttribute('aria-checked') === 'true')?.textContent?.trim();
+	return { onchange, segments, selected };
+}
+
+function press(button: HTMLButtonElement, key: string) {
+	button.focus();
+	button.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+	flushSync();
+}
+
+describe('SegmentedControl in the DOM', () => {
+	it('selects a clicked segment and calls onchange', () => {
+		const { onchange, segments, selected } = setup('a');
+		segments[1].click();
+		flushSync();
+		expect(selected()).toBe('Beta');
+		expect(segments[1].tabIndex).toBe(0);
+		expect(segments[0].tabIndex).toBe(-1);
+		expect(onchange).toHaveBeenCalledExactlyOnceWith('b');
+	});
+
+	it('does nothing when the selected segment is clicked', () => {
+		const { onchange, segments, selected } = setup('a');
+		segments[0].click();
+		flushSync();
+		expect(selected()).toBe('Alpha');
+		expect(onchange).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['ArrowRight', 0, 1],
+		['ArrowRight', 2, 0],
+		['ArrowLeft', 2, 1],
+		['ArrowLeft', 0, 2],
+		['Home', 2, 0],
+		['End', 0, 2]
+	])('%s from segment %i selects and focuses segment %i', (key, from, to) => {
+		const { onchange, segments, selected } = setup(options[from].value);
+		press(segments[from], key);
+		expect(selected()).toBe(options[to].label);
+		expect(onchange).toHaveBeenCalledExactlyOnceWith(options[to].value);
+		expect(document.activeElement).toBe(segments[to]);
+	});
+});
