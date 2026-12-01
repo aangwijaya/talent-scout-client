@@ -78,9 +78,11 @@ const header = (html: string) => html.split('</header>')[0];
 describe('applicants page', () => {
 	it('shows the shared Spoken English chip in the header only when the job has it on', () => {
 		const spoken = (on: boolean) => header(body([], { jobPatch: { spoken_english_required: on } }));
-		expect(spoken(true)).toMatch(
-			/bg-ai-tint[^"]*text-ai-text[^"]*font-semibold[^>]*>[\s\S]*lucide-mic[\s\S]*Spoken English/
+		const chip = spoken(true).match(/<span class="([^"]*bg-ai-tint[^"]*)">[\s\S]*?<\/span>/);
+		expect(chip?.[1].split(' ')).toEqual(
+			expect.arrayContaining(['bg-ai-tint', 'text-ai-text', 'font-semibold'])
 		);
+		expect(chip?.[0]).toMatch(/lucide-mic[\s\S]*Spoken English/);
 		expect(spoken(false)).not.toContain('Spoken English');
 	});
 
@@ -97,10 +99,12 @@ describe('applicants page', () => {
 		const html = body([application, second]);
 		expect(html).toContain('role="radiogroup" aria-label="Filter by status"');
 		expect(html.match(/role="radio"/g)).toHaveLength(3);
-		expect(html).toMatch(/All[^<]*<span[^>]*font-mono[^>]*>2</);
-		expect(html).toMatch(/Ready to review[^<]*<span[^>]*font-mono[^>]*>1</);
-		expect(html).toMatch(/Invited[^<]*<span[^>]*font-mono[^>]*>1</);
-		expect(html).not.toMatch(/Shortlisted[^<]*<span[^>]*font-mono/);
+		const segment = (label: string, count: number) =>
+			new RegExp(`${label}(<!--[^>]*-->|\\s)*<span[^>]*font-mono[^>]*>${count}<`);
+		expect(html).toMatch(segment('All', 2));
+		expect(html).toMatch(segment('Ready to review', 1));
+		expect(html).toMatch(segment('Invited', 1));
+		expect(html).not.toMatch(/Shortlisted(<!--[^>]*-->|\s)*<span[^>]*font-mono/);
 	});
 
 	it('marks the filtered status as checked and shows only those rows', () => {
@@ -151,7 +155,7 @@ describe('applicants page', () => {
 	it('renders each applicant in the table and in the phone list, never truncated', () => {
 		const html = body([application]);
 		expect(html.split(longName)).toHaveLength(3);
-		expect(html).toMatch(/<ul class="[^"]*lg:hidden/);
+		expect(html).toMatch(/<div class="lg:hidden">[\s\S]*<ul/);
 		expect(html).toMatch(/<div class="[^"]*max-lg:hidden[^"]*"><table/);
 		// Secondary text in rows stays above 4.5:1 on the `wash` hover background.
 		expect(html.split('<tbody>')[1]).not.toMatch(/[\s"]text-helper/);

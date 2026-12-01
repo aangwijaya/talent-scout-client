@@ -23,9 +23,10 @@ describe('sign in page', () => {
 		const body = page({ demoPassword: null, sessionEnded: false });
 		const id = body.match(/<label for="([^"]+)"[^>]*>Password<\/label>/)?.[1];
 		expect(id).toBeTruthy();
-		expect(body).toMatch(new RegExp(`<input[^>]*id="${id}"[^>]*type="password"`));
+		const input = body.match(new RegExp(`<input[^>]*id="${id}"[^>]*>`))?.[0] ?? '';
+		expect(input).toContain('type="password"');
+		expect(input).toMatch(/class="[^"]*h-12/);
 		expect(body).toMatch(/<button[^>]*aria-label="Show password"[^>]*w-11/);
-		expect(body).toMatch(new RegExp(`<input[^>]*id="${id}"[^>]*class="[^"]*h-12`));
 	});
 
 	it('shows the demo password in an info Notice only in demo mode', () => {

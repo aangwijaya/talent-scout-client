@@ -6,6 +6,10 @@
 		label: string;
 		/** Tabs mode: the id of the panel this tab shows. */
 		controls?: string;
+		/** Tabs mode: the tab's own id, for its panel's `aria-labelledby`. */
+		id?: string;
+		/** Shown after the label in mono, e.g. how many applicants have this status. */
+		count?: number;
 	};
 
 	type Props = {
@@ -52,6 +56,7 @@
 			role={tabs ? 'tab' : 'radio'}
 			aria-selected={tabs ? selected : undefined}
 			aria-checked={tabs ? undefined : selected}
+			id={option.id}
 			aria-controls={tabs ? option.controls : undefined}
 			tabindex={selected ? 0 : -1}
 			onclick={() => select(option.value)}
@@ -64,6 +69,9 @@
 			]}
 		>
 			{option.label}
+			{#if option.count !== undefined}
+				<span class="ml-1.5 font-mono text-caption">{option.count}</span>
+			{/if}
 		</button>
 	{/each}
 </div>

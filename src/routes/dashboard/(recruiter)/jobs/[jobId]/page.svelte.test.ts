@@ -64,7 +64,10 @@ function setup() {
 		counts: countByStatus(applications),
 		total: applications.length
 	};
-	instance = mount(Page, { target: document.body, props: { data, params: { jobId: 'job-1' } } });
+	instance = mount(Page, {
+		target: document.body,
+		props: { data, params: { jobId: 'job-1' } } as never
+	});
 	flushSync();
 	const names = () =>
 		[...document.querySelectorAll('tbody tr td:first-child a')].map((a) => a.textContent?.trim());
@@ -108,8 +111,7 @@ describe('applicant list sorting in the DOM', () => {
 		segment.click();
 		flushSync();
 		expect(nav.goto).toHaveBeenCalledWith('/dashboard/jobs/job-1?status=review', {
-			keepFocus: true,
-			noScroll: true
+			reset: false
 		});
 	});
 });

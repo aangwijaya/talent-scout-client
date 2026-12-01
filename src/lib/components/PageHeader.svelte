@@ -12,10 +12,12 @@
 		crumbs?: Crumb[];
 		/** One `muted` line under the title, e.g. "12 applicants · 3 ready to review · Open". */
 		meta?: string;
+		/** Status badges or chips on the title's line. */
+		badges?: Snippet;
 		actions?: Snippet;
 	};
 
-	let { title, crumbs = [], meta, actions }: Props = $props();
+	let { title, crumbs = [], meta, badges, actions }: Props = $props();
 </script>
 
 <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -43,10 +45,17 @@
 				</ol>
 			</nav>
 		{/if}
-		<h1 class="text-heading-sm font-extrabold [overflow-wrap:anywhere] text-ink">{title}</h1>
+		{#if badges}
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+				<h1 class="text-heading-sm font-extrabold [overflow-wrap:anywhere] text-ink">{title}</h1>
+				{@render badges()}
+			</div>
+		{:else}
+			<h1 class="text-heading-sm font-extrabold [overflow-wrap:anywhere] text-ink">{title}</h1>
+		{/if}
 		{#if meta}<p class="mt-1 text-body-sm text-muted">{meta}</p>{/if}
 	</div>
 	{#if actions}
-		<div class="flex flex-wrap items-center gap-2">{@render actions()}</div>
+		<div class="flex flex-wrap items-center gap-2 max-sm:w-full">{@render actions()}</div>
 	{/if}
 </header>

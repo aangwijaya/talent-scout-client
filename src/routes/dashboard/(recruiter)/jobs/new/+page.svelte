@@ -1,7 +1,8 @@
 <script lang="ts">
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { resolve } from '$app/paths';
 	import JobForm from '$lib/components/JobForm.svelte';
+	import Notice from '$lib/components/Notice.svelte';
+	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { JOB_LIMIT, LIMIT_MESSAGE } from '$lib/components/job-form';
 	import type { PageProps } from './$types';
 
@@ -21,25 +22,20 @@
 <svelte:head><title>New job · Talent Scout</title></svelte:head>
 
 <div class="mx-auto max-w-[880px]">
-	<nav aria-label="Breadcrumb" class="text-body-sm">
-		<ol class="flex flex-wrap items-center gap-1">
-			<li>
-				<a
-					href={jobsHref}
-					class="rounded-sm text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-hidden"
-					>Jobs</a
-				>
-			</li>
-			<li aria-hidden="true" class="text-helper"><ChevronRight size={14} /></li>
-			<li aria-current="page" class="text-ink">New job</li>
-		</ol>
-	</nav>
-	<h1 class="mt-2 mb-6 text-heading-sm font-semibold text-ink">New job</h1>
+	<div class="mb-6">
+		<PageHeader
+			title="New job"
+			crumbs={[{ label: 'Jobs', href: jobsHref }, { label: 'New job' }]}
+		/>
+		{#if atLimit}
+			<Notice variant="neutral" class="mt-4">{LIMIT_MESSAGE}</Notice>
+		{/if}
+	</div>
 
 	<JobForm
 		mode="create"
 		initial={form?.values ?? blank}
-		errors={form?.errors ?? (atLimit ? { form: LIMIT_MESSAGE } : undefined)}
+		errors={form?.errors}
 		cancelHref={jobsHref}
 	/>
 </div>
