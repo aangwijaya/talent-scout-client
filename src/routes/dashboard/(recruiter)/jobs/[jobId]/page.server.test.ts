@@ -27,6 +27,21 @@ describe('applicants load', () => {
 		expect(data?.applications.every((a: { status: string }) => a.status === 'review')).toBe(true);
 	});
 
+	it('loads the full list once and counts every status from it, even when filtered', async () => {
+		const spy = vi.spyOn(mockApi, 'listApplications');
+		const all = await run(MOCK_JOB_ID);
+		const filtered = await run(MOCK_JOB_ID, '?status=review');
+		expect(spy).toHaveBeenCalledTimes(2);
+		for (const [, query] of spy.mock.calls) expect(query).toBeUndefined();
+		spy.mockRestore();
+
+		expect(filtered?.counts).toEqual(all?.counts);
+		expect(filtered?.total).toBe(all?.applications.length);
+		const counted = all?.counts.reduce((sum: number, c: { count: number }) => sum + c.count, 0);
+		expect(counted).toBe(all?.applications.length);
+		expect(all?.counts.every((c: { count: number }) => c.count > 0)).toBe(true);
+	});
+
 	it('ignores an unknown status', async () => {
 		const data = await run(MOCK_JOB_ID, '?status=bogus');
 		expect(data?.status).toBeNull();

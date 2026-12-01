@@ -1,0 +1,117 @@
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ApplicationSummary, Job } from '$lib/server/api/types';
+
+vi.mock('$app/paths', () => ({
+	resolve: (route: string, params: Record<string, string> = {}) =>
+		route
+			.replace('/(recruiter)', '')
+			.replace(/\[(\w+)\]/g, (_: string, key: string) => params[key] ?? '')
+}));
+const nav = vi.hoisted(() => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => nav);
+vi.mock('$app/state', () => ({
+	navigating: { to: null },
+	page: {
+		route: { id: '/dashboard/(recruiter)/jobs/[jobId]' },
+		url: new URL('http://app.test/dashboard/jobs/job-1')
+	}
+}));
+
+const { default: Page } = await import('./+page.svelte');
+const { countByStatus } = await import('./applicants');
+
+const job = {
+	id: 'job-1',
+	title: 'Senior Frontend Engineer',
+	status: 'open',
+	apply_url: 'https://talentscout-id.vercel.app/apply/job-1',
+	application_count: 2,
+	spoken_english_required: false,
+	description: 'About the role',
+	rubric: []
+} as unknown as Job;
+
+const app = (id: string, name: string, score: number | null, created_at: string) =>
+	({
+		id,
+		job_id: 'job-1',
+		name,
+		email: `${id}@example.com`,
+		status: 'review',
+		session_status: 'completed',
+		overall_score: score,
+		created_at
+	}) satisfies ApplicationSummary;
+
+const applications = [
+	app('a', 'Older High', 4.8, '2026-11-01T10:00:00Z'),
+	app('b', 'Newer Low', 2.1, '2026-11-09T10:00:00Z')
+];
+
+let instance: ReturnType<typeof mount> | undefined;
+afterEach(() => {
+	if (instance) unmount(instance);
+	instance = undefined;
+	document.body.innerHTML = '';
+});
+
+function setup() {
+	const data = {
+		job,
+		applications,
+		status: null,
+		counts: countByStatus(applications),
+		total: applications.length
+	};
+	instance = mount(Page, {
+		target: document.body,
+		props: { data, params: { jobId: 'job-1' } } as never
+	});
+	flushSync();
+	const names = () =>
+		[...document.querySelectorAll('tbody tr td:first-child a')].map((a) => a.textContent?.trim());
+	return { names };
+}
+
+describe('applicant list sorting in the DOM', () => {
+	it('toggles from score (high to low) to applied date (newest first) and back', () => {
+		const { names } = setup();
+		const th = document.querySelector('th[aria-sort]')!;
+		expect(th.getAttribute('aria-sort')).toBe('descending');
+		expect(names()).toEqual(['Older High', 'Newer Low']);
+
+		th.querySelector('button')!.click();
+		flushSync();
+		expect(th.getAttribute('aria-sort')).toBe('none');
+		expect(names()).toEqual(['Newer Low', 'Older High']);
+
+		th.querySelector('button')!.click();
+		flushSync();
+		expect(th.getAttribute('aria-sort')).toBe('descending');
+		expect(names()).toEqual(['Older High', 'Newer Low']);
+	});
+
+	it('the phone toggle switches the same sort', () => {
+		const { names } = setup();
+		const toggle = [...document.querySelectorAll('button')].find(
+			(b) => b.textContent?.trim() === 'Sort by applied date'
+		)!;
+		toggle.click();
+		flushSync();
+		expect(names()).toEqual(['Newer Low', 'Older High']);
+		expect(toggle.textContent?.trim()).toBe('Sort by overall score');
+	});
+
+	it('navigates to ?status= when a filter segment is chosen', () => {
+		setup();
+		const segment = [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((b) =>
+			b.textContent?.includes('Ready to review')
+		)!;
+		segment.click();
+		flushSync();
+		expect(nav.goto).toHaveBeenCalledWith('/dashboard/jobs/job-1?status=review', {
+			reset: false
+		});
+	});
+});
