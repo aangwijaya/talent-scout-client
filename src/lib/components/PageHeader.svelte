@@ -5,6 +5,8 @@
 		label: string;
 		/** A path built with `resolve()`; the last crumb usually has none and is the current page. */
 		href?: string;
+		/** Hide below 640px, e.g. the current page when the title already names it. */
+		hideOnPhone?: boolean;
 	};
 
 	type Props = {
@@ -28,7 +30,7 @@
 			<nav aria-label="Breadcrumb" class="mb-1 text-body-sm">
 				<ol class="flex flex-wrap items-center gap-x-2">
 					{#each crumbs as crumb, i (i)}
-						<li class="flex min-w-0 items-center gap-x-2">
+						<li class={['flex min-w-0 items-center gap-x-2', crumb.hideOnPhone && 'max-sm:hidden']}>
 							{#if i > 0}<span aria-hidden="true" class="text-muted">/</span>{/if}
 							{#if crumb.href !== undefined}
 								<!-- Callers pass resolve() output; the rule can't trace it through a prop. -->

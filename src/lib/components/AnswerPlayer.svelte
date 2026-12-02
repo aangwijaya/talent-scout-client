@@ -24,6 +24,16 @@
 	const total = $derived(audio.duration_ms);
 	const gone = $derived(audio.status === 'deleted' || failure === 'deleted');
 	const clock = $derived(`${formatClock(position)} / ${formatClock(total)}`);
+	const spokenLength = $derived(durationWords(total));
+
+	/** "1 minute 12 seconds" for the play label; empty when the length is unknown. */
+	function durationWords(ms: number): string {
+		const seconds = Math.round(ms / 1000);
+		const unit = (n: number, word: string) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
+		return [unit(Math.floor(seconds / 60), 'minute'), unit(seconds % 60, 'second')]
+			.filter(Boolean)
+			.join(' ');
+	}
 
 	function toggle() {
 		if (!element) return;
@@ -64,7 +74,7 @@
 			<button
 				type="button"
 				onclick={toggle}
-				aria-label="{playing ? 'Pause' : 'Play'} answer {number}"
+				aria-label="{playing ? 'Pause' : 'Play'} answer{spokenLength ? `, ${spokenLength}` : ''}"
 				class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-wash text-brand-strong outline-hidden hover:bg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
 			>
 				{#if playing}<Pause size={18} aria-hidden="true" />{:else}<Play

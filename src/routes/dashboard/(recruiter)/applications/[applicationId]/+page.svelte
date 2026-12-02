@@ -189,7 +189,7 @@
 				label: detail.job.title,
 				href: resolve('/dashboard/(recruiter)/jobs/[jobId]', { jobId: detail.job.id })
 			},
-			{ label: application.name }
+			{ label: application.name, hideOnPhone: true }
 		]}
 	>
 		{#snippet badges()}<StatusBadge {status} />{/snippet}

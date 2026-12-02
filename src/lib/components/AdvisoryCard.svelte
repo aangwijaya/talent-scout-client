@@ -30,7 +30,8 @@
 			class="flex cursor-pointer list-none items-center gap-2 bg-ai-tint px-4.5 py-3 outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset touch:min-h-11 [&::-webkit-details-marker]:hidden"
 		>
 			<Icon size={16} aria-hidden="true" class="shrink-0 text-ai-text" />
-			<h2 id={headingId} class="min-w-0 flex-1 text-base font-bold text-ink">{title}</h2>
+			<!-- Not a heading: <summary> is a button, which hides a heading role from screen readers. -->
+			<span id={headingId} class="min-w-0 flex-1 text-base font-bold text-ink">{title}</span>
 			<span class="text-caption font-semibold text-ai-text max-lg:hidden">
 				Advisory · doesn’t change the score
 			</span>
