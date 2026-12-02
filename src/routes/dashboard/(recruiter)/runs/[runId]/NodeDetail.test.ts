@@ -32,4 +32,51 @@ describe('NodeDetail', () => {
 		expect(body).toContain('Select a step to pin it here.');
 		expect(body.replace(/<[^>]*>/g, '')).not.toMatch(/\bnode\b/i);
 	});
+
+	describe('retry notice names the sender by reason (EVENTS.md §4 loop.retry)', () => {
+		const retryText = (
+			id: NodeId,
+			reason: string,
+			feedback: string,
+			attempt: number,
+			max: number
+		) =>
+			render(NodeDetail, {
+				props: {
+					node: {
+						...run.nodes[id],
+						visual: 'retry',
+						retryReason: reason,
+						retryFeedback: feedback,
+						attempt,
+						maxAttempts: max
+					},
+					pinned: false,
+					applicationId: null,
+					onfollow: () => {}
+				}
+			})
+				.body.replace(/<[^>]*>/g, '')
+				.replace(/\s+/g, ' ');
+
+		it('invalid_plan: Check plan, with its feedback', () => {
+			expect(retryText('planner', 'invalid_plan', 'topic 2 has no question', 2, 2)).toContain(
+				'Check plan sent this step back: topic 2 has no question. Attempt 2 of 2 starts next.'
+			);
+		});
+
+		it("quote_not_found: Check evidence, a quote isn't in the transcript", () => {
+			expect(retryText('scorer', 'quote_not_found', 'q1 missing', 2, 3)).toContain(
+				"Check evidence sent this step back: a quote isn't in the transcript. Attempt 2 of 3 starts next."
+			);
+		});
+
+		it('llm_unavailable: the model did not answer and the applicant pressed Retry', () => {
+			const text = retryText('planner', 'llm_unavailable', '', 3, 4);
+			expect(text).toContain(
+				"The AI model didn't answer, and the applicant pressed Retry. Attempt 3 of 4 starts next."
+			);
+			expect(text).not.toContain('sent this step back');
+		});
+	});
 });
