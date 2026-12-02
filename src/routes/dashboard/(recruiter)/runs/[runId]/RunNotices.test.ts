@@ -23,6 +23,18 @@ describe('run notices', () => {
 		expect(body).toContain('The steps after it were skipped.');
 	});
 
+	it('gives each message exactly one live region: both notices are alerts, unwrapped', () => {
+		const lost = render(RunNotices, {
+			props: { ...base, connection: 'Connection lost after event #12.' }
+		}).body;
+		expect(lost.match(/role="/g)).toEqual(['role="']);
+		expect(lost).toMatch(/role="alert"[^>]*data-notice="warning"/);
+
+		const failed = render(RunNotices, { props: { ...base, runError: 'planner_failed' } }).body;
+		expect(failed.match(/role="/g)).toEqual(['role="']);
+		expect(failed).toMatch(/role="alert"[^>]*data-notice="danger"/);
+	});
+
 	it('renders nothing when the stream is fine and the run did not fail', () => {
 		expect(render(RunNotices, { props: base }).body).not.toContain('data-notice');
 	});

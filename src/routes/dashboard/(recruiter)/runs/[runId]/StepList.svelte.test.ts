@@ -73,4 +73,20 @@ describe('phone Steps list', () => {
 		expect(scorer.getAttribute('aria-expanded')).toBe('false');
 		expect(document.body.textContent).not.toContain(NODE_DESCRIPTIONS.scorer);
 	});
+
+	// The page calls this when a phone user taps an event: the pinned step must be visible.
+	it('reveals a step from an event: expands its row and moves focus to it', () => {
+		const rows = setup();
+		rows[RUN_ORDER.indexOf('planner')].click();
+		flushSync();
+		const reveal = (instance as { reveal?: (id: NodeId) => void } | undefined)?.reveal;
+		expect(reveal).toBeTypeOf('function');
+		reveal?.('evidence_check');
+		flushSync();
+		const row = rows[RUN_ORDER.indexOf('evidence_check')];
+		expect(row.getAttribute('aria-expanded')).toBe('true');
+		expect(document.activeElement).toBe(row);
+		expect(rows[RUN_ORDER.indexOf('planner')].getAttribute('aria-expanded')).toBe('false');
+		expect(document.body.textContent).toContain(NODE_DESCRIPTIONS.evidence_check);
+	});
 });
