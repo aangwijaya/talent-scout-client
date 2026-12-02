@@ -18,14 +18,18 @@ function setup(demoJobId: string | null = 'job-1') {
 	flushSync();
 }
 
+/** Markup wraps long copy across lines; compare it with single spaces. */
+const squash = (s?: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
+const bodyText = () => squash(document.body.textContent);
+
 const links = (name: string) =>
-	[...document.querySelectorAll('a')].filter((a) => a.textContent?.trim() === name);
+	[...document.querySelectorAll('a')].filter((a) => squash(a.textContent) === name);
 const hrefs = (name: string) => links(name).map((a) => a.getAttribute('href'));
 
 /** Every element whose own text includes `text`. */
 const withText = (text: string) =>
 	[...document.body.querySelectorAll('*')].filter((el) =>
-		[...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.includes(text))
+		[...el.childNodes].some((n) => n.nodeType === 3 && squash(n.textContent).includes(text))
 	);
 const hidden = (el: Element) => el.closest('[aria-hidden="true"]') !== null;
 
@@ -72,20 +76,20 @@ describe('landing page', () => {
 	it('shows the applicant card with the demo job link and the public-demo note', () => {
 		setup('job-1');
 		expect(hrefs('Apply to the demo job')).toEqual(['/apply/job-1']);
-		expect(document.body.textContent).toContain('As an applicant');
-		expect(document.body.textContent).toContain(
+		expect(bodyText()).toContain('As an applicant');
+		expect(bodyText()).toContain(
 			'This is a public demo: anyone can read what you submit. Use a sample CV, not your real one.'
 		);
-		expect(document.body.textContent).toContain(ONE_JOB_NOTE);
+		expect(bodyText()).toContain(ONE_JOB_NOTE);
 	});
 
 	it('leaves the whole applicant card out without a demo job, and keeps the one-job note', () => {
 		setup(null);
 		expect(links('Apply to the demo job')).toHaveLength(0);
-		expect(document.body.textContent).not.toContain('As an applicant');
-		expect(document.body.textContent).not.toContain('anyone can read what you submit');
-		expect(document.body.textContent).toContain('As the recruiter');
-		expect(document.body.textContent).toContain(ONE_JOB_NOTE);
+		expect(bodyText()).not.toContain('As an applicant');
+		expect(bodyText()).not.toContain('anyone can read what you submit');
+		expect(bodyText()).toContain('As the recruiter');
+		expect(bodyText()).toContain(ONE_JOB_NOTE);
 	});
 
 	it('links both repos and GitHub, opening in a new tab', () => {
@@ -117,7 +121,7 @@ describe('landing page', () => {
 			for (const el of found) expect(hidden(el), text).toBe(true);
 		}
 		const caption = document.querySelector('figcaption');
-		expect(caption?.textContent?.trim()).toBe(
+		expect(squash(caption?.textContent)).toBe(
 			'The score quotes the answer word for word, and the quote is checked against the transcript.'
 		);
 		expect(hidden(caption!)).toBe(false);

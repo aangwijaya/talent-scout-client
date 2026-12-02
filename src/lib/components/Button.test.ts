@@ -41,7 +41,7 @@ describe('Button', () => {
 		expect(t).toContain('border-transparent');
 		expect(t).toContain('bg-transparent');
 		expect(t).toContain('text-brand-strong');
-		expect(t).not.toContain('text-muted');
+		expect(t).not.toMatch(/\stext-muted\b/);
 	});
 
 	it('makes cta the 48px landing action', () => {

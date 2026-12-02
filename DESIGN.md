@@ -310,9 +310,16 @@ Shared components live in `src/lib/components`. A page never rebuilds one by han
 
 The approved mockups for each node are the visual reference; this section is the written contract.
 
-- **Landing** (`/`, node K-R6).
-  - A public page: hero (`text-hero`, one primary "Try the demo" and a neutral "Sign in"), how it works in 3 steps, the human-in-the-loop promise, and one full-bleed `ink` banner near the end.
-  - Signed-in recruiters are redirected to `/dashboard/jobs`.
+- **Landing (`/`)** (node K-R6). A portfolio page for people looking at the project and its live demo, not a SaaS marketing page.
+  - **Demo-mode rule:** the landing renders only on the public demo (`DEMO_PASSWORD` set). A signed-in recruiter, and every visitor when `DEMO_PASSWORD` is empty, get a 303 to `/dashboard/jobs`. The demo password is never shown here, only on the sign-in page.
+  - `canvas` page, content max 1120px (40px gutters, 16px on phones), sections 96px apart (56px on phones).
+  - **Top bar:** 56px `card` with a `line` bottom border: Logo, and "Sign in" (primary) on the right.
+  - **Hero** (`wash` band): the `brand-strong` line "A portfolio project · live demo", the h1 (800, 50px / 34px), one sentence, "Try the demo ↓" (primary 48px, `#demo`) and "How it's built ↓" (ghost `brand-strong`, `#built`). Beside it, a decorative (`aria-hidden`) figure: an AI question, an answer with the quoted part in a `highlight` `<mark>`, and a score card; its `figcaption` is the text equivalent.
+  - **Try the demo** (`#demo`): the page's only `ink` block (24px radius), white `wash` text and two white cards: "As an applicant" (only when `DEMO_JOB_ID` is set; the apply page's demo notice and "Apply to the demo job") and "As the recruiter" ("Sign in"), then the one-job note.
+  - **What a review looks like** (`#sample`): a decorative sample review panel with three `ink` pins, and a numbered `<ol>` of notes that carries the same information as text.
+  - **How it's built** (`#built`): a decorative run graph excerpt in the K-R5 node look (static markup, never `@xyflow/svelte`); on phones a five-row step list instead. Then four `<ul>` items (2px `ink` top rule, h3) and a Human gate box with a `brand-strong` border.
+  - **The code:** two external repo link cards (new tab, `rel="noopener noreferrer"`).
+  - **Footer:** `line` top border, "Talent Scout · Built by Aang Wijaya Sakti", and a 44px "GitHub" link.
 - **Dashboard shell** (`/dashboard/*`).
   - A 56px `card` top bar with a `line` bottom border: Logo on the left (it links to Jobs; no separate Jobs pill), Log out (ghost) on the right.
   - Content max 1200px, 24px padding, PageHeader, then content cards.
