@@ -1,5 +1,13 @@
 // Fixed three-row layout of the run graph (DESIGN.md §4): every node is 200×64 at 100% zoom on a
 // 1072×592 canvas. Edge paths are fixed too, so loops never cross or hide behind a node.
+import Check from '@lucide/svelte/icons/check';
+import Circle from '@lucide/svelte/icons/circle';
+import Loader from '@lucide/svelte/icons/loader';
+import Minus from '@lucide/svelte/icons/minus';
+import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+import UserCheck from '@lucide/svelte/icons/user-check';
+import X from '@lucide/svelte/icons/x';
+import type { Component } from 'svelte';
 import type { RunEvent } from '$lib/events';
 import type { NodeId, NodeType } from '$lib/server/api/types';
 import type { NodeState, NodeVisual } from '$lib/stores/graph';
@@ -50,6 +58,30 @@ export const VISUAL_LABELS: Record<Exclude<NodeVisual, 'retry'>, string> = {
 	failed: 'Failed',
 	skipped: 'Skipped',
 	gate: 'Your review'
+};
+
+/** DESIGN.md §2.2: node box and status text per visual state. */
+export const VISUAL_STYLES: Record<NodeVisual, { box: string; text: string }> = {
+	idle: { box: 'border border-line bg-card', text: 'text-helper' },
+	running: { box: 'border-2 border-brand-strong bg-wash shadow-glow', text: 'text-brand-strong' },
+	passed: { box: 'border border-success bg-success-tint', text: 'text-success-text' },
+	failed: { box: 'border border-danger bg-danger-tint', text: 'text-danger-text' },
+	retry: {
+		box: 'border-2 border-dashed border-warning bg-warning-tint',
+		text: 'text-warning-text'
+	},
+	skipped: { box: 'border border-dashed border-line-strong bg-subtle', text: 'text-muted' },
+	gate: { box: 'border border-brand-strong bg-card', text: 'text-brand-strong' }
+};
+
+export const VISUAL_ICONS: Record<NodeVisual, Component> = {
+	idle: Circle,
+	running: Loader,
+	passed: Check,
+	failed: X,
+	retry: RotateCcw,
+	skipped: Minus,
+	gate: UserCheck
 };
 
 export function statusLabel(node: NodeState): string {

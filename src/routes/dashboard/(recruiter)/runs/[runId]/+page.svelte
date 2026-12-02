@@ -6,12 +6,11 @@
 	import Play from '@lucide/svelte/icons/play';
 	import SkipBack from '@lucide/svelte/icons/skip-back';
 	import WifiOff from '@lucide/svelte/icons/wifi-off';
-	import X from '@lucide/svelte/icons/x';
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import Button from '$lib/components/Button.svelte';
 	import GraphView from '$lib/components/GraphView.svelte';
+	import Notice from '$lib/components/Notice.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { RunEvent } from '$lib/events';
 	import { mockRunEvents } from '$lib/mock';
@@ -334,30 +333,27 @@
 	</header>
 
 	{#if showConnectionAlert(connection)}
-		<div
-			role="alert"
-			class="flex flex-wrap items-center gap-3 border-b border-warning bg-card px-6 py-3 text-body-sm"
-		>
-			<span class="-mx-6 -my-3 flex flex-1 flex-wrap items-center gap-3 bg-warning-tint px-6 py-3">
-				<WifiOff size={16} aria-hidden="true" class="shrink-0 text-warning-text" />
-				<span class="min-w-0 flex-1 text-body">
-					{connectionAlertText(mode, lastSeq)}
-				</span>
-				<Button size="sm" loading={reconnecting} onclick={() => reconnect?.()}>
-					{reconnecting ? 'Reconnecting…' : 'Reconnect'}
-				</Button>
-			</span>
+		<div role="alert" class="px-6 pt-3">
+			<Notice
+				variant="warning"
+				icon={WifiOff}
+				action={{
+					label: reconnecting ? 'Reconnecting…' : 'Reconnect',
+					onclick: () => reconnect?.()
+				}}
+			>
+				{connectionAlertText(mode, lastSeq)}
+			</Notice>
 		</div>
 	{/if}
 	{#if run.status === 'failed'}
-		<div role="alert" class="border-b border-danger bg-card text-body-sm">
-			<p class="flex items-center gap-2 bg-danger-tint px-6 py-3 text-danger-text">
-				<X size={16} aria-hidden="true" class="shrink-0" />
+		<div role="alert" class="px-6 pt-3">
+			<Notice variant="danger">
 				<span class="[overflow-wrap:anywhere]">
-					The run failed with <code class="font-mono">{run.error}</code>. The nodes after it were
+					The run failed with <code class="font-mono">{run.error}</code>. The steps after it were
 					skipped.
 				</span>
-			</p>
+			</Notice>
 		</div>
 	{/if}
 
