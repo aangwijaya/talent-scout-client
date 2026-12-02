@@ -84,10 +84,16 @@ describe('Transcript in a voice session', () => {
 });
 
 describe('Transcript in a text session', () => {
-	it('shows no chips and no players', () => {
+	it('marks every answer Typed, adds the typing sentence, and shows no players', () => {
 		const body = transcript([message({ entry }), message({ entry: null })]);
-		expect(body).not.toContain('data-mode=');
+		expect(body.match(/data-mode="typed"/g)).toHaveLength(2);
 		expect(body).not.toContain('<audio');
-		expect(body).toContain('Typed 40 · pasted 0 chars · 9 s');
+		expect(body).toContain('Mostly typed: 40 characters typed, 0 pasted, in 9 s');
+	});
+
+	it('scrolls with the page: no nested scroll box', () => {
+		const body = transcript([message({ entry })]);
+		expect(body).not.toContain('overflow-y-auto');
+		expect(body).not.toMatch(/max-h-/);
 	});
 });

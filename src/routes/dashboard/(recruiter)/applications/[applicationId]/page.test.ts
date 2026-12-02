@@ -10,7 +10,7 @@ vi.mock('$app/paths', () => ({
 			.replace(/\[(\w+)\]/g, (_: string, key: string) => params[key] ?? '')
 }));
 vi.mock('$app/forms', () => ({ enhance: () => ({}) }));
-vi.mock('$app/navigation', () => ({ invalidateAll: async () => {} }));
+vi.mock('$app/navigation', () => ({ invalidate: async () => {} }));
 
 const { default: Page } = await import('./+page.svelte');
 
@@ -36,7 +36,7 @@ describe('review page, scored application', () => {
 	const body = page(detail);
 
 	it('renders the header with breadcrumb, badge, meta, links and actions', () => {
-		expect(body).toMatch(/<h1[^>]*class="[^"]*text-heading-sm font-semibold/);
+		expect(body).toMatch(/<h1[^>]*class="[^"]*text-heading-sm font-extrabold/);
 		expect(body).toContain(`href="/dashboard/jobs/${detail.job.id}"`);
 		expect(body).toContain('Review');
 		expect(body).toContain(detail.application.email);
@@ -59,12 +59,12 @@ describe('review page, scored application', () => {
 
 	it('renders a ScoreCard per criterion with score, bar, rationale and evidence link', () => {
 		expect(body).toContain('aria-label="4 out of 5"');
-		expect(body).toContain('scored on attempt 2 of 3');
 		expect(body).toContain('<blockquote');
 		const evidence = detail.scores[0].evidence[0];
 		expect(body).toContain(`href="#${evidence.message_id}"`);
 		expect(body).toContain('Jump to message');
-		expect(body).toMatch(/uppercase[^"]*"[^>]*>\s*Overall score/);
+		expect(body).toContain('Overall score');
+		expect(body).toContain('/ 5, weighted');
 		expect(body).toContain('3.40');
 	});
 
@@ -77,11 +77,77 @@ describe('review page, scored application', () => {
 describe('review page, needs manual review', () => {
 	const body = page(fixture('needsManual'));
 
-	it('shows the badge, the dash and the left-out note', () => {
+	it('shows the badge, the dash and the left-out notice', () => {
 		expect(body).toContain('Needs your review');
-		expect(body).toContain('gave up after 3 attempts');
-		expect(body).toContain('1 criterion needs manual review and is left out');
-		expect(body).toContain('Scores · 1 needs review');
+		expect(body).toContain('1 criterion needs your review.');
+		expect(body).toContain('left out of the overall score');
+		expect(body).toContain('1 needs your review');
+		expect(body).toMatch(/role="tab"[^>]*>\s*Scores\s*<span[^>]*text-warning-text[^>]*>· 1 needs review/);
+	});
+
+	it('words the Scores tab for two criteria', () => {
+		const base = fixture('needsManual');
+		const body = page({
+			...base,
+			scores: base.scores.map((score) => ({ ...score, status: 'needs_manual' as const, score: null }))
+		});
+		expect(body).toContain('· 2 need review');
+		expect(body).toContain('2 criteria need your review.');
+	});
+});
+
+describe('review page, header actions and links', () => {
+	const decideButtons = /<button[^>]*>[\s\S]{0,400}?(Shortlist|Reject)\s*<\/button>/g;
+
+	it('shows Shortlist and Reject only when the application can be decided', () => {
+		expect(page(fixture('review')).match(decideButtons)).toHaveLength(2);
+		for (const id of ['invited', 'inSession', 'failed'] as const) {
+			expect(page(fixture(id)).match(decideButtons)).toBeNull();
+		}
+	});
+
+	it('puts CV and Graph run in the quieter links row, with 44px touch targets', () => {
+		const detail = fixture('review');
+		const body = page(detail);
+		expect(body).toMatch(/touch:min-h-11[^>]*>[\s\S]{0,300}?CV \(PDF\)/);
+		expect(body).toContain('Graph run');
+		expect(body).not.toContain('Get invite link');
+	});
+
+	it('offers Get invite link for invited sessions and failed applications only', () => {
+		expect(page(fixture('invited'))).toContain('Get invite link');
+		expect(page(fixture('failed'))).toContain('Get invite link');
+		expect(page(fixture('shortlisted'))).not.toContain('Get invite link');
+	});
+});
+
+describe('review page, one notice region', () => {
+	const notices = (body: string) => body.match(/data-notice/g)?.length ?? 0;
+
+	it('renders a single notice even when several apply; errors win', () => {
+		const base = fixture('needsManual');
+		const body = page(
+			{ ...base, decision: { value: 'shortlist', note: '', decided_at: base.application.created_at } },
+			{ decisionError: 'invalid_state' }
+		);
+		expect(notices(body)).toBe(1);
+		expect(body).toContain("Couldn't save the decision");
+		expect(body).not.toContain('criterion needs your review.');
+	});
+
+	it('a new invite link replaces the failure notice', () => {
+		const body = page(fixture('failed'), {
+			invite: { session_id: 's', expires_at: '2026-11-18T06:00:00Z', invite_url: 'https://x/s/t' }
+		});
+		expect(notices(body)).toBe(1);
+		expect(body).toContain('New invite link');
+	});
+
+	it('shows exactly one notice for each plain state', () => {
+		for (const id of ['review', 'needsManual', 'shortlisted', 'inSession', 'failed'] as const) {
+			expect(notices(page(fixture(id)))).toBeLessThanOrEqual(1);
+		}
+		expect(notices(page(fixture('needsManual')))).toBe(1);
 	});
 });
 
@@ -169,8 +235,7 @@ describe('review page, other states', () => {
 	it('in session: progress banner, transcript so far, no decision', () => {
 		const detail = fixture('inSession');
 		const body = page(detail);
-		expect(body).toContain('Screening in progress');
-		expect(body).toContain('Watch the graph live');
+		expect(body).toContain('Scoring is running. This page updates by itself.');
 		expect(body).toContain(`id="${detail.messages[0].id}"`);
 		expect(body).not.toMatch(/>\s*Shortlist\s*</);
 	});
@@ -182,7 +247,7 @@ describe('review page, other states', () => {
 			application: { ...base.application, status: 'scoring', overall_score: null },
 			scores: []
 		});
-		expect(body).toContain('The AI is scoring the transcript.');
+		expect(body).toContain('Scoring is running. This page updates by itself.');
 		expect(body).toContain('aria-busy="true"');
 		expect(body).not.toMatch(/>\s*Shortlist\s*</);
 		expect(body).not.toContain('needs review');
@@ -212,7 +277,6 @@ describe('review page, answer authenticity', () => {
 		expect(card).toBeGreaterThan(overall);
 		expect(criterion).toBeGreaterThan(card);
 		expect(body).toContain('Likely concern');
-		expect(scores).toMatch(/<div class="max-lg:order-first">\s*<section[^>]*authenticity-heading/);
 	});
 
 	it('shows "Not assessed" when the check did not run', () => {
@@ -224,10 +288,9 @@ describe('review page, answer authenticity', () => {
 		const bare = { ...base, messages: base.messages.map((m) => ({ ...m, entry: null })) };
 		const messages = bare.messages.map((m) => (m.id === answer.id ? { ...m, entry } : m));
 		const body = page({ ...bare, messages });
-		expect(body.match(/chars · \d+ s/g)).toHaveLength(1);
-		expect(body).toContain('Pasted 412 · typed 3 chars · 2 s');
-		expect(body).toContain('aria-label="412 characters pasted, 3 typed, in 2 seconds"');
-		expect(page(bare)).not.toMatch(/chars · \d+ s/);
+		expect(body.match(/Mostly (typed|pasted): /g)).toHaveLength(1);
+		expect(body).toContain('Mostly pasted: 412 characters pasted, 3 typed, in 2 s');
+		expect(page(bare)).not.toMatch(/Mostly (typed|pasted): /);
 	});
 });
 

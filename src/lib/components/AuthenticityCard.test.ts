@@ -46,4 +46,10 @@ describe('AuthenticityCard', () => {
 		expect(body).toContain(ADVISORY);
 		expect(body).not.toContain('Checked');
 	});
+
+	it('opens with the ai-tint advisory strip as a <details> summary', () => {
+		const body = card(null);
+		expect(body).toMatch(/<summary[^>]*bg-ai-tint/);
+		expect(body).toContain('Advisory · doesn’t change the score');
+	});
 });
