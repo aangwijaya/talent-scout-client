@@ -175,11 +175,11 @@ test.describe('answer authenticity', () => {
 			page
 		}) => {
 			await page.goto(`/dashboard/applications/${VOICE_APP}`);
-			await page.getByRole('button', { name: 'Play answer 3' }).click();
+			await page.getByRole('button', { name: 'Play answer, 2 seconds', exact: true }).click();
 			// The player sits above the bubble, so check the answer's whole block.
 			const answer = page.locator('div:has(> [id$="0000000000d3"])');
 			await expect(answer).toContainText('Recording deleted after 30 days. The transcript stays.');
-			await expect(answer.getByRole('button', { name: /answer 3/ })).toHaveCount(0);
+			await expect(answer.getByRole('button', { name: /^Play answer/ })).toHaveCount(0);
 		});
 
 		test('says "Not assessed" when there is no authenticity result', async ({ page }) => {

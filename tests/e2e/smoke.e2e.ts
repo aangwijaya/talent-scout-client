@@ -168,10 +168,12 @@ test('a voice application: play a spoken answer and read the Spoken English card
 	await expect(page).toHaveURL(new RegExp(`/dashboard/applications/${VOICE_APPLICATION_ID}$`));
 
 	await expect(page.getByText('Chose to type')).toBeVisible();
-	const play = page.getByRole('button', { name: 'Play answer 1' });
+	const play = page.getByRole('button', { name: 'Play answer, 42 seconds', exact: true });
 	await play.focus();
 	await page.keyboard.press('Enter');
-	await expect(page.getByRole('button', { name: 'Pause answer 1' })).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: 'Pause answer, 42 seconds', exact: true })
+	).toBeVisible();
 	await expect(page.getByRole('slider', { name: 'Answer 1 position' })).toHaveAttribute(
 		'aria-valuetext',
 		/ of 0:42$/

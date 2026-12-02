@@ -71,7 +71,7 @@ describe('Transcript in a voice session', () => {
 	});
 
 	it('numbers the players by answer and points them at the BFF route', () => {
-		expect(body).toMatch(/aria-label="Play answer 1"/);
+		expect(body).toMatch(/aria-label="Play answer, 42 seconds"/);
 		expect(body).toContain(`src="/audio/${spoken.id}"`);
 		expect(body).not.toContain(`src="/audio/${deleted.id}"`);
 		expect(body).toContain('Recording deleted after 30 days. The transcript stays.');

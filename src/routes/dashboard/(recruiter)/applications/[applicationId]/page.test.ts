@@ -49,6 +49,13 @@ describe('review page, scored application', () => {
 		expect(body).not.toContain('Get invite link');
 	});
 
+	it('ends the breadcrumb at the job title on phones; the name stays in the h1', () => {
+		const current = body.match(/<li(?:(?!<\/li>)[\s\S])*aria-current="page"[\s\S]*?<\/li>/)?.[0];
+		expect(current).toContain(detail.application.name);
+		expect(current).toMatch(/^<li[^>]*class="[^"]*max-sm:hidden/);
+		expect(body).toMatch(new RegExp(`<h1[^>]*>${detail.application.name}<`));
+	});
+
 	it('gives every bubble its message id and marks quoted evidence', () => {
 		for (const message of detail.messages) expect(body).toContain(`id="${message.id}"`);
 		expect(body).toContain('<mark');
