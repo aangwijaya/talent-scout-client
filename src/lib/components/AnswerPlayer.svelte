@@ -51,7 +51,7 @@
 </script>
 
 {#if gone || audio.status === 'not_stored'}
-	<p class="flex items-center gap-1.5 border-t border-line pt-2 text-caption text-helper">
+	<p class="flex items-center gap-1.5 text-caption text-helper">
 		{#if gone}
 			<TimerOff size={13} aria-hidden="true" class="shrink-0" />{RECORDING_NOTES.deleted}
 		{:else}
@@ -59,16 +59,16 @@
 		{/if}
 	</p>
 {:else}
-	<div class="flex flex-col gap-1 border-t border-line pt-2">
-		<div class="flex items-center gap-2">
+	<div class="flex w-full flex-col gap-1">
+		<div class="flex items-center gap-2 rounded-full border border-line bg-card py-1 pr-4 pl-1">
 			<button
 				type="button"
 				onclick={toggle}
 				aria-label="{playing ? 'Pause' : 'Play'} answer {number}"
-				class="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-card text-body outline-hidden hover:bg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+				class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-wash text-brand-strong outline-hidden hover:bg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
 			>
-				{#if playing}<Pause size={14} aria-hidden="true" />{:else}<Play
-						size={14}
+				{#if playing}<Pause size={18} aria-hidden="true" />{:else}<Play
+						size={18}
 						aria-hidden="true"
 					/>{/if}
 			</button>

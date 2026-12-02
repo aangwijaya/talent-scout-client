@@ -1,22 +1,26 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
+	import Clock from '@lucide/svelte/icons/clock';
 	import FileText from '@lucide/svelte/icons/file-text';
+	import GitBranch from '@lucide/svelte/icons/git-branch';
 	import Link from '@lucide/svelte/icons/link';
-	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
-	import Network from '@lucide/svelte/icons/network';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import X from '@lucide/svelte/icons/x';
 	import { tick } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import AuthenticityCard from '$lib/components/AuthenticityCard.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import CopyButton from '$lib/components/CopyButton.svelte';
+	import Notice from '$lib/components/Notice.svelte';
+	import PageHeader from '$lib/components/PageHeader.svelte';
 	import ScoreCard from '$lib/components/ScoreCard.svelte';
+	import SegmentedControl from '$lib/components/SegmentedControl.svelte';
 	import SpokenEnglishCard from '$lib/components/SpokenEnglishCard.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import Transcript from '$lib/components/Transcript.svelte';
+	import { autoRefresh } from '$lib/components/auto-refresh.svelte';
 	import { fluencyState } from '$lib/components/voice-review';
 	import { formatDate, formatScore } from '$lib/components/format';
 	import {
@@ -24,18 +28,19 @@
 		canGetInvite,
 		firstName,
 		formatCost,
-		manualReviewNote,
-		minutesSince,
+		isLive,
+		manualReviewNotice,
 		relativeTime,
+		reviewCount,
 		sessionMeta
 	} from '$lib/components/review';
 	import type { DecisionValue } from '$lib/server/api/types';
 	import type { PageProps } from './$types';
 
 	const NOTE_MAX = 1000;
-	const RING =
-		'rounded-sm focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-hidden';
 	const HIGHLIGHT_MS = 2000;
+	const LINK =
+		'inline-flex min-h-9 items-center gap-1.5 rounded-sm text-body-sm font-semibold text-brand-strong hover:underline focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-hidden touch:min-h-11';
 
 	let { data, form }: PageProps = $props();
 
@@ -49,11 +54,14 @@
 	const now = Date.now();
 
 	const scoreByKey = $derived(new Map(detail.scores.map((score) => [score.rubric_key, score])));
-	const manualCount = $derived(
+	const manualLabels = $derived(
 		canDecide(status)
-			? detail.job.rubric.filter(({ key }) => scoreByKey.get(key)?.status !== 'valid').length
-			: 0
+			? detail.job.rubric
+					.filter(({ key }) => scoreByKey.get(key)?.status !== 'valid')
+					.map(({ label }) => label)
+			: []
 	);
+	const manualNotice = $derived(manualReviewNotice(manualLabels));
 	const showScores = $derived(canDecide(status) || status === 'scoring');
 	const hasTranscript = $derived(detail.messages.length > 0);
 	const sessionLine = $derived(sessionMeta(detail.session));
@@ -84,6 +92,24 @@
 	let tab = $state<'transcript' | 'scores'>('transcript');
 	let highlighted = $state<string | null>(null);
 	let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+
+	autoRefresh({
+		status: () => status,
+		paused: () => panel !== null || deciding || inviting,
+		refresh: () => invalidate('app:application')
+	});
+
+	/** At most one notice under the header: errors first, then the newest result, then the state. */
+	const notice = $derived.by(() => {
+		if (form?.decisionError) return 'decisionError' as const;
+		if (form?.inviteError) return 'inviteError' as const;
+		if (invite) return 'invite' as const;
+		if (decision && canDecide(status)) return 'decision' as const;
+		if (status === 'failed') return 'failed' as const;
+		if (isLive(status)) return 'live' as const;
+		if (manualNotice) return 'manual' as const;
+		return null;
+	});
 
 	// The Shortlist/Reject (or "Change to …") button that opened the panel; focus goes back there.
 	let opener: HTMLElement | null = null;
@@ -135,184 +161,81 @@
 		highlightTimer = setTimeout(() => (highlighted = null), HIGHLIGHT_MS);
 	}
 
-	/** Arrow keys move between the two tabs (WAI-ARIA tabs pattern). */
-	async function switchTab(event: KeyboardEvent) {
-		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-		event.preventDefault();
-		tab = tab === 'transcript' ? 'scores' : 'transcript';
-		await tick();
-		document.getElementById(`tab-${tab}`)?.focus();
-	}
-
 	const tabs = $derived([
-		{ id: 'transcript', label: 'Transcript' },
-		{ id: 'scores', label: manualCount > 0 ? `Scores · ${manualCount} needs review` : 'Scores' }
-	] as const);
+		{
+			value: 'transcript' as const,
+			label: 'Transcript',
+			id: 'tab-transcript',
+			controls: 'panel-transcript'
+		},
+		{
+			value: 'scores' as const,
+			label: 'Scores',
+			id: 'tab-scores',
+			controls: 'panel-scores',
+			note: reviewCount(manualLabels.length) ? `· ${reviewCount(manualLabels.length)}` : undefined
+		}
+	]);
 </script>
 
 <svelte:head><title>{application.name} · Talent Scout</title></svelte:head>
 
 <div class="flex flex-col gap-6">
-	<header class="flex flex-col gap-4">
-		<nav aria-label="Breadcrumb">
-			<ol class="flex flex-wrap items-center gap-1 text-body-sm text-helper">
-				<li>
-					<a
-						class={[
-							'inline-flex min-h-6 items-center hover:text-brand-strong hover:underline',
-							RING
-						]}
-						href={resolve('/dashboard/(recruiter)/jobs')}>Jobs</a
-					>
-				</li>
-				<li aria-hidden="true">›</li>
-				<li>
-					<a
-						class={[
-							'inline-flex min-h-6 items-center hover:text-brand-strong hover:underline',
-							RING
-						]}
-						href={resolve('/dashboard/(recruiter)/jobs/[jobId]', { jobId: detail.job.id })}
-						>{detail.job.title}</a
-					>
-				</li>
-				<li aria-hidden="true">›</li>
-				<li aria-current="page" class="text-muted">{application.name}</li>
-			</ol>
-		</nav>
-
-		<div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-			<div class="flex min-w-0 flex-col gap-2">
-				<div class="flex flex-wrap items-center gap-3">
-					<h1 class="text-heading-sm font-semibold [overflow-wrap:anywhere] text-ink">
-						{application.name}
-					</h1>
-					<StatusBadge {status} />
-				</div>
-				<p class="flex flex-wrap gap-x-3 gap-y-1 text-body-sm text-muted">
-					<span class="[overflow-wrap:anywhere]">{application.email}</span>
-					<span>Applied {formatDate(application.created_at)}</span>
-					{#if sessionLine}<span>{sessionLine}</span>{/if}
-					{#if graphRun}
-						<span>Cost <span class="font-mono text-ink">{formatCost(graphRun.cost_usd)}</span></span
-						>
-					{/if}
-				</p>
-				<p class="flex flex-wrap gap-x-4 text-body-sm font-medium">
-					<a
-						href={cvHref}
-						target="_blank"
-						rel="noopener"
-						class={[
-							'inline-flex min-h-11 items-center gap-1.5 text-brand-strong hover:underline lg:min-h-6',
-							RING
-						]}
-					>
-						<FileText size={16} aria-hidden="true" /> CV (PDF)
+	<PageHeader
+		title={application.name}
+		crumbs={[
+			{ label: 'Jobs', href: resolve('/dashboard/(recruiter)/jobs') },
+			{
+				label: detail.job.title,
+				href: resolve('/dashboard/(recruiter)/jobs/[jobId]', { jobId: detail.job.id })
+			},
+			{ label: application.name }
+		]}
+	>
+		{#snippet badges()}<StatusBadge {status} />{/snippet}
+		{#snippet details()}
+			<p class="mt-1 flex flex-wrap gap-x-1.5 gap-y-1 text-body-sm text-muted">
+				<span class="[overflow-wrap:anywhere]">{application.email}</span>
+				<span aria-hidden="true">·</span>
+				<span>Applied {formatDate(application.created_at)}</span>
+				{#if sessionLine}<span aria-hidden="true">·</span><span>{sessionLine}</span>{/if}
+				{#if graphRun}
+					<span aria-hidden="true">·</span>
+					<span>Cost <span class="font-mono text-ink">{formatCost(graphRun.cost_usd)}</span></span>
+				{/if}
+			</p>
+			<div class="mt-1 flex flex-wrap items-center gap-x-5">
+				<a href={cvHref} target="_blank" rel="noopener" class={LINK}>
+					<FileText size={16} aria-hidden="true" /> CV (PDF)
+				</a>
+				{#if runHref}
+					<a href="{runHref}?from={application.id}" class={LINK}>
+						<GitBranch size={16} aria-hidden="true" /> Graph run
 					</a>
-					{#if runHref}
-						<a
-							href="{runHref}?from={application.id}"
-							class={[
-								'inline-flex min-h-11 items-center gap-1.5 text-brand-strong hover:underline lg:min-h-6',
-								RING
-							]}
-						>
-							<Network size={16} aria-hidden="true" /> View graph run
-						</a>
-					{/if}
-				</p>
-			</div>
-
-			<div class="flex flex-col gap-2 lg:items-end">
-				{#if canDecide(status) && !decision}
-					<div class="grid grid-cols-2 gap-2 lg:flex">
-						<Button
-							variant="primary"
-							size="lg"
-							class="lg:h-9"
-							onclick={() => openPanel('shortlist')}
-						>
-							<Check size={16} aria-hidden="true" /> Shortlist
-						</Button>
-						<Button
-							variant="destructive"
-							size="lg"
-							class="lg:h-9"
-							onclick={() => openPanel('reject')}
-						>
-							<X size={16} aria-hidden="true" /> Reject
-						</Button>
-					</div>
 				{/if}
 				{#if canGetInvite(status, detail.session?.status ?? null)}
 					<form method="POST" action="?/invite" use:enhance={submitInvite}>
-						<Button
-							type="submit"
-							variant="secondary"
-							size="lg"
-							class="w-full lg:h-9"
-							loading={inviting}
-						>
-							<Link size={16} aria-hidden="true" /> Get invite link
-						</Button>
+						<button type="submit" class={[LINK, 'cursor-pointer']} disabled={inviting}>
+							<Link size={16} aria-hidden="true" />
+							{inviting ? 'Getting a link…' : 'Get invite link'}
+						</button>
 					</form>
 				{/if}
 			</div>
-		</div>
-	</header>
-
-	{#if decision && canDecide(status)}
-		{@const shortlisted = decision.value === 'shortlist'}
-		<div
-			role="status"
-			class={[
-				'flex flex-wrap items-start justify-between gap-3 rounded-card border bg-card p-4',
-				shortlisted ? 'border-success' : 'border-danger'
-			]}
-		>
-			<div class="min-w-0">
-				<p
-					class={[
-						'flex items-center gap-2 font-medium',
-						shortlisted ? 'text-success-text' : 'text-danger-text'
-					]}
-				>
-					{#if shortlisted}<Check size={16} aria-hidden="true" />{:else}<X
-							size={16}
-							aria-hidden="true"
-						/>{/if}
-					{`${shortlisted ? 'Shortlisted' : 'Rejected'} ${relativeTime(decision.decided_at, now)}`}
-				</p>
-				<p class="mt-1 text-body-sm [overflow-wrap:anywhere] text-muted">
-					{decision.note ? `“${decision.note}”` : 'No note.'}
-				</p>
-			</div>
-			<Button id="decision-change" onclick={() => openPanel(shortlisted ? 'reject' : 'shortlist')}>
-				{shortlisted ? 'Change to reject' : 'Change to shortlist'}
-			</Button>
-		</div>
-	{/if}
-
-	{#if form?.decisionError}
-		<div
-			role="alert"
-			class="flex flex-wrap items-center gap-3 rounded-card border border-danger bg-card p-3 text-danger-text"
-		>
-			<TriangleAlert size={16} aria-hidden="true" class="shrink-0" />
-			<div class="min-w-0 flex-1">
-				<p class="font-medium">Couldn't save the decision</p>
-				<p class="text-muted">
-					{form.decisionError === 'invalid_state'
-						? 'This application is not ready for a decision yet. Reload to see its current status.'
-						: 'Choose shortlist or reject, and keep the note to 1000 characters or fewer.'}
-				</p>
-			</div>
-			{#if form.decisionError === 'invalid_state'}
-				<Button href={selfHref}>Reload</Button>
+		{/snippet}
+		{#snippet actions()}
+			{#if canDecide(status) && !decision}
+				<div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+					<Button variant="destructive" onclick={() => openPanel('reject')}>
+						<X size={16} aria-hidden="true" /> Reject
+					</Button>
+					<Button variant="primary" onclick={() => openPanel('shortlist')}>
+						<Check size={16} aria-hidden="true" /> Shortlist
+					</Button>
+				</div>
 			{/if}
-		</div>
-	{/if}
+		{/snippet}
+	</PageHeader>
 
 	{#if panel}
 		{@const shortlist = panel === 'shortlist'}
@@ -321,14 +244,11 @@
 			action="?/decide"
 			use:enhance={submitDecision}
 			class={[
-				'flex flex-col gap-3 rounded-card border bg-card p-4',
+				'flex flex-col gap-3 rounded-panel border bg-card p-4',
 				shortlist ? 'border-brand-strong' : 'border-danger'
 			]}
 		>
-			<h2 class="text-subheading font-semibold text-ink">
-				{shortlist ? 'Shortlist' : 'Reject'}
-				{application.name}?
-			</h2>
+			<h2 class="text-base font-bold text-ink">{shortlist ? 'Shortlist' : 'Reject'} {name}?</h2>
 			<input type="hidden" name="decision" value={panel} />
 			<div class="flex flex-col gap-1">
 				<label for="decision-note" class="text-body-sm font-medium text-body">
@@ -347,26 +267,44 @@
 					{note.length} / {NOTE_MAX}
 				</p>
 			</div>
-			<div class="flex flex-wrap gap-2">
+			<div class="flex flex-col gap-2 sm:flex-row">
 				<Button
 					type="submit"
-					size="lg"
-					class="lg:h-9"
+					class="max-sm:h-12 max-sm:w-full"
 					variant={shortlist ? 'primary' : 'destructive'}
 					loading={deciding}
 				>
 					{shortlist ? 'Confirm shortlist' : 'Confirm reject'}
 				</Button>
-				<Button size="lg" class="lg:h-9" onclick={closePanel}>Cancel</Button>
+				<Button variant="ghost" class="max-sm:w-full" onclick={closePanel}>Cancel</Button>
 			</div>
 		</form>
 	{/if}
 
-	{#if invite}
+	{#if notice === 'decisionError'}
+		<Notice
+			variant="danger"
+			action={form?.decisionError === 'invalid_state'
+				? { label: 'Reload', href: selfHref }
+				: undefined}
+		>
+			<p class="font-semibold">Couldn't save the decision</p>
+			<p>
+				{form?.decisionError === 'invalid_state'
+					? 'This application is not ready for a decision yet. Reload to see its current status.'
+					: 'Choose shortlist or reject, and keep the note to 1000 characters or fewer.'}
+			</p>
+		</Notice>
+	{:else if notice === 'inviteError'}
+		<Notice variant="danger">
+			<span class="font-semibold">Couldn't get a new invite link.</span>
+			{form?.inviteError}
+		</Notice>
+	{:else if notice === 'invite' && invite}
 		{#if invite.invite_url}
-			<div role="status" class="flex flex-col gap-2 rounded-card bg-wash p-4">
-				<p class="font-medium text-ink">New invite link</p>
-				<div class="flex flex-wrap items-center gap-2">
+			<Notice variant="info">
+				<p class="font-semibold">New invite link</p>
+				<div class="mt-2 flex flex-wrap items-center gap-2">
 					<p
 						class="min-w-0 flex-1 rounded-card border border-line bg-card px-3 py-2 font-mono text-caption [overflow-wrap:anywhere] text-body"
 					>
@@ -374,83 +312,55 @@
 					</p>
 					<CopyButton value={invite.invite_url} label="Copy" size="sm" />
 				</div>
-				<p class="text-body-sm text-muted">
+				<p class="mt-2 text-muted">
 					Expires {formatDate(invite.expires_at)}. Any earlier link for {name} no longer works. Send this
 					one yourself; it is shown only now.
 				</p>
-			</div>
+			</Notice>
 		{:else}
-			<div role="status" class="rounded-card border border-success bg-card p-4">
-				<p class="flex items-center gap-2 font-medium text-success-text">
-					<Check size={16} aria-hidden="true" /> New invite sent by email.
-				</p>
-				<p class="mt-1 text-body-sm text-muted">
+			<Notice variant="success">
+				<p class="font-semibold">New invite sent by email.</p>
+				<p class="text-muted">
 					It expires {formatDate(invite.expires_at)}. Any earlier link no longer works.
 				</p>
-			</div>
+			</Notice>
 		{/if}
-	{/if}
-
-	{#if form?.inviteError}
-		<div
-			role="alert"
-			class="flex items-center gap-3 rounded-card border border-danger bg-card p-3 text-danger-text"
+	{:else if notice === 'decision' && decision}
+		{@const shortlisted = decision.value === 'shortlist'}
+		<Notice
+			variant={shortlisted ? 'success' : 'danger'}
+			icon={shortlisted ? Check : X}
+			action={{
+				id: 'decision-change',
+				label: shortlisted ? 'Change to reject' : 'Change to shortlist',
+				onclick: () => openPanel(shortlisted ? 'reject' : 'shortlist')
+			}}
 		>
-			<TriangleAlert size={16} aria-hidden="true" class="shrink-0" />
-			<p><span class="font-medium">Couldn't get a new invite link.</span> {form.inviteError}</p>
-		</div>
-	{/if}
-
-	{#if status === 'failed'}
-		<div role="alert" class="rounded-card border border-danger bg-card p-4">
-			<p class="flex items-center gap-2 font-medium text-danger-text">
-				<TriangleAlert size={16} aria-hidden="true" /> The screening could not finish
+			<p class="font-semibold">
+				{`${shortlisted ? 'Shortlisted' : 'Rejected'} ${relativeTime(decision.decided_at, now)}`}
 			</p>
-			<p class="mt-1 text-body-sm text-muted">
+			<p class="text-muted">{decision.note ? `“${decision.note}”` : 'No note.'}</p>
+		</Notice>
+	{:else if notice === 'failed'}
+		<Notice
+			variant="danger"
+			action={runHref
+				? { label: 'See where it failed', href: `${runHref}?from=${application.id}` }
+				: undefined}
+		>
+			<p class="font-semibold">The screening could not finish</p>
+			<p>
 				{name}'s screening ended with a system error, so there are no scores. Get a new invite link
 				to let {name} try again.
 			</p>
-			{#if runHref}
-				<a
-					href="{runHref}?from={application.id}"
-					class={[
-						'mt-2 inline-flex min-h-6 text-body-sm font-medium text-brand-strong hover:underline',
-						RING
-					]}
-				>
-					See where it failed in the graph run →
-				</a>
-			{/if}
-		</div>
-	{:else if status === 'in_session'}
-		<div
-			class="flex flex-wrap items-center gap-3 rounded-card border border-brand-strong bg-wash p-4"
-		>
-			<LoaderCircle
-				size={16}
-				aria-hidden="true"
-				class="text-brand-strong motion-safe:animate-spin"
-			/>
-			<p class="flex-1 text-body-sm text-body">
-				Screening in progress.{#if detail.session?.started_at}
-					Started {minutesSince(detail.session.started_at, now)} minutes ago.{/if}
-			</p>
-			{#if runHref}
-				<a
-					href="{runHref}?from={application.id}"
-					class={[
-						'inline-flex min-h-6 items-center text-body-sm font-medium text-brand-strong hover:underline',
-						RING
-					]}
-				>
-					Watch the graph live →
-				</a>
-			{/if}
-		</div>
-	{:else if status === 'scoring'}
-		<p class="rounded-card border border-line bg-card p-4 text-body-sm text-muted">
-			The AI is scoring the transcript. Refresh in a minute, or watch it in the graph run.
-		</p>
+		</Notice>
+	{:else if notice === 'live'}
+		<Notice variant="warning" icon={Clock}>Scoring is running. This page updates by itself.</Notice>
+	{:else if notice === 'manual' && manualNotice}
+		<Notice variant="warning">
+			<span class="font-semibold">{manualNotice.lead}</span>
+			{manualNotice.detail}
+		</Notice>
 	{/if}
 
 	{#if !showScores}
@@ -475,37 +385,20 @@
 			</div>
 		{/if}
 	{:else}
-		<div
-			role="tablist"
-			aria-label="Review sections"
-			class="grid grid-cols-2 gap-1 rounded-full bg-subtle p-1 lg:hidden"
-		>
-			{#each tabs as item (item.id)}
-				<button
-					type="button"
-					role="tab"
-					id="tab-{item.id}"
-					aria-controls="panel-{item.id}"
-					aria-selected={tab === item.id}
-					tabindex={tab === item.id ? 0 : -1}
-					onclick={() => (tab = item.id)}
-					onkeydown={switchTab}
-					class={[
-						'h-10 cursor-pointer rounded-full px-3 text-body-sm font-medium outline-hidden focus-visible:ring-2 focus-visible:ring-focus touch:h-11',
-						tab === item.id ? 'bg-card text-ink shadow-card' : 'text-muted'
-					]}
-				>
-					{item.label}
-				</button>
-			{/each}
-		</div>
+		<SegmentedControl
+			mode="tabs"
+			label="Review sections"
+			options={tabs}
+			bind:value={tab}
+			class="flex w-full lg:hidden [&>button]:flex-1"
+		/>
 
-		<div class="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+		<div class="lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-7">
 			<div
 				role="tabpanel"
 				id="panel-transcript"
 				aria-labelledby="tab-transcript"
-				class={['lg:col-span-7', tab !== 'transcript' && 'max-lg:hidden']}
+				class={['min-w-0', tab !== 'transcript' && 'max-lg:hidden']}
 			>
 				<Transcript
 					messages={detail.messages}
@@ -522,7 +415,7 @@
 				id="panel-scores"
 				aria-labelledby="tab-scores"
 				class={[
-					'flex flex-col gap-4 lg:sticky lg:top-6 lg:col-span-5',
+					'flex min-w-0 flex-col gap-4 lg:sticky lg:top-4',
 					tab !== 'scores' && 'max-lg:hidden'
 				]}
 			>
@@ -538,38 +431,34 @@
 					</div>
 				{:else}
 					<section
-						class="rounded-panel border border-line bg-card p-4 shadow-card"
+						class="flex flex-wrap items-start justify-between gap-3 rounded-panel border border-line bg-card p-4 shadow-card"
 						aria-labelledby="overall-heading"
 					>
-						<h2
-							id="overall-heading"
-							class="text-caption font-medium tracking-wide text-helper uppercase"
-						>
-							Overall score
-						</h2>
-						<p class="mt-1 flex items-baseline gap-2">
-							<span class="font-mono text-subheading leading-none text-ink">
-								{formatScore(application.overall_score) ?? '—'}
-							</span>
-							{#if application.overall_score !== null}
-								<span class="text-body-sm text-helper">/ 5, weighted</span>
-							{/if}
-						</p>
-						{#if manualReviewNote(manualCount)}
-							<p class="mt-2 flex items-center gap-1.5 text-body-sm text-warning-text">
-								<TriangleAlert size={14} aria-hidden="true" class="shrink-0" />
-								{manualReviewNote(manualCount)}
+						<div>
+							<h2 id="overall-heading" class="text-body-sm font-semibold text-muted">
+								Overall score
+							</h2>
+							<p class="mt-1 flex items-baseline gap-2">
+								<span class="font-mono text-heading leading-none text-ink">
+									{formatScore(application.overall_score) ?? '—'}
+								</span>
+								{#if application.overall_score !== null}
+									<span class="text-body-sm text-muted">/ 5, weighted</span>
+								{/if}
 							</p>
+						</div>
+						{#if manualLabels.length > 0}
+							<StatusBadge
+								status="needs_manual"
+								label="{manualLabels.length} {manualLabels.length === 1
+									? 'needs'
+									: 'need'} your review"
+							/>
 						{/if}
 					</section>
-					<!-- In the tabs layout the card leads the Scores tab. -->
-					<div class="max-lg:order-first">
-						<AuthenticityCard authenticity={detail.authenticity} />
-					</div>
+					<AuthenticityCard authenticity={detail.authenticity} />
 					{#if fluencyCard}
-						<div class="max-lg:order-first">
-							<SpokenEnglishCard fluency={detail.fluency ?? null} />
-						</div>
+						<SpokenEnglishCard fluency={detail.fluency ?? null} />
 					{/if}
 					{#each detail.job.rubric as criterion (criterion.key)}
 						<ScoreCard {criterion} score={scoreByKey.get(criterion.key)} onjump={jump} />

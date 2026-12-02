@@ -82,22 +82,22 @@ describe('review page, needs manual review', () => {
 		expect(body).toContain('1 criterion needs your review.');
 		expect(body).toContain('left out of the overall score');
 		expect(body).toContain('1 needs your review');
-		expect(body).toMatch(/role="tab"[^>]*>\s*Scores\s*<span[^>]*text-warning-text[^>]*>· 1 needs review/);
+		expect(body).toMatch(
+			/role="tab"[^>]*>\s*Scores\s*(<!--[^>]*-->)?\s*<span[^>]*text-warning-text[^>]*>· 1 needs review/
+		);
 	});
 
 	it('words the Scores tab for two criteria', () => {
 		const base = fixture('needsManual');
-		const body = page({
-			...base,
-			scores: base.scores.map((score) => ({ ...score, status: 'needs_manual' as const, score: null }))
-		});
+		const rubric = base.job.rubric.slice(0, 2);
+		const body = page({ ...base, job: { ...base.job, rubric }, scores: [] });
 		expect(body).toContain('· 2 need review');
 		expect(body).toContain('2 criteria need your review.');
 	});
 });
 
 describe('review page, header actions and links', () => {
-	const decideButtons = /<button[^>]*>[\s\S]{0,400}?(Shortlist|Reject)\s*<\/button>/g;
+	const decideButtons = / (Shortlist|Reject)(<!---->)*<\/button>/g;
 
 	it('shows Shortlist and Reject only when the application can be decided', () => {
 		expect(page(fixture('review')).match(decideButtons)).toHaveLength(2);
@@ -109,7 +109,7 @@ describe('review page, header actions and links', () => {
 	it('puts CV and Graph run in the quieter links row, with 44px touch targets', () => {
 		const detail = fixture('review');
 		const body = page(detail);
-		expect(body).toMatch(/touch:min-h-11[^>]*>[\s\S]{0,300}?CV \(PDF\)/);
+		expect(body).toMatch(/<a[^>]*touch:min-h-11[^>]*>(<(?!\/a)[^>]*>|[^<])*CV \(PDF\)/);
 		expect(body).toContain('Graph run');
 		expect(body).not.toContain('Get invite link');
 	});
@@ -127,7 +127,10 @@ describe('review page, one notice region', () => {
 	it('renders a single notice even when several apply; errors win', () => {
 		const base = fixture('needsManual');
 		const body = page(
-			{ ...base, decision: { value: 'shortlist', note: '', decided_at: base.application.created_at } },
+			{
+				...base,
+				decision: { value: 'shortlist', note: '', decided_at: base.application.created_at }
+			},
 			{ decisionError: 'invalid_state' }
 		);
 		expect(notices(body)).toBe(1);

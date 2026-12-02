@@ -26,16 +26,18 @@ function act(
 }
 
 describe('review load', () => {
-	it('returns the application detail', async () => {
+	it('returns the application detail and depends on app:application for auto-refresh', async () => {
+		const depends = vi.fn();
 		const data = await Promise.resolve(
-			load({ params: { applicationId: MOCK_APPLICATION_IDS.review } } as never)
+			load({ params: { applicationId: MOCK_APPLICATION_IDS.review }, depends } as never)
 		);
 		expect(data?.detail.application.id).toBe(MOCK_APPLICATION_IDS.review);
+		expect(depends).toHaveBeenCalledWith('app:application');
 	});
 
 	it('turns an unknown application into a 404', async () => {
 		const thrown = await Promise.resolve(
-			load({ params: { applicationId: UNKNOWN } } as never)
+			load({ params: { applicationId: UNKNOWN }, depends: () => {} } as never)
 		).catch((e: unknown) => e);
 		expect(isHttpError(thrown) && thrown.status).toBe(404);
 	});

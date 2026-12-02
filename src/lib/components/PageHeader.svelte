@@ -15,9 +15,11 @@
 		/** Status badges or chips on the title's line. */
 		badges?: Snippet;
 		actions?: Snippet;
+		/** Rich content under the title, in place of `meta`: a meta line with mono parts, a links row. */
+		details?: Snippet;
 	};
 
-	let { title, crumbs = [], meta, badges, actions }: Props = $props();
+	let { title, crumbs = [], meta, badges, actions, details }: Props = $props();
 </script>
 
 <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -54,6 +56,7 @@
 			<h1 class="text-heading-sm font-extrabold [overflow-wrap:anywhere] text-ink">{title}</h1>
 		{/if}
 		{#if meta}<p class="mt-1 text-body-sm text-muted">{meta}</p>{/if}
+		{@render details?.()}
 	</div>
 	{#if actions}
 		<div class="flex flex-wrap items-center gap-2 max-sm:w-full">{@render actions()}</div>

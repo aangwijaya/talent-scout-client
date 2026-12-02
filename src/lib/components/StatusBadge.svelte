@@ -3,9 +3,11 @@
 	import Circle from '@lucide/svelte/icons/circle';
 	import Eye from '@lucide/svelte/icons/eye';
 	import Hourglass from '@lucide/svelte/icons/hourglass';
+	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import Loader from '@lucide/svelte/icons/loader';
 	import Mail from '@lucide/svelte/icons/mail';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import Mic from '@lucide/svelte/icons/mic';
 	import Minus from '@lucide/svelte/icons/minus';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -17,7 +19,14 @@
 	import type { NodeVisual } from '$lib/stores/graph';
 
 	type Status =
-		ApplicationStatus | JobStatus | NodeStatus | NodeVisual | 'needs_manual' | 'advisory';
+		| ApplicationStatus
+		| JobStatus
+		| NodeStatus
+		| NodeVisual
+		| 'needs_manual'
+		| 'advisory'
+		| 'typed'
+		| 'spoken';
 
 	type Props = {
 		status: Status;
@@ -62,7 +71,9 @@
 		retry: { variant: 'warning', label: 'Retry', icon: RotateCcw },
 		gate: { variant: 'brand', label: 'Your review', icon: UserCheck },
 		needs_manual: { variant: 'warning', label: 'Needs your review', icon: TriangleAlert },
-		advisory: { variant: 'ai', label: 'Advisory', icon: Sparkles }
+		advisory: { variant: 'ai', label: 'Advisory', icon: Sparkles },
+		typed: { variant: 'idle', label: 'Typed', icon: Keyboard },
+		spoken: { variant: 'ai', label: 'Spoken', icon: Mic }
 	};
 
 	const entry = $derived(statuses[status]);

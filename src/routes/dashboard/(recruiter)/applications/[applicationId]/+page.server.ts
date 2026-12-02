@@ -10,7 +10,9 @@ function parseDecision(value: FormDataEntryValue | null): DecisionValue | null {
 	return value === 'shortlist' || value === 'reject' ? value : null;
 }
 
-export const load: PageServerLoad = async ({ params }) => {
+export const load: PageServerLoad = async ({ params, depends }) => {
+	// The page invalidates this every 15 s while the interview or the scoring runs.
+	depends('app:application');
 	try {
 		return { detail: await api.getApplication(params.applicationId) };
 	} catch (err) {

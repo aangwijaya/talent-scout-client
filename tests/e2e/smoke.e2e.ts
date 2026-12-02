@@ -186,6 +186,54 @@ test('a voice application: play a spoken answer and read the Spoken English card
 	await expect(card).toContainText("It doesn't change the scores and never rejects anyone.");
 });
 
+test('review page: tabs by keyboard, jump focuses the message, no nested scroll box', async ({
+	page,
+	isMobile
+}) => {
+	await page.goto(`/dashboard/applications/${REVIEW_APPLICATION_ID}`);
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(page).toHaveURL(new RegExp(`/dashboard/applications/${REVIEW_APPLICATION_ID}$`));
+	await expect(page.getByRole('button', { name: 'Shortlist' })).toBeVisible();
+
+	const transcriptTab = page.getByRole('tab', { name: 'Transcript' });
+	const scoresTab = page.getByRole('tab', { name: /^Scores/ });
+	if (isMobile) {
+		for (const target of [
+			page.getByRole('link', { name: 'CV (PDF)' }),
+			page.getByRole('link', { name: 'Graph run' }),
+			transcriptTab
+		]) {
+			const box = await target.boundingBox();
+			expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+		}
+		await transcriptTab.focus();
+		await page.keyboard.press('ArrowRight');
+		await expect(scoresTab).toHaveAttribute('aria-selected', 'true');
+		await expect(scoresTab).toBeFocused();
+		await expectNoHorizontalScroll(page);
+	} else {
+		await expect(scoresTab).toBeHidden();
+	}
+
+	const jump = page.getByRole('link', { name: 'Jump to message →' }).first();
+	const id = (await jump.getAttribute('href'))?.slice(1) ?? '';
+	await jump.click();
+	if (isMobile) await expect(transcriptTab).toHaveAttribute('aria-selected', 'true');
+	await expect(page.locator(`[id="${id}"]`)).toBeFocused();
+
+	const nested = await page
+		.locator('#panel-transcript')
+		.evaluate((panel) =>
+			[panel, ...panel.querySelectorAll('*')].some(
+				(el) =>
+					['auto', 'scroll'].includes(getComputedStyle(el).overflowY) &&
+					el.scrollHeight > el.clientHeight
+			)
+		);
+	expect(nested).toBe(false);
+});
+
 test('at tablet width the jobs and applicants pages do not scroll sideways', async ({ page }) => {
 	await page.setViewportSize({ width: 768, height: 1024 });
 	await page.goto('/dashboard/jobs');
