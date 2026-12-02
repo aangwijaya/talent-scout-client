@@ -41,6 +41,18 @@ describe('Notice', () => {
 		expect(body).toMatch(/<a[^>]*href="\/dashboard\/jobs"[^>]*>[\s\S]*Open/);
 	});
 
+	it('takes a role override, so a warning can be the one alert for its message', () => {
+		const body = notice({ variant: 'warning', role: 'alert' });
+		expect(body).toContain('role="alert"');
+		expect(body).not.toContain('role="status"');
+	});
+
+	it('shows a loading action as a busy, disabled button with a spinner', () => {
+		const body = notice({ action: { label: 'Reconnecting…', onclick: () => {}, loading: true } });
+		expect(body).toMatch(/<button[^>]*disabled[^>]*aria-busy="true"/);
+		expect(body).toContain('lucide-loader');
+	});
+
 	it('has no button without an action', () => {
 		expect(notice({})).not.toContain('<button');
 	});

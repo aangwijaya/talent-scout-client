@@ -19,10 +19,21 @@
 		NODE_POSITIONS,
 		NODE_WIDTH
 	} from './graph-layout';
+	import { edgeLabelWords, graphScale } from './graph-copy';
 
-	type Props = { run: RunState; selectedId: NodeId | null; onselect: (id: NodeId) => void };
+	type Props = {
+		run: RunState;
+		selectedId: NodeId | null;
+		onselect: (id: NodeId) => void;
+		/** Phones: a small overview map, hidden from assistive tech; the Steps list carries it. */
+		decorative?: boolean;
+	};
 
-	let { run, selectedId, onselect }: Props = $props();
+	let { run, selectedId, onselect, decorative = false }: Props = $props();
+
+	// SSR has no width: render at 100% until the column is measured.
+	let width = $state(CANVAS_WIDTH);
+	const scale = $derived(graphScale(width));
 
 	const nodeTypes = { status: GraphNode };
 	const edgeTypes = { fixed: GraphEdge };
@@ -51,7 +62,7 @@
 					target: edge.to,
 					type: 'fixed',
 					data: {
-						geometry,
+						geometry: { ...geometry, label: edgeLabelWords(geometry.label) },
 						taken: edge.taken,
 						latest: edge.id === run.latestEdgeId,
 						retryPath: edge.retryPath
@@ -99,15 +110,22 @@
 	];
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<!-- The canvas keeps 100% zoom, so on narrow screens keyboard users scroll it sideways. -->
+<!-- Scaled to fit the column, never above 100%, so the page never scrolls sideways. -->
 <div
-	role="region"
-	aria-label="Graph of the run. The event list is a text version."
-	tabindex="0"
-	class="overflow-x-auto outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+	role={decorative ? undefined : 'region'}
+	aria-label={decorative ? undefined : 'Graph of the run. The event list is a text version.'}
+	aria-hidden={decorative ? 'true' : undefined}
+	inert={decorative}
+	bind:clientWidth={width}
+	class="overflow-hidden"
+	style:height="{CANVAS_HEIGHT * scale}px"
 >
-	<div class="mx-auto" style:width="{CANVAS_WIDTH}px" style:height="{CANVAS_HEIGHT}px">
+	<div
+		class="mx-auto origin-top-left"
+		style:width="{CANVAS_WIDTH}px"
+		style:height="{CANVAS_HEIGHT}px"
+		style:transform={scale < 1 ? `scale(${scale})` : undefined}
+	>
 		<SvelteFlow
 			{nodes}
 			{edges}
@@ -135,19 +153,21 @@
 	</div>
 </div>
 
-<div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pb-4 text-caption text-muted">
-	{#each legend as item (item.label)}
-		<span class="inline-flex items-center gap-1 rounded-full bg-card">
-			<span class={['inline-flex items-center gap-1 rounded-full border px-2', item.chip]}>
-				<item.icon size={12} aria-hidden="true" class={item.icn} />
-				{item.label}
+{#if !decorative}
+	<div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pb-4 text-caption text-muted">
+		{#each legend as item (item.label)}
+			<span class="inline-flex items-center gap-1 rounded-full bg-card">
+				<span class={['inline-flex items-center gap-1 rounded-full border px-2', item.chip]}>
+					<item.icon size={12} aria-hidden="true" class={item.icn} />
+					{item.label}
+				</span>
 			</span>
-		</span>
-	{/each}
-	{#each lines as line (line.label)}
-		<span class="inline-flex items-center gap-1.5">
-			<span class={['inline-block w-6', line.cls]} aria-hidden="true"></span>
-			{line.label}
-		</span>
-	{/each}
-</div>
+		{/each}
+		{#each lines as line (line.label)}
+			<span class="inline-flex items-center gap-1.5">
+				<span class={['inline-block w-6', line.cls]} aria-hidden="true"></span>
+				{line.label}
+			</span>
+		{/each}
+	</div>
+{/if}

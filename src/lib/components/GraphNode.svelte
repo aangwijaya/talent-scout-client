@@ -11,78 +11,21 @@
 
 <script lang="ts">
 	import { Handle, Position } from '@xyflow/svelte';
-	import Check from '@lucide/svelte/icons/check';
-	import Circle from '@lucide/svelte/icons/circle';
-	import Loader from '@lucide/svelte/icons/loader';
-	import Minus from '@lucide/svelte/icons/minus';
-	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-	import UserCheck from '@lucide/svelte/icons/user-check';
-	import X from '@lucide/svelte/icons/x';
-	import { NODE_NAMES, NODE_TYPE_LABELS, shortModel, statusLabel } from './graph-layout';
+	import { NODE_KIND, PLAIN_NAMES, TAG_LABELS, TAG_STYLES } from './graph-copy';
+	import { statusLabel, VISUAL_ICONS, VISUAL_STYLES } from './graph-layout';
 
 	let { data }: { data: GraphNodeData } = $props();
 
 	const node = $derived(data.node);
 	const isCode = $derived(node.type === 'code');
 	const label = $derived(statusLabel(node));
-
-	// DESIGN.md §2.2. Code nodes get a dashed border (§3 Graph node).
-	const styles = {
-		idle: { box: 'border border-line bg-card', text: 'text-helper', icon: 'text-helper' },
-		running: {
-			box: 'border-2 border-brand-strong bg-wash shadow-glow',
-			text: 'text-brand-strong',
-			icon: 'text-brand-strong'
-		},
-		passed: {
-			box: 'border border-success bg-success-tint',
-			text: 'text-success-text',
-			icon: 'text-success-text'
-		},
-		failed: {
-			box: 'border border-danger bg-danger-tint',
-			text: 'text-danger-text',
-			icon: 'text-danger-text'
-		},
-		retry: {
-			box: 'border-2 border-dashed border-warning bg-warning-tint',
-			text: 'text-warning-text',
-			icon: 'text-warning-text'
-		},
-		skipped: {
-			box: 'border border-dashed border-line-strong bg-subtle',
-			text: 'text-muted',
-			icon: 'text-muted'
-		},
-		gate: {
-			box: 'border border-brand-strong bg-card',
-			text: 'text-brand-strong',
-			icon: 'text-brand-strong'
-		}
-	};
-	const isLlm = $derived(node.type !== 'code' && node.type !== 'human_gate');
+	const kind = $derived(NODE_KIND[node.id]);
+	const tag = $derived(TAG_LABELS[kind]);
 	const onTint = $derived(node.visual !== 'idle' && node.visual !== 'gate');
-	const icons = {
-		idle: Circle,
-		running: Loader,
-		passed: Check,
-		failed: X,
-		retry: RotateCcw,
-		skipped: Minus,
-		gate: UserCheck
-	};
-
-	const style = $derived(styles[node.visual]);
-	const Icon = $derived(node.type === 'human_gate' ? UserCheck : icons[node.visual]);
-	const model = $derived(isCode ? 'no model' : node.model ? shortModel(node.model) : null);
-	const chip = $derived(isLlm ? 'AI step' : isCode ? 'Code check' : null);
+	const style = $derived(VISUAL_STYLES[node.visual]);
+	const Icon = $derived(VISUAL_ICONS[node.type === 'human_gate' ? 'gate' : node.visual]);
 	const ariaLabel = $derived(
-		[
-			NODE_NAMES[node.id],
-			chip ?? NODE_TYPE_LABELS[node.type],
-			label,
-			node.retryBadge ? `attempt ${node.retryBadge}` : null
-		]
+		[PLAIN_NAMES[node.id], tag, label, node.retryBadge ? `attempt ${node.retryBadge}` : null]
 			.filter(Boolean)
 			.join(', ')
 	);
@@ -111,26 +54,25 @@
 			<Icon
 				size={16}
 				aria-hidden="true"
-				class={[style.icon, 'shrink-0', node.visual === 'running' && 'motion-safe:animate-spin']}
+				class={[style.text, 'shrink-0', node.visual === 'running' && 'motion-safe:animate-spin']}
 			/>
 			<span class="min-w-0 flex-1 truncate text-body-sm font-semibold text-ink"
-				>{NODE_NAMES[node.id]}</span
+				>{PLAIN_NAMES[node.id]}</span
 			>
-			{#if chip}
-				<span
-					class={[
-						'shrink-0 rounded-badge px-1.5 text-caption font-semibold whitespace-nowrap',
-						isLlm ? 'bg-ai-tint text-ai-text' : 'bg-subtle text-muted'
-					]}>{chip}</span
-				>
-			{/if}
 		</span>
 		<!-- `muted` fails AA on the warning and danger tints (DESIGN.md §2.1), so tinted nodes use `body`. -->
 		<span class={['truncate text-caption', onTint ? 'text-body' : 'text-muted']}>
-			<span class={['font-semibold', style.text]}>{label}</span>{#if model}
-				· <span class="font-mono">{model}</span>{/if}
+			<span class={['font-semibold', style.text]}>{label}</span>
+			· <span class="font-mono">{node.id}</span>
 		</span>
 	</span>
+	<span
+		aria-hidden="true"
+		class={[
+			'absolute -top-2.5 left-3 inline-flex h-[18px] items-center rounded-[6px] border px-1.5 text-caption leading-none font-semibold whitespace-nowrap',
+			TAG_STYLES[kind].tag
+		]}>{tag}</span
+	>
 	{#if node.retryBadge}
 		<span
 			class="absolute -top-2 -right-2 rounded-full border border-warning bg-warning-tint px-1.5 font-mono text-caption text-warning-text"

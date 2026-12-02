@@ -12,6 +12,12 @@
 		count?: number;
 		/** Shown after the label in `warning-text`, e.g. "· 1 needs review". */
 		note?: string;
+		/** Not selectable; the arrow keys skip it. */
+		disabled?: boolean;
+		/** Id of the text that explains this option, e.g. why it is disabled. */
+		describedby?: string;
+		/** Classes of an 8px dot before the label, e.g. the Live indicator. */
+		dot?: string;
 	};
 
 	type Props = {
@@ -41,13 +47,16 @@
 	}: Props = $props();
 
 	const tabs = $derived(mode === 'tabs');
-	// The tab stop: the selected segment, or the first when nothing matches `value`.
-	const stop = $derived(
-		Math.max(
-			0,
-			options.findIndex((o) => o.value === value)
-		)
-	);
+	// The tab stop: the selected segment if it is enabled, else the first enabled one (else the first).
+	const stop = $derived.by(() => {
+		const selected = options.findIndex((o) => o.value === value && !o.disabled);
+		return selected >= 0
+			? selected
+			: Math.max(
+					0,
+					options.findIndex((o) => !o.disabled)
+				);
+	});
 	const buttons: HTMLButtonElement[] = $state([]);
 
 	function select(next: T) {
@@ -57,9 +66,15 @@
 	}
 
 	function onkeydown(event: KeyboardEvent, index: number) {
-		const target = keyTarget(event.key, index, options.length);
+		let target = keyTarget(event.key, index, options.length);
 		if (target === null) return;
 		event.preventDefault();
+		// Step past disabled options in the key's direction; Home and End move inward.
+		const back = ['ArrowLeft', 'ArrowUp', 'End'].includes(event.key);
+		for (let n = 0; n < options.length && options[target].disabled; n++) {
+			target = (target + (back ? -1 : 1) + options.length) % options.length;
+		}
+		if (options[target].disabled) return;
 		select(options[target].value);
 		buttons[target]?.focus();
 	}
@@ -81,15 +96,17 @@
 			aria-checked={tabs ? undefined : selected}
 			id={option.id}
 			aria-controls={tabs ? option.controls : undefined}
+			aria-describedby={option.describedby}
+			disabled={option.disabled}
 			tabindex={i === stop ? 0 : -1}
 			data-invalid={invalid && i === stop ? '' : undefined}
 			onclick={() => select(option.value)}
 			onkeydown={(event) => onkeydown(event, i)}
 			class={[
-				'inline-flex h-8 cursor-pointer items-center justify-center rounded-full px-3.5 text-body-sm whitespace-nowrap outline-hidden transition-[color,background-color,box-shadow] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 touch:h-11',
+				'inline-flex h-8 cursor-pointer items-center justify-center rounded-full px-3.5 text-body-sm whitespace-nowrap outline-hidden transition-[color,background-color,box-shadow] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed touch:h-11',
 				selected
 					? 'bg-card font-bold text-ink shadow-hover'
-					: 'font-semibold text-muted hover:text-ink'
+					: 'font-semibold text-muted enabled:hover:text-ink'
 			]}
 		>
 			{option.label}
@@ -98,6 +115,13 @@
 			{/if}
 			{#if option.count !== undefined}
 				<span class="ml-1.5 font-mono text-caption">{option.count}</span>
+			{/if}
+			<!-- Last in the markup so the label and its note lead the text; `order-first` draws it first. -->
+			{#if option.dot}
+				<span
+					aria-hidden="true"
+					class={['order-first mr-2 size-2 shrink-0 rounded-full', option.dot]}
+				></span>
 			{/if}
 		</button>
 	{/each}

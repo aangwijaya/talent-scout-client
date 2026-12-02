@@ -1,6 +1,13 @@
 // Fixed three-row layout of the run graph (DESIGN.md §4): every node is 200×64 at 100% zoom on a
 // 1072×592 canvas. Edge paths are fixed too, so loops never cross or hide behind a node.
-import type { RunEvent } from '$lib/events';
+import Check from '@lucide/svelte/icons/check';
+import Circle from '@lucide/svelte/icons/circle';
+import Loader from '@lucide/svelte/icons/loader';
+import Minus from '@lucide/svelte/icons/minus';
+import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+import UserCheck from '@lucide/svelte/icons/user-check';
+import X from '@lucide/svelte/icons/x';
+import type { Component } from 'svelte';
 import type { NodeId, NodeType } from '$lib/server/api/types';
 import type { NodeState, NodeVisual } from '$lib/stores/graph';
 
@@ -22,19 +29,6 @@ export const NODE_POSITIONS: Record<NodeId, { x: number; y: number }> = {
 	recruiter_gate: { x: 304, y: 480 }
 };
 
-export const NODE_NAMES: Record<NodeId, string> = {
-	planner: 'Planner',
-	plan_check: 'Plan check',
-	interviewer: 'Interviewer',
-	judge: 'Judge',
-	guard: 'Guard',
-	scorer: 'Scorer',
-	evidence_check: 'Evidence check',
-	authenticity: 'Authenticity',
-	fluency: 'Fluency',
-	recruiter_gate: 'Recruiter gate'
-};
-
 export const NODE_TYPE_LABELS: Record<NodeType, string> = {
 	splitter: 'splitter',
 	worker: 'worker',
@@ -50,6 +44,30 @@ export const VISUAL_LABELS: Record<Exclude<NodeVisual, 'retry'>, string> = {
 	failed: 'Failed',
 	skipped: 'Skipped',
 	gate: 'Your review'
+};
+
+/** DESIGN.md §2.2: node box and status text per visual state. */
+export const VISUAL_STYLES: Record<NodeVisual, { box: string; text: string }> = {
+	idle: { box: 'border border-line bg-card', text: 'text-helper' },
+	running: { box: 'border-2 border-brand-strong bg-wash shadow-glow', text: 'text-brand-strong' },
+	passed: { box: 'border border-success bg-success-tint', text: 'text-success-text' },
+	failed: { box: 'border border-danger bg-danger-tint', text: 'text-danger-text' },
+	retry: {
+		box: 'border-2 border-dashed border-warning bg-warning-tint',
+		text: 'text-warning-text'
+	},
+	skipped: { box: 'border border-dashed border-line-strong bg-subtle', text: 'text-muted' },
+	gate: { box: 'border border-brand-strong bg-card', text: 'text-brand-strong' }
+};
+
+export const VISUAL_ICONS: Record<NodeVisual, Component> = {
+	idle: Circle,
+	running: Loader,
+	passed: Check,
+	failed: X,
+	retry: RotateCcw,
+	skipped: Minus,
+	gate: UserCheck
 };
 
 export function statusLabel(node: NodeState): string {
@@ -137,42 +155,4 @@ export function relativeTime(ts: string, startedAt: string | null): string {
 	if (!startedAt) return '+0:00';
 	const seconds = Math.max(0, Math.round((Date.parse(ts) - Date.parse(startedAt)) / 1000));
 	return `+${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
-/** One summary line per event for the timeline (the text alternative to the graph). */
-export function eventSummary(event: RunEvent, formatRunCost: (usd: number) => string): string {
-	switch (event.event) {
-		case 'run.started':
-			return `${event.data.nodes.length} nodes · ${event.data.edges.length} edges`;
-		case 'node.started':
-			return `${NODE_NAMES[event.node_id]} · attempt ${event.attempt ?? 1}`;
-		case 'node.completed':
-			return event.data.output_summary;
-		case 'node.failed':
-			return `${event.data.error}, ${event.data.will_retry ? 'will retry' : 'no retry left'}`;
-		case 'node.skipped':
-			return event.data.reason;
-		case 'check.passed':
-			return event.data.check;
-		case 'check.failed': {
-			const reasons = event.data.errors.map(({ reason }) => reason).join(', ');
-			return reasons ? `${event.data.check} · ${reasons}` : event.data.check;
-		}
-		case 'loop.retry':
-			return `attempt ${event.data.attempt} of ${event.data.max_attempts} · ${event.data.reason}`;
-		case 'edge.traversed':
-			return `${NODE_NAMES[event.data.from]} → ${NODE_NAMES[event.data.to]} · ${event.data.label}`;
-		case 'topic.changed':
-			return `Topic ${event.data.position} active · ${event.data.title}`;
-		case 'message.completed': {
-			const { role, kind } = event.data.message;
-			return role === 'applicant'
-				? 'Applicant answered'
-				: `Interviewer sent the ${kind.replace('_', '-')}`;
-		}
-		case 'run.completed':
-			return `${event.data.status} · ${formatRunCost(event.data.cost_usd)}`;
-		case 'run.failed':
-			return event.data.error;
-	}
 }

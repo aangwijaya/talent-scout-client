@@ -15,6 +15,8 @@ export type NodeState = {
 	/** Set by `loop.retry` and kept after the node passes. */
 	retryBadge: number | null;
 	retryReason: string | null;
+	/** The `loop.retry` feedback: the check's rejection text, or "" for a manual retry. */
+	retryFeedback: string | null;
 	/** Count of `node.started`, across attempts and visits. */
 	runs: number;
 	model: string | null;
@@ -92,6 +94,7 @@ function idleNode(id: NodeId, type: NodeType): NodeState {
 		maxAttempts: null,
 		retryBadge: null,
 		retryReason: null,
+		retryFeedback: null,
 		runs: 0,
 		model: null,
 		inputSummary: null,
@@ -200,7 +203,8 @@ export function applyRunEvent(state: RunState, event: RunEvent): RunState {
 				attempt: event.data.attempt,
 				maxAttempts: event.data.max_attempts,
 				retryBadge: event.data.attempt,
-				retryReason: event.data.reason
+				retryReason: event.data.reason,
+				retryFeedback: event.data.feedback
 			});
 			break;
 		case 'edge.traversed': {

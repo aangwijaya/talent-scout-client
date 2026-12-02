@@ -154,8 +154,46 @@ test('apply, finish the screening chat, then review the application', async ({ p
 
 	await test.step('replay the run up to the authenticity node', async () => {
 		await page.goto(`/dashboard/runs/${SUCCEEDED_RUN_ID}`);
-		const node = page.getByRole('button', { name: /^Authenticity\b/ });
-		await expect(node).toHaveAttribute('aria-label', 'Authenticity, AI step, Passed');
+		// A graph node on desktop, a Steps row on phones: the same plain name, kind and status.
+		// Event rows start with the same plain names, so match the whole label.
+		const node = page.getByRole('button', {
+			name: 'Check authenticity, AI step, Passed',
+			exact: true
+		});
+		await expect(node).toBeVisible();
+		await expect(page.getByRole('radiogroup', { name: 'View mode' })).toBeVisible();
+		await expectNoHorizontalScroll(page);
+	});
+
+	await test.step('on phones, the Steps list expands a step and What happened shows all', async () => {
+		if ((page.viewportSize()?.width ?? 1280) >= 640) {
+			// Desktop: the graph is scaled to fit, never above 100%, and the page never scrolls sideways.
+			await expect(page.getByRole('region', { name: /Graph of the run/ })).toBeVisible();
+			return;
+		}
+		const row = page.getByRole('button', { name: /^Score answers, AI step, / });
+		const box = await row.boundingBox();
+		expect(box?.height ?? 0).toBeGreaterThanOrEqual(56);
+		await expect(row).toHaveAttribute('aria-expanded', 'false');
+		await row.click();
+		await expect(row).toHaveAttribute('aria-expanded', 'true');
+		await expect(page.getByText('Rates each criterion from 1 to 5')).toBeVisible();
+
+		const events = page.locator('section[aria-labelledby="events-title"] ol > li');
+		await expect(events).toHaveCount(5);
+		const showAll = page.getByRole('button', { name: /^Show all \d+ events$/ });
+		expect((await showAll.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+		await showAll.click();
+		expect(await events.count()).toBeGreaterThan(5);
+
+		// Tapping an event opens its step's row, since phones have no detail panel.
+		await events.getByRole('button').filter({ hasText: 'Check evidence passed' }).first().click();
+		const evidence = page.getByRole('button', { name: /^Check evidence, Code check, / });
+		await expect(evidence).toHaveAttribute('aria-expanded', 'true');
+		await expect(evidence).toBeFocused();
+		await expectNoHorizontalScroll(page);
+		await page.setViewportSize({ width: 390, height: 844 });
+		await expectNoHorizontalScroll(page);
 	});
 });
 

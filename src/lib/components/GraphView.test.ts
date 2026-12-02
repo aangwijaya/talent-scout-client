@@ -34,7 +34,7 @@ describe('GraphView', () => {
 
 		it('shows the ×3 retry badge on the planner', () => {
 			const { body } = render(GraphView, { props: { run, selectedId: null, onselect: () => {} } });
-			expect(body).toContain('aria-label="Planner, AI step, Retry 3/4, attempt 3"');
+			expect(body).toContain('aria-label="Plan interview, AI step, Retry 3/4, attempt 3"');
 			expect(body).toContain('×3</span>');
 		});
 

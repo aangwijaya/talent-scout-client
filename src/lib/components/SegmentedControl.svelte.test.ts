@@ -71,6 +71,30 @@ describe('SegmentedControl in the DOM', () => {
 		expect(segments.map((b) => b.tabIndex)).toEqual([0, -1, -1]);
 	});
 
+	it('disables an option, describes it, and skips it with the arrow keys', () => {
+		const onchange = vi.fn();
+		instance = mount(SegmentedControl, {
+			target: document.body,
+			props: {
+				mode: 'radio',
+				label: 'Pick',
+				options: [
+					{ value: 'a', label: 'Alpha', disabled: true, describedby: 'why' },
+					...options.slice(1)
+				],
+				value: 'b',
+				onchange
+			}
+		});
+		flushSync();
+		const segments = [...document.body.querySelectorAll<HTMLButtonElement>('button')];
+		expect(segments[0].disabled).toBe(true);
+		expect(segments[0].getAttribute('aria-describedby')).toBe('why');
+		press(segments[1], 'ArrowLeft');
+		expect(onchange).toHaveBeenCalledExactlyOnceWith('c');
+		expect(document.activeElement).toBe(segments[2]);
+	});
+
 	it.each([
 		['ArrowRight', 0, 1],
 		['ArrowRight', 2, 0],
@@ -84,5 +108,24 @@ describe('SegmentedControl in the DOM', () => {
 		expect(selected()).toBe(options[to].label);
 		expect(onchange).toHaveBeenCalledExactlyOnceWith(options[to].value);
 		expect(document.activeElement).toBe(segments[to]);
+	});
+
+	it('gives the tab stop to the first enabled option when the selected one is disabled', () => {
+		instance = mount(SegmentedControl, {
+			target: document.body,
+			props: {
+				mode: 'radio',
+				label: 'Pick',
+				options: [
+					{ value: 'a', label: 'Alpha', disabled: true },
+					{ value: 'b', label: 'Beta' },
+					{ value: 'c', label: 'Gamma' }
+				],
+				value: 'a'
+			}
+		});
+		flushSync();
+		const segments = [...document.body.querySelectorAll<HTMLButtonElement>('button')];
+		expect(segments.map((b) => b.tabIndex)).toEqual([-1, 0, -1]);
 	});
 });

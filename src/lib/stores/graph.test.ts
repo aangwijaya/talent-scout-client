@@ -84,6 +84,9 @@ describe('applyRunEvent', () => {
 			retryBadge: 2
 		});
 		expect(retry.nodes.scorer.retryReason).toBeTruthy();
+		const event = (mockRunEvents[MOCK_RUN_ID] ?? []).find((e) => e.event === 'loop.retry');
+		if (event?.event !== 'loop.retry') expect.unreachable('the fixture has a loop.retry');
+		expect(retry.nodes.scorer.retryFeedback).toBe(event.data.feedback);
 	});
 
 	it('edge.traversed → taken and latest', () => {

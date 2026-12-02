@@ -5,7 +5,6 @@ import {
 	CANVAS_WIDTH,
 	EDGE_GEOMETRY,
 	NODE_HEIGHT,
-	NODE_NAMES,
 	NODE_POSITIONS,
 	NODE_WIDTH,
 	type EdgeGeometry
@@ -76,7 +75,6 @@ describe('node layout', () => {
 		for (const id of NODE_IDS) {
 			const pos = NODE_POSITIONS[id];
 			expect(pos, id).toBeDefined();
-			expect(NODE_NAMES[id], id).toBeTruthy();
 			expect(pos.x + NODE_WIDTH, id).toBeLessThanOrEqual(CANVAS_WIDTH);
 			expect(pos.y + NODE_HEIGHT, id).toBeLessThanOrEqual(CANVAS_HEIGHT);
 		}
