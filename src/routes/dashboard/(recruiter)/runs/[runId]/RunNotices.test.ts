@@ -15,7 +15,9 @@ describe('run notices', () => {
 	});
 
 	it('renders the run failure as a danger Notice naming the error', () => {
-		const body = render(RunNotices, { props: { ...base, runError: 'planner_failed' } }).body;
+		const body = render(RunNotices, {
+			props: { ...base, runError: 'planner_failed' }
+		}).body.replace(/\s+/g, ' ');
 		expect(body).toMatch(/data-notice="danger"[\s\S]*The run failed with/);
 		expect(body).toMatch(/<code class="font-mono">planner_failed<\/code>/);
 		expect(body).toContain('The steps after it were skipped.');

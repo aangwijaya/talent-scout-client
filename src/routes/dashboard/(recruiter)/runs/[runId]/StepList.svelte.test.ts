@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NODE_DESCRIPTIONS, PLAIN_NAMES, RUN_ORDER } from '$lib/components/graph-copy';
 import { MOCK_RUN_ID, mockRunEvents } from '$lib/mock';
 import { graphRunSnapshot } from '$lib/server/api/fixtures';
+import type { NodeId, NodeType } from '$lib/server/api/types';
 import { initialRunState, reduceRun } from '$lib/stores/graph';
 
 vi.mock('$app/paths', () => ({ resolve: (route: string) => route }));
@@ -16,10 +17,28 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
+const TYPES: Record<NodeId, NodeType> = {
+	planner: 'splitter',
+	plan_check: 'code',
+	interviewer: 'worker',
+	judge: 'gate',
+	guard: 'code',
+	scorer: 'worker',
+	evidence_check: 'code',
+	authenticity: 'worker',
+	fluency: 'worker',
+	recruiter_gate: 'human_gate'
+};
+
 function setup() {
 	const snapshot = graphRunSnapshot(MOCK_RUN_ID);
 	if (!snapshot) throw new Error('fixture');
-	const run = reduceRun(initialRunState(snapshot), mockRunEvents[MOCK_RUN_ID] ?? []);
+	// The mock replays were recorded before fluency, so they have fewer nodes; today's graph has ten.
+	const nodes = RUN_ORDER.map((id) => ({ ...snapshot.nodes[0], id, type: TYPES[id] }));
+	const run = reduceRun(
+		initialRunState({ ...snapshot, nodes }),
+		(mockRunEvents[MOCK_RUN_ID] ?? []).filter((e) => e.event !== 'run.started')
+	);
 	instance = mount(StepList, { target: document.body, props: { run, applicationId: null } });
 	flushSync();
 	return [...document.body.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')];

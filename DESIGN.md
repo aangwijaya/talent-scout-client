@@ -283,10 +283,12 @@ Shared components live in `src/lib/components`. A page never rebuilds one by han
   - Card with an `ai-tint` header strip, a `sparkles` icon, and the badge "Advisory · doesn't change the score".
   - Plain-language reasons. Machine numbers stay in sans, except durations and costs.
 - **Graph node** (`@xyflow/svelte` custom node).
-  - 200×64px, `rounded-panel`, colors per §2.2, `shadow-card`.
-  - Content: status icon, plain-language name (`text-body-sm` 600, e.g. "Interviewer"), and a type chip.
-  - Type chip: LLM nodes use an `ai` chip "AI step"; code nodes use a `subtle` chip "Code check" with a dashed `line-strong` node border; the human gate uses `user-check`.
-  - Technical id and model: `font-mono` 12px in `muted`, truncated, also in NodeDetail.
+  - 200×64px, `rounded-panel`, colors per §2.2, `shadow-card`; code nodes have a dashed border. Fixed positions; the whole graph scales (below).
+  - **Plain names** (`src/lib/components/graph-copy.ts`), used everywhere: nodes, NodeDetail, event sentences, Notices, the screen-reader announcements. Plan interview (`planner`), Check plan (`plan_check`), Ask questions (`interviewer`), Judge answer (`judge`), Pick next step (`guard`), Score answers (`scorer`), Check evidence (`evidence_check`), Check authenticity (`authenticity`), Spoken English (`fluency`), Your decision (`recruiter_gate`).
+  - **Tag** on the top edge (top −10px, left 12px, 18px tall, 12px 600, radius 6): "AI step" (`ai-tint` fill, `ai` border, `ai-text`), "Code check" (`card` fill, `line-strong` border, `muted`), "Your step" (`wash` fill, `brand-strong` border and text).
+  - **Row 1:** the 16px status icon in the role's `-text`, then the plain name (`text-body-sm` 600 `ink`, truncated).
+  - **Row 2** (12px): the status label (600, role `-text`), " · ", then the id in mono (`body` on tints, `muted` on idle). The model is shown in NodeDetail only.
+  - The retry badge `×2` sits top right. `aria-label`: "Plain name, Tag, Status".
 - **Graph edge.**
   - Untaken: `line-strong` 1.5px. Taken: `brand-strong` 2px. Latest `edge.traversed`: `brand-strong` 3px with the 600ms dash animation (off under reduced motion).
   - Retry paths: dashed 6 4, `warning` until taken.
@@ -348,10 +350,15 @@ The approved mockups for each node are the visual reference; this section is the
     - Typing signals read in plain words: "Mostly pasted: 120 characters pasted, 30 typed, in 12 s".
 - **Live graph** (`/dashboard/runs/[runId]`).
   - Full width, on a `canvas` background.
-  - Header: back link, "Graph run", StatusBadge, session, start time, cost and tokens in mono.
-  - Toolbar: a Live / Replay SegmentedControl and replay controls.
-  - The nine nodes keep the fixed three-row layout at 100% zoom on desktop. On screens under 1024px the graph uses `fitView` (no sideways scroll), and the EventList sits below.
-  - The 360px right panel holds NodeDetail and the EventList. Each event is a plain sentence ("Interviewer asked question 3") with the raw event name and `seq` in mono `muted` below it.
+  - **Header band** (`card`, `line` bottom border): the back link, then PageHeader with "Graph run", the short run id in mono and the run StatusBadge; one sentence on how to read the graph (a shorter one on phones); the meta line "Session · started · Cost · Tokens" with the values in mono.
+  - **Toolbar:** a Live / Replay SegmentedControl (radio, "View mode"; Live has an 8px `brand` dot and is disabled once the run has ended) and the replay controls (44px on touch and phones).
+  - **Notices:** connection lost is a warning Notice with Reconnect; a failed run is a danger Notice. In NodeDetail, a retry or a defaulted verdict is a warning Notice using the plain names.
+  - **Scale to fit:** the graph keeps its fixed layout and scales by `min(1, column width / 1072)`, at any width. The page never scrolls sideways.
+  - **Desktop:** the graph column, then the 360px right panel with NodeDetail (plain name, StatusBadge, mono "id · type · model", a one-sentence description, the fields) and "What happened". Each event is a plain sentence ("Ask questions started", "Interviewer asked question 3") with the raw event name, node id and `#seq` in mono `muted` below it; the EventList is the text alternative to the graph.
+  - **Phones (< 640px):** three cards on `canvas`, no nested scroll box.
+    - "Overview": the graph scaled to the card width, decorative (`aria-hidden`).
+    - "Steps": one button row per step in run order, ≥ 56px, with the status icon, plain name, "tag · id", StatusBadge and a chevron; `aria-expanded`; tapping expands that step's NodeDetail inline.
+    - "What happened": the 5 newest events and a full-width 44px "Show all N events" button.
 - **Apply form** (`/apply/[jobId]`).
   - **Header band (`wash`):** the Logo, "You're applying for", and the title (`text-display` on desktop, `text-heading` on phones).
   - **Voice notice:** for spoken-English jobs, an ai Notice "The interview is spoken, in English…".

@@ -67,7 +67,7 @@ describe('graph run page', () => {
 			expect(button, label).toMatch(/<svg[^>]*width="18"/);
 		}
 		expect(body).toMatch(/<div class="flex items-center gap-1"[^>]*>\s*<button[^>]*First event/);
-		expect(body).toMatch(/class="flex flex-wrap items-center gap-3"[^>]*>\s*<div[^>]*gap-1/);
+		expect(body).toMatch(/class="flex flex-wrap items-center gap-3[^"]*"[^>]*>\s*<div[^>]*gap-1/);
 	});
 
 	it('fills the layout without a 100vw breakout', () => {
@@ -111,7 +111,8 @@ describe('graph run page', () => {
 	});
 
 	it('has one quiet live region in the header: the per-event status line is not live', () => {
-		const header = page(MOCK_RUNNING_RUN_ID).split('</header>')[0];
+		// The header band: PageHeader, then the toolbar, up to the graph.
+		const header = page(MOCK_RUNNING_RUN_ID).split('aria-label="Graph"')[0];
 		const live = header.match(/<[^>]*(role="status"|aria-live)[^>]*>/g) ?? [];
 		expect(live).toHaveLength(1);
 		expect(live[0]).toContain('sr-only');

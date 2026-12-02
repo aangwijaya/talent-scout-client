@@ -135,10 +135,13 @@ test.describe('answer authenticity', () => {
 
 		test('the graph replay draws and completes the authenticity node', async ({ page }) => {
 			await page.goto('/dashboard/runs/e2e00000-0000-4000-8000-0000000000e1');
-			const node = page.getByRole('button', { name: /^Authenticity\b/ });
+			// Event rows start with the same plain names, so match the whole label.
+			const node = page.getByRole('button', {
+				name: 'Check authenticity, AI step, Passed',
+				exact: true
+			});
 			await expect(node).toBeVisible();
-			await expect(node).toHaveAttribute('aria-label', 'Authenticity, AI step, Passed');
-			await expect(page.getByRole('button', { name: /^Recruiter gate\b/ })).toBeVisible();
+			await expect(page.getByRole('button', { name: /^Your decision, Your step, / })).toBeVisible();
 		});
 
 		test('the audio route forwards Range and never leaks the API or the token', async ({
