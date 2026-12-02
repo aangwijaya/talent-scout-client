@@ -48,4 +48,10 @@ describe('SpokenEnglishCard', () => {
 		);
 		expect(body).not.toContain('wpm');
 	});
+
+	it('opens with the ai-tint advisory strip as a <details> summary', () => {
+		const body = card({ fluency });
+		expect(body).toMatch(/<summary[^>]*bg-ai-tint/);
+		expect(body).toContain('Advisory · doesn’t change the score');
+	});
 });

@@ -10,6 +10,8 @@
 		id?: string;
 		/** Shown after the label in mono, e.g. how many applicants have this status. */
 		count?: number;
+		/** Shown after the label in `warning-text`, e.g. "· 1 needs review". */
+		note?: string;
 	};
 
 	type Props = {
@@ -91,6 +93,9 @@
 			]}
 		>
 			{option.label}
+			{#if option.note}
+				<span class="ml-1 font-semibold text-warning-text">{option.note}</span>
+			{/if}
 			{#if option.count !== undefined}
 				<span class="ml-1.5 font-mono text-caption">{option.count}</span>
 			{/if}

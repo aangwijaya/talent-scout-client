@@ -2,9 +2,11 @@
 	import type { RubricCriterion, Score } from '$lib/server/api/types';
 	import EvidenceQuote from './EvidenceQuote.svelte';
 	import StatusBadge from './StatusBadge.svelte';
-	import { attemptsText } from './review';
+	import { weightLabel } from './review';
 
 	const SEGMENTS = [1, 2, 3, 4, 5];
+	const NEEDS_MANUAL =
+		'The scorer couldn’t find enough in the answers to rate this. Read the transcript and decide yourself.';
 
 	type Props = {
 		criterion: RubricCriterion;
@@ -16,24 +18,24 @@
 	let { criterion, score, onjump }: Props = $props();
 
 	const value = $derived(score?.status === 'valid' ? score.score : null);
-	const meta = $derived(
-		[`Weight ${criterion.weight}`, score && attemptsText(score)].filter(Boolean).join(' · ')
-	);
 </script>
 
 <article
-	class="flex flex-col gap-3 rounded-card border border-line bg-card p-4 shadow-card"
+	class={[
+		'flex flex-col gap-3 rounded-card border bg-card p-4 shadow-card',
+		value === null ? 'border-warning' : 'border-line'
+	]}
 	aria-labelledby="criterion-{criterion.key}"
 >
 	<header class="flex items-start justify-between gap-3">
-		<div class="min-w-0">
-			<h3 id="criterion-{criterion.key}" class="text-subheading font-semibold text-ink">
-				{criterion.label}
-			</h3>
-			<p class="text-caption text-helper">{meta}</p>
-		</div>
+		<h3
+			id="criterion-{criterion.key}"
+			class="min-w-0 text-subheading font-bold [overflow-wrap:anywhere] text-ink"
+		>
+			{criterion.label}
+		</h3>
 		{#if value === null}
-			<span role="img" class="font-mono text-subheading text-helper" aria-label="No score">—</span>
+			<span role="img" class="font-mono text-subheading text-muted" aria-label="No score">—</span>
 		{:else}
 			<span
 				role="img"
@@ -46,13 +48,20 @@
 	</header>
 
 	{#if value === null}
-		<div><StatusBadge status="needs_manual" /></div>
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			<StatusBadge status="needs_manual" />
+			<span class="text-caption text-helper">{weightLabel(criterion.weight)}</span>
+		</div>
+		<p class="text-body-sm text-body">{NEEDS_MANUAL}</p>
 	{:else}
-		<div class="flex gap-1" aria-hidden="true">
-			{#each SEGMENTS as segment (segment)}
-				<span class={['h-1.5 flex-1 rounded-full', segment <= value ? 'bg-brand' : 'bg-subtle']}
-				></span>
-			{/each}
+		<div class="flex items-center justify-between gap-3">
+			<div class="flex gap-1" aria-hidden="true">
+				{#each SEGMENTS as segment (segment)}
+					<span class={['h-1.5 w-5.5 rounded-full', segment <= value ? 'bg-brand' : 'bg-line']}
+					></span>
+				{/each}
+			</div>
+			<span class="text-caption text-helper">{weightLabel(criterion.weight)}</span>
 		</div>
 	{/if}
 

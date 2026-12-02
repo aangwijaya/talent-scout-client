@@ -9,10 +9,13 @@ import {
 	formatCost,
 	groupByTopic,
 	highlight,
-	manualReviewNote,
+	isLive,
+	manualReviewNotice,
 	relativeTime,
+	reviewCount,
 	sessionMeta,
-	speakerLabel
+	speakerLabel,
+	weightLabel
 } from './review';
 
 function message(id: string, parts: Partial<Message> = {}): Message {
@@ -170,12 +173,6 @@ describe('small formatters', () => {
 		expect(formatCost(0.0041)).toBe('$0.0041');
 	});
 
-	it('words the manual-review note by count', () => {
-		expect(manualReviewNote(0)).toBeNull();
-		expect(manualReviewNote(1)).toBe('1 criterion needs manual review and is left out');
-		expect(manualReviewNote(2)).toBe('2 criteria need manual review and are left out');
-	});
-
 	it('gives relative times', () => {
 		const now = Date.parse('2026-11-11T06:00:00Z');
 		expect(relativeTime('2026-11-11T05:59:30Z', now)).toBe('just now');
@@ -210,5 +207,51 @@ describe('action rules', () => {
 		expect(canGetInvite('failed', 'completed')).toBe(true);
 		expect(canGetInvite('review', 'completed')).toBe(false);
 		expect(canGetInvite('applied', null)).toBe(false);
+	});
+});
+
+describe('manualReviewNotice', () => {
+	it('is null when nothing needs review', () => {
+		expect(manualReviewNotice([])).toBeNull();
+	});
+
+	it('uses the singular for one criterion', () => {
+		expect(manualReviewNotice(['Ownership'])).toEqual({
+			lead: '1 criterion needs your review.',
+			detail:
+				'The scorer couldn’t rate “Ownership” from the interview, so it is left out of the overall score. Read the transcript and decide.'
+		});
+	});
+
+	it('uses the plural and joins the names for more than one', () => {
+		expect(manualReviewNotice(['Ownership', 'Testing'])).toEqual({
+			lead: '2 criteria need your review.',
+			detail:
+				'The scorer couldn’t rate “Ownership” and “Testing” from the interview, so they are left out of the overall score. Read the transcript and decide.'
+		});
+		expect(manualReviewNotice(['A', 'B', 'C'])?.detail).toContain('“A”, “B” and “C”');
+	});
+});
+
+describe('reviewCount', () => {
+	it('words the Scores tab note for 1 and for 2', () => {
+		expect(reviewCount(0)).toBeNull();
+		expect(reviewCount(1)).toBe('1 needs review');
+		expect(reviewCount(2)).toBe('2 need review');
+	});
+});
+
+describe('weightLabel', () => {
+	it('matches the job editor’s Low / Normal / High', () => {
+		expect([1, 2, 3].map(weightLabel)).toEqual(['Low weight', 'Normal weight', 'High weight']);
+	});
+});
+
+describe('isLive', () => {
+	it('is true only while the interview or the scoring runs', () => {
+		expect(isLive('in_session')).toBe(true);
+		expect(isLive('scoring')).toBe(true);
+		expect(isLive('review')).toBe(false);
+		expect(isLive('failed')).toBe(false);
 	});
 });

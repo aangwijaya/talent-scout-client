@@ -38,7 +38,7 @@ describe('authenticityView', () => {
 describe('entryLine', () => {
 	it('leads with pasted, amber, when more was pasted than typed', () => {
 		expect(entryLine({ pasted_chars: 412, typed_chars: 3, duration_ms: 2_400 })).toEqual({
-			text: 'Pasted 412 · typed 3 chars · 2 s',
+			text: 'Mostly pasted: 412 characters pasted, 3 typed, in 2 s',
 			label: '412 characters pasted, 3 typed, in 2 seconds',
 			pasted: true
 		});
@@ -46,7 +46,7 @@ describe('entryLine', () => {
 
 	it('leads with typed, grey, otherwise (a tie counts as typed)', () => {
 		expect(entryLine({ pasted_chars: 0, typed_chars: 186, duration_ms: 41_600 })).toEqual({
-			text: 'Typed 186 · pasted 0 chars · 42 s',
+			text: 'Mostly typed: 186 characters typed, 0 pasted, in 42 s',
 			label: '0 characters pasted, 186 typed, in 42 seconds',
 			pasted: false
 		});
@@ -55,7 +55,7 @@ describe('entryLine', () => {
 
 	it('shows at least one second', () => {
 		expect(entryLine({ pasted_chars: 1, typed_chars: 0, duration_ms: 0 })?.text).toBe(
-			'Pasted 1 · typed 0 chars · 1 s'
+			'Mostly pasted: 1 character pasted, 0 typed, in 1 s'
 		);
 	});
 

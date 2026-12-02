@@ -117,11 +117,36 @@ export function formatCost(usd: number): string {
 	return `$${usd.toFixed(4)}`;
 }
 
-export function manualReviewNote(count: number): string | null {
+function listNames(labels: readonly string[]): string {
+	const quoted = labels.map((label) => `“${label}”`);
+	return quoted.length === 1 ? quoted[0] : `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)}`;
+}
+
+/** The warning Notice for criteria the scorer couldn't rate; `lead` is the bold count sentence. */
+export function manualReviewNotice(labels: readonly string[]) {
+	if (labels.length === 0) return null;
+	const one = labels.length === 1;
+	return {
+		lead: one ? '1 criterion needs your review.' : `${labels.length} criteria need your review.`,
+		detail: `The scorer couldn’t rate ${listNames(labels)} from the interview, so ${one ? 'it is' : 'they are'} left out of the overall score. Read the transcript and decide.`
+	};
+}
+
+/** "1 needs review" / "2 need review" for the Scores tab. */
+export function reviewCount(count: number): string | null {
 	if (count === 0) return null;
-	return count === 1
-		? '1 criterion needs manual review and is left out'
-		: `${count} criteria need manual review and are left out`;
+	return `${count} ${count === 1 ? 'needs' : 'need'} review`;
+}
+
+const WEIGHTS: Record<number, string> = { 1: 'Low', 2: 'Normal', 3: 'High' };
+
+export function weightLabel(weight: number): string {
+	return `${WEIGHTS[weight] ?? `×${weight}`} weight`;
+}
+
+/** The interview or the scoring is still running, so the page refreshes itself. */
+export function isLive(status: ApplicationStatus): boolean {
+	return status === 'in_session' || status === 'scoring';
 }
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });

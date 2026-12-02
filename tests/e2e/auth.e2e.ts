@@ -123,10 +123,14 @@ test.describe('answer authenticity', () => {
 			await expect(card).toContainText('Advisory only.');
 			await expect(card).toContainText('Checked Nov 5, 14:12.');
 
-			const lines = page.getByLabel(/characters pasted, \d+ typed, in \d+ seconds/);
+			const lines = page.getByText(/^Mostly (typed|pasted): /);
 			await expect(lines).toHaveCount(2);
-			await expect(lines.first()).toHaveText('Pasted 412 · typed 3 chars · 2 s');
-			await expect(lines.last()).toHaveText('Typed 186 · pasted 0 chars · 42 s');
+			await expect(lines.first()).toHaveText(
+				'Mostly pasted: 412 characters pasted, 3 typed, in 2 s'
+			);
+			await expect(lines.last()).toHaveText(
+				'Mostly typed: 186 characters typed, 0 pasted, in 42 s'
+			);
 		});
 
 		test('the graph replay draws and completes the authenticity node', async ({ page }) => {
@@ -171,10 +175,11 @@ test.describe('answer authenticity', () => {
 			page
 		}) => {
 			await page.goto(`/dashboard/applications/${VOICE_APP}`);
-			await page.getByRole('button', { name: 'Play answer 3' }).click();
-			const answer = page.locator('[id$="0000000000d3"]');
+			await page.getByRole('button', { name: 'Play answer, 2 seconds', exact: true }).click();
+			// The player sits above the bubble, so check the answer's whole block.
+			const answer = page.locator('div:has(> [id$="0000000000d3"])');
 			await expect(answer).toContainText('Recording deleted after 30 days. The transcript stays.');
-			await expect(answer.getByRole('button', { name: /answer 3/ })).toHaveCount(0);
+			await expect(answer.getByRole('button', { name: /^Play answer/ })).toHaveCount(0);
 		});
 
 		test('says "Not assessed" when there is no authenticity result', async ({ page }) => {
