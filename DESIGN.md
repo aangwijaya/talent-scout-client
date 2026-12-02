@@ -248,8 +248,8 @@ Shared components live in `src/lib/components`. A page never rebuilds one by han
   | neutral | `subtle` | `info` in `muted` |
   | ai | `ai-tint` | `sparkles` |
 
-  - An optional action button sits at the end.
-  - Errors use `role="alert"`; the others use `role="status"`.
+  - An optional action button sits at the end; while its work runs it shows `loading` (spinner, `aria-busy`, disabled).
+  - Errors use `role="alert"`; the others use `role="status"`. A warning that needs attention now (connection lost) can be `role="alert"` too. One live region per message: never wrap a Notice in another.
   - A closed job is a **neutral** Notice, not an error.
 - **SegmentedControl** (replaces Write/Preview, the review tabs, Live/Replay and the rubric weight).
   - `subtle` pill track with 4px padding.

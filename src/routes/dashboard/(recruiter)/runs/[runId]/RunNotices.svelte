@@ -15,11 +15,16 @@
 </script>
 
 {#if connection !== null}
-	<div role="alert" class="px-6 pt-3 max-sm:px-4">
+	<div class="px-6 pt-3 max-sm:px-4">
 		<Notice
 			variant="warning"
+			role="alert"
 			icon={WifiOff}
-			action={{ label: reconnecting ? 'Reconnecting…' : 'Reconnect', onclick: onreconnect }}
+			action={{
+				label: reconnecting ? 'Reconnecting…' : 'Reconnect',
+				onclick: onreconnect,
+				loading: reconnecting
+			}}
 		>
 			{connection}
 		</Notice>

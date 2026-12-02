@@ -62,7 +62,7 @@ describe('GraphView scale to fit', () => {
 			const { wrapper, canvas } = renderAt(width);
 			expect(canvas.style.transform).toBe('');
 			expect(wrapper.style.height).toBe('592px');
-			unmount(instance);
+			if (instance) unmount(instance);
 			instance = undefined;
 		}
 	});

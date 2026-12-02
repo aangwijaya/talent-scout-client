@@ -160,11 +160,15 @@
 		playing = !playing;
 	}
 
+	let stepList = $state<StepList>();
+
 	function pickEvent(event: RunEvent, index: number) {
 		if (mode === 'replay') {
 			playing = false;
 			seek(index + 1);
 		} else if (event.node_id) pinned = event.node_id;
+		// Phones have no detail panel: open the step's row in the Steps list instead.
+		if (phone.current && event.node_id) stepList?.reveal(event.node_id);
 	}
 
 	const dateTime = new Intl.DateTimeFormat('en-US', {
@@ -356,7 +360,7 @@
 			</section>
 			<section aria-labelledby="steps-title" class={[phoneCard, 'overflow-hidden']}>
 				<h2 id="steps-title" class="px-4 pt-4 pb-2 text-body-sm font-bold text-ink">Steps</h2>
-				<StepList {run} applicationId={data.from} />
+				<StepList bind:this={stepList} {run} applicationId={data.from} />
 			</section>
 			<div class={phoneCard}>
 				<EventList events={shown} startedAt={full.startedAt} onpick={pickEvent} collapseTo={5} />

@@ -185,6 +185,12 @@ test('apply, finish the screening chat, then review the application', async ({ p
 		expect((await showAll.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
 		await showAll.click();
 		expect(await events.count()).toBeGreaterThan(5);
+
+		// Tapping an event opens its step's row, since phones have no detail panel.
+		await events.getByRole('button').filter({ hasText: 'Check evidence passed' }).first().click();
+		const evidence = page.getByRole('button', { name: /^Check evidence, Code check, / });
+		await expect(evidence).toHaveAttribute('aria-expanded', 'true');
+		await expect(evidence).toBeFocused();
 		await expectNoHorizontalScroll(page);
 		await page.setViewportSize({ width: 390, height: 844 });
 		await expectNoHorizontalScroll(page);

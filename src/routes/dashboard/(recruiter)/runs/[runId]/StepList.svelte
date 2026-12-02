@@ -23,6 +23,13 @@
 	let expanded = $state<NodeId | null>(null);
 	// A run recorded before authenticity or fluency existed has fewer steps.
 	const steps = $derived(RUN_ORDER.filter((id) => id in run.nodes));
+	const rows: Partial<Record<NodeId, HTMLButtonElement>> = {};
+
+	/** Shows a step picked elsewhere (an event row): expands it and moves focus to its row. */
+	export function reveal(id: NodeId) {
+		expanded = id;
+		rows[id]?.focus();
+	}
 </script>
 
 <!-- Phones: the graph as a list in run order; each row expands its step's detail in place. -->
@@ -35,6 +42,7 @@
 		{@const open = expanded === id}
 		<li>
 			<button
+				bind:this={rows[id]}
 				type="button"
 				aria-expanded={open}
 				aria-controls="step-{id}"

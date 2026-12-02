@@ -13,12 +13,14 @@
 		/** Replaces the variant's icon, e.g. `clock` for a running warning. */
 		icon?: Component;
 		/** An optional action at the end: a link when it has an `href`, otherwise a button. */
-		action?: { label: string; href?: string; onclick?: () => void; id?: string };
+		action?: { label: string; href?: string; onclick?: () => void; id?: string; loading?: boolean };
+		/** Overrides the live region: danger is `alert`, the rest `status`. */
+		role?: 'alert' | 'status';
 		class?: string;
 		children: Snippet;
 	};
 
-	let { variant = 'info', icon, action, class: className, children }: Props = $props();
+	let { variant = 'info', icon, action, role, class: className, children }: Props = $props();
 
 	// DESIGN.md §3 Notice: fill, then the icon in the role's `-text`.
 	const variants: Record<Variant, { fill: string; icon: string; Icon: Component }> = {
@@ -35,7 +37,7 @@
 </script>
 
 <div
-	role={variant === 'danger' ? 'alert' : 'status'}
+	role={role ?? (variant === 'danger' ? 'alert' : 'status')}
 	data-notice={variant}
 	class={[
 		'flex flex-wrap items-start gap-x-3 gap-y-2 rounded-card px-3.5 py-3 text-body-sm text-ink',
@@ -51,8 +53,12 @@
 		{#if action.href !== undefined}
 			<Button href={action.href} size="sm" class="shrink-0">{action.label}</Button>
 		{:else}
-			<Button id={action.id} size="sm" class="shrink-0" onclick={action.onclick}
-				>{action.label}</Button
+			<Button
+				id={action.id}
+				size="sm"
+				class="shrink-0"
+				loading={action.loading}
+				onclick={action.onclick}>{action.label}</Button
 			>
 		{/if}
 	{/if}
