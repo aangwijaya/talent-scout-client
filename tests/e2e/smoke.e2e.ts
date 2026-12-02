@@ -309,7 +309,7 @@ test.describe('public demo', () => {
 		const port = DEMO_PORT + test.info().parallelIndex;
 		base = `http://localhost:${port}`;
 		server = spawn('pnpm', ['preview', '--port', String(port), '--strictPort'], {
-			env: { ...process.env, USE_MOCK: 'true', DEMO_PASSWORD: PASSWORD },
+			env: { ...process.env, USE_MOCK: 'true', DEMO_PASSWORD: PASSWORD, DEMO_JOB_ID: JOB_ID },
 			stdio: 'ignore',
 			detached: true
 		});
@@ -333,8 +333,7 @@ test.describe('public demo', () => {
 
 	test('a fresh visitor signs in with the shown demo password', async ({ page, context }) => {
 		await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
-		await page.goto(`${base}/`);
-		await expect(page).toHaveURL(/\/dashboard\/login/);
+		await page.goto(`${base}/dashboard/login`);
 
 		const card = page.getByRole('status').filter({ hasText: 'Demo access' });
 		await expect(card).toContainText('This is a public demo. Sign in with the password below.');
@@ -350,6 +349,56 @@ test.describe('public demo', () => {
 		await page.getByLabel('Password', { exact: true }).fill(shown);
 		await page.getByRole('button', { name: 'Sign in' }).click();
 		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
+	});
+
+	test('a visitor without a session sees the landing and reaches sign-in from it', async ({
+		page
+	}) => {
+		await page.goto(`${base}/`);
+		await expect(page).toHaveURL(`${base}/`);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+			'A 15-minute first interview for every applicant, scored against your rubric.'
+		);
+		await expect(page.getByRole('link', { name: 'Apply to the demo job' })).toHaveAttribute(
+			'href',
+			`/apply/${JOB_ID}`
+		);
+		await page.getByRole('banner').getByRole('link', { name: 'Sign in' }).click();
+		await expect(page).toHaveURL(`${base}/dashboard/login`);
+		await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+	});
+
+	for (const width of [390, 1280]) {
+		test(`the landing fits ${width}px without sideways scroll, with 44px targets on touch`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height: 900 });
+			await page.goto(`${base}/`);
+			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+			await expectNoHorizontalScroll(page);
+
+			const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+			if (!touch) return;
+			const targets = page.locator('a:visible, button:visible');
+			const count = await targets.count();
+			expect(count).toBeGreaterThan(0);
+			for (let i = 0; i < count; i++) {
+				const box = await targets.nth(i).boundingBox();
+				const name = await targets.nth(i).innerText();
+				expect(Math.min(box?.width ?? 0, box?.height ?? 0), name).toBeGreaterThanOrEqual(44);
+			}
+		});
+	}
+
+	test('a signed-in recruiter at / lands on Jobs', async ({ page }) => {
+		await page.goto(`${base}/dashboard/login`);
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+
+		await page.goto(`${base}/`);
+		await expect(page).toHaveURL(`${base}/dashboard/jobs`);
 		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
 	});
 
