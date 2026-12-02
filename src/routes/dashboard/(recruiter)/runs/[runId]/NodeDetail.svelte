@@ -65,11 +65,20 @@
 
 	{#if node.visual === 'retry'}
 		<Notice variant="warning" class="mt-3">
+			<!-- The sender follows `reason` (EVENTS.md §4 loop.retry), not the node: the planner retries both ways. -->
 			<span class="[overflow-wrap:anywhere]">
-				<strong class="font-semibold"
-					>{PLAIN_NAMES[node.id === 'planner' ? 'plan_check' : 'evidence_check']} sent this step back:</strong
-				>
-				{node.retryReason}. Attempt {node.attempt} of {node.maxAttempts} starts next.
+				{#if node.retryReason === 'invalid_plan'}
+					<strong class="font-semibold">{PLAIN_NAMES.plan_check} sent this step back:</strong>
+					{node.retryFeedback}.
+				{:else if node.retryReason === 'quote_not_found'}
+					<strong class="font-semibold">{PLAIN_NAMES.evidence_check} sent this step back:</strong>
+					a quote isn't in the transcript.
+				{:else}
+					<strong class="font-semibold"
+						>The AI model didn't answer, and the applicant pressed Retry.</strong
+					>
+				{/if}
+				Attempt {node.attempt} of {node.maxAttempts} starts next.
 			</span>
 		</Notice>
 	{:else if node.defaultedVerdict}

@@ -47,13 +47,16 @@
 	}: Props = $props();
 
 	const tabs = $derived(mode === 'tabs');
-	// The tab stop: the selected segment, or the first when nothing matches `value`.
-	const stop = $derived(
-		Math.max(
-			0,
-			options.findIndex((o) => o.value === value)
-		)
-	);
+	// The tab stop: the selected segment if it is enabled, else the first enabled one (else the first).
+	const stop = $derived.by(() => {
+		const selected = options.findIndex((o) => o.value === value && !o.disabled);
+		return selected >= 0
+			? selected
+			: Math.max(
+					0,
+					options.findIndex((o) => !o.disabled)
+				);
+	});
 	const buttons: HTMLButtonElement[] = $state([]);
 
 	function select(next: T) {

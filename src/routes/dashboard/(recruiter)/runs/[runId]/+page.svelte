@@ -143,6 +143,11 @@
 		return () => clearInterval(timer);
 	});
 
+	// Live is disabled once the run ends; move to Replay, held at the last event so nothing jumps.
+	$effect(() => {
+		if (ended && mode === 'live') untrack(() => setMode('replay'));
+	});
+
 	function setMode(requested: ViewMode) {
 		const next = switchMode(requested, { ended, eventCount: events.length });
 		if (!next) return;
@@ -238,7 +243,7 @@
 					<p class="mt-1 text-body-sm text-muted">
 						Session <span class="font-mono">{data.run.session_id.slice(0, 8)}</span
 						>{#if startedLabel}
-							· started {startedLabel}{/if}
+							· started <span class="font-mono">{startedLabel}</span>{/if}
 						· Cost
 						<span class="font-mono text-ink"
 							>{#if loading}<span aria-hidden="true" class={[skeleton, 'h-4 w-16']}
