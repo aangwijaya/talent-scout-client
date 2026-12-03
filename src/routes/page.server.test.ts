@@ -39,13 +39,13 @@ describe('/', () => {
 	});
 
 	it.each([[''], [undefined]])(
-		'sends a visitor to Jobs with a 303 when DEMO_PASSWORD is %j (not the public demo)',
+		'sends a visitor to sign-in with a 303 when DEMO_PASSWORD is %j (not the public demo)',
 		async (password) => {
 			env.DEMO_PASSWORD = password;
 			const thrown = await settle(() => load(event()));
 			expect(isRedirect(thrown) && [thrown.status, thrown.location]).toEqual([
 				303,
-				'/dashboard/jobs'
+				'/dashboard/login'
 			]);
 		}
 	);
@@ -59,6 +59,9 @@ describe('/', () => {
 	])('renders the landing on the public demo with DEMO_JOB_ID %j → %j', async (raw, expected) => {
 		env.DEMO_PASSWORD = 'demo';
 		env.DEMO_JOB_ID = raw;
-		expect(await settle(() => load(event()))).toEqual({ demoJobId: expected });
+		expect(await settle(() => load(event()))).toEqual({
+			demoJobId: expected,
+			demoPassword: 'demo'
+		});
 	});
 });

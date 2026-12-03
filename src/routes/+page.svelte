@@ -1,15 +1,51 @@
 <script lang="ts">
+	import { applyAction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import Code from '@lucide/svelte/icons/code';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import type { ComponentProps } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
+	import DemoAccess from '$lib/components/DemoAccess.svelte';
+	import Dialog from '$lib/components/Dialog.svelte';
 	import GraphExcerpt from '$lib/components/GraphExcerpt.svelte';
 	import InterviewerAvatar from '$lib/components/InterviewerAvatar.svelte';
+	import LoginForm from '$lib/components/LoginForm.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	// The sign-in dialog (client#134): the sign-in page's copy, posting to its action.
+	const SIGN_IN = {
+		title: 'Sign in',
+		description: 'Recruiter dashboard. Enter the team password.',
+		failed: 'Could not sign in right now. Please try again.'
+	};
+	let signInDialog: ReturnType<typeof Dialog>;
+	let signInError = $state<string | null>(null);
+	// Bumped on close so the next open starts with an empty field.
+	let signInKey = $state(0);
+
+	/** A plain left click opens the dialog; modified clicks still follow the link. */
+	function openSignIn(event: MouseEvent) {
+		if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+			return;
+		event.preventDefault();
+		signInDialog.open(event.currentTarget);
+	}
+
+	// The landing has no `form` prop, so a failure is shown here instead of through `update()`.
+	// `key` is the dialog opening the request was sent from: once that is closed, only a redirect
+	// still applies, so a late error doesn't show the next time the dialog opens.
+	const submitSignIn =
+		(key: number): ComponentProps<typeof LoginForm>['onresult'] =>
+		async ({ result }) => {
+			if (result.type === 'redirect') return applyAction(result);
+			if (key !== signInKey) return;
+			const error = result.type === 'failure' ? result.data?.error : undefined;
+			signInError = typeof error === 'string' ? error : SIGN_IN.failed;
+		};
 
 	// The public demo landing (client#130, Spec v2). All copy is the approved copy, word for word.
 	const copy = {
@@ -99,7 +135,7 @@
 <header class="border-b border-line bg-card">
 	<div class="{wrap} flex h-14 items-center justify-between">
 		<Logo />
-		<Button href={signIn} variant="primary">Sign in</Button>
+		<Button href={signIn} variant="primary" onclick={openSignIn}>Sign in</Button>
 	</div>
 </header>
 
@@ -123,8 +159,12 @@
 					<Button href="#demo" variant="primary" size="cta" class="w-full sm:w-auto"
 						>Try the demo ↓</Button
 					>
-					<Button href="#built" variant="ghost-brand" size="cta" class="w-full sm:w-auto"
-						>How it's built ↓</Button
+					<!-- The variant hovers to `wash`, the band's own colour, so this one hovers to `card`. -->
+					<Button
+						href="#built"
+						variant="ghost-brand"
+						size="cta"
+						class="w-full hover:bg-card! sm:w-auto">How it's built ↓</Button
 					>
 				</div>
 			</div>
@@ -204,11 +244,12 @@
 						As the recruiter
 					</p>
 					<p class="text-[17px] text-body">
-						Sign in with the demo password shown on the sign-in page, then read the reviews and
-						replay the runs.
+						Sign in with the demo password shown when you sign in, then read the reviews and replay
+						the runs.
 					</p>
 					<Button
 						href={signIn}
+						onclick={openSignIn}
 						variant="primary"
 						size="cta"
 						class="mt-auto w-full sm:w-auto sm:self-start">Sign in</Button
@@ -342,10 +383,25 @@
 	</section>
 </main>
 
+<Dialog
+	bind:this={signInDialog}
+	title={SIGN_IN.title}
+	description={SIGN_IN.description}
+	onclose={() => {
+		signInError = null;
+		signInKey++;
+	}}
+>
+	{#key signInKey}
+		<DemoAccess password={data.demoPassword} heading="h3" />
+		<LoginForm action={signIn} error={signInError} onresult={submitSignIn(signInKey)} />
+	{/key}
+</Dialog>
+
 <footer class="border-t border-line bg-canvas">
 	<div class="{wrap} flex flex-wrap items-center justify-between gap-2 py-5">
 		<p class="text-body-sm text-muted">
-			<span class="font-bold text-ink">Talent Scout</span> · Built by Aang Wijaya Sakti
+			<span class="font-bold text-ink">Talent Scout</span> · An AI first-interview demo
 		</p>
 		<a
 			href="https://github.com/aangwijaya"

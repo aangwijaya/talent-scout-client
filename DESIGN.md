@@ -294,6 +294,13 @@ Shared components live in `src/lib/components`. A page never rebuilds one by han
   - Retry paths: dashed 6 4, `warning` until taken.
   - Labels: `text-caption` chips on `card`.
   - The graph canvas is `canvas` (not `wash`), so edges keep 3:1.
+- **Dialog** (`Dialog.svelte`), a native `<dialog>` opened with `showModal()`, so the page behind is inert and doesn't scroll.
+  - `::backdrop` in `ink` at 55%. The panel: `card`, `rounded-panel`, shadow `0 24px 64px` `ink` at 24%, width 100% up to 440px, 32px padding (24px/20px on phones), 16px between blocks.
+  - Centered from 640px; on phones at the top, 24px from the edge with 16px gutters, so the keyboard doesn't cover the field.
+  - Title row: an h2 (24px 800 `ink`, the dialog's `aria-labelledby`) and an optional 14px `muted` line, 40px clear on the right for Close.
+  - Close: a 44px round ghost button 12px in from the corner (8px on phones), a 20px `x` in `muted`, `aria-label="Close"`.
+  - Esc, Close and a click on the backdrop close it. Focus goes to `[data-autofocus]` (else Close) on open and back to the opener on close.
+- **Login form** (`LoginForm.svelte`): the password field (48px, Show/Hide inside), its error, the 48px primary "Sign in" with its loading state, and "You stay signed in for 12 hours on this browser.". Shared by the sign-in page and the sign-in dialog; **Demo access** (`DemoAccess.svelte`) is the `wash` Notice with the password pill and Copy.
 - **Empty state.**
   - 32px lucide icon in `muted` on a `wash` circle, a `text-subheading` title, one `muted` sentence and one action.
   - Phrased as an invitation: "Share the apply link to get your first applicant".
@@ -311,7 +318,8 @@ Shared components live in `src/lib/components`. A page never rebuilds one by han
 The approved mockups for each node are the visual reference; this section is the written contract.
 
 - **Landing (`/`)** (node K-R6). A portfolio page for people looking at the project and its live demo, not a SaaS marketing page.
-  - **Demo-mode rule:** the landing renders only on the public demo (`DEMO_PASSWORD` set). A signed-in recruiter, and every visitor when `DEMO_PASSWORD` is empty, get a 303 to `/dashboard/jobs`. The demo password is never shown here, only on the sign-in page.
+  - **Demo-mode rule:** the landing renders only on the public demo (`DEMO_PASSWORD` set). A signed-in recruiter gets a 303 to `/dashboard/jobs`; every other visitor gets a 303 to `/dashboard/login` when `DEMO_PASSWORD` is empty. Signing out (`/dashboard/logout`) returns to `/`. The demo password is never on the page itself, only in the sign-in dialog and on the sign-in page.
+  - **Sign-in dialog** (node K-R7): both "Sign in" links keep `href="/dashboard/login"`; a plain left click opens a `Dialog` instead (modified clicks follow the link). Content: the title "Sign in" and "Recruiter dashboard. Enter the team password.", the demo access box (`DemoAccess`, an h3 here) **above** the field, then the shared `LoginForm`, posting to `/dashboard/login`. A failure shows the action's error inline; an error or network failure shows "Could not sign in right now. Please try again."; the redirect is applied and goes to Jobs. Closing clears the field and the error.
   - `canvas` page, content max 1120px (40px gutters, 16px on phones), sections 96px apart (56px on phones).
   - **Top bar:** 56px `card` with a `line` bottom border: Logo, and "Sign in" (primary) on the right.
   - **Hero** (`wash` band): the `brand-strong` line "A portfolio project · live demo", the h1 (800, 50px / 34px), one sentence, "Try the demo ↓" (primary 48px, `#demo`) and "How it's built ↓" (ghost `brand-strong`, `#built`). Beside it, a decorative (`aria-hidden`) figure: an AI question, an answer with the quoted part in a `highlight` `<mark>`, and a score card; its `figcaption` is the text equivalent.

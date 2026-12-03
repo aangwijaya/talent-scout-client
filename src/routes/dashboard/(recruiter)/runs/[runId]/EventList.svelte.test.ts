@@ -32,4 +32,22 @@ describe('What happened on phones', () => {
 		expect(showAll()).toBeUndefined();
 		expect(document.querySelector('ol')?.className).not.toContain('overflow-y-auto');
 	});
+
+	it('collapsed, lists the newest 5 events, newest first', () => {
+		const picked: number[] = [];
+		instance = mount(EventList, {
+			target: document.body,
+			props: {
+				events,
+				startedAt: null,
+				onpick: (_event: unknown, index: number) => picked.push(index),
+				collapseTo: 5
+			}
+		});
+		flushSync();
+		for (const row of document.body.querySelectorAll<HTMLButtonElement>('ol > li > button'))
+			row.click();
+		const n = events.length;
+		expect(picked).toEqual([n - 1, n - 2, n - 3, n - 4, n - 5]);
+	});
 });

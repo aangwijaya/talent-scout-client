@@ -105,6 +105,24 @@ export function mapServerField(details: Record<string, unknown> | null, rubricLe
 }
 
 /** `rubric[1].key` → `field-rubric-1-key`: the id of the input whose `name` is that path. */
+/**
+ * Errors after rubric rows change places: errors not tied to a row stay, and each row error
+ * moves to the row's new index `to(i)`, or is dropped when `to` returns null (the row is gone).
+ */
+export function remapRowErrors(
+	errors: FieldErrors,
+	to: (index: number) => number | null
+): FieldErrors {
+	return Object.fromEntries(
+		Object.entries(errors).flatMap(([field, message]) => {
+			const match = /^rubric\[(\d+)\]\.(.+)$/.exec(field);
+			if (!match) return [[field, message]];
+			const index = to(Number(match[1]));
+			return index === null ? [] : [[`rubric[${index}].${match[2]}`, message]];
+		})
+	);
+}
+
 export function fieldId(path: string): string {
 	return `field-${path.replace(/[[\].]+/g, '-').replace(/-$/, '')}`;
 }

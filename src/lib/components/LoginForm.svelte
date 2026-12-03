@@ -1,0 +1,80 @@
+<script lang="ts">
+	import Eye from '@lucide/svelte/icons/eye';
+	import EyeOff from '@lucide/svelte/icons/eye-off';
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import Button from './Button.svelte';
+	import Input from './Input.svelte';
+
+	type AfterSubmit = Parameters<Exclude<Awaited<ReturnType<SubmitFunction>>, void>>[0];
+
+	type Props = {
+		/** The login action's URL; omitted on the sign-in page itself. */
+		action?: string;
+		error?: string | null;
+		/** Handles the action's result; the submit button shows its loading state until it settles. */
+		onresult: (submitted: AfterSubmit) => Promise<void> | void;
+	};
+
+	let { action, error, onresult }: Props = $props();
+	let submitting = $state(false);
+	let showPassword = $state(false);
+
+	const COPY = {
+		password: 'Password',
+		show: 'Show password',
+		hide: 'Hide password',
+		submit: 'Sign in',
+		stay: 'You stay signed in for 12 hours on this browser.'
+	};
+</script>
+
+<div>
+	<form
+		method="POST"
+		{action}
+		class="flex flex-col gap-4"
+		use:enhance={() => {
+			submitting = true;
+			// The handler current at submit time gets the result, even if the prop changes meanwhile.
+			const handle = onresult;
+			return async (submitted) => {
+				try {
+					await handle(submitted);
+				} finally {
+					submitting = false;
+				}
+			};
+		}}
+	>
+		<Input
+			label={COPY.password}
+			name="password"
+			type={showPassword ? 'text' : 'password'}
+			autocomplete="current-password"
+			required
+			data-autofocus
+			error={error ?? undefined}
+			class="h-12"
+		>
+			{#snippet trailing()}
+				<button
+					type="button"
+					aria-label={showPassword ? COPY.hide : COPY.show}
+					onclick={() => (showPassword = !showPassword)}
+					class="flex h-full w-11 cursor-pointer items-center justify-center rounded-r-input text-muted outline-hidden hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
+				>
+					{#if showPassword}
+						<EyeOff size={18} aria-hidden="true" />
+					{:else}
+						<Eye size={18} aria-hidden="true" />
+					{/if}
+				</button>
+			{/snippet}
+		</Input>
+		<!-- 48px: an approved exception to the 40px button, as the only action. -->
+		<Button type="submit" variant="primary" loading={submitting} class="h-12 w-full">
+			{COPY.submit}
+		</Button>
+	</form>
+	<p class="mt-4 text-caption text-helper">{COPY.stay}</p>
+</div>
