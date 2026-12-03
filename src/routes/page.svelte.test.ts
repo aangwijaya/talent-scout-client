@@ -1,4 +1,4 @@
-import type { SubmitFunction } from '@sveltejs/kit';
+import type { SubmitFunction } from '$app/forms';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { stubDialog } from '$lib/components/dialog-stub';
@@ -71,7 +71,8 @@ describe('landing page', () => {
 		expect(h1[0].textContent?.trim()).toBe(
 			'A 15-minute first interview for every applicant, scored against your rubric.'
 		);
-		expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.trim())).toEqual([
+		// The sign-in dialog's own h2 sits outside `main`.
+		expect([...document.querySelectorAll('main h2')].map((h) => h.textContent?.trim())).toEqual([
 			'Try the demo',
 			'What a review looks like',
 			"How it's built",
