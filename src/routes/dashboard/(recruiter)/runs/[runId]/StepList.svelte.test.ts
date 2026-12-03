@@ -74,6 +74,25 @@ describe('phone Steps list', () => {
 		expect(document.body.textContent).not.toContain(NODE_DESCRIPTIONS.scorer);
 	});
 
+	// K-R5: aria-controls must never point at a panel that is not in the DOM.
+	it('points aria-controls only at a panel that exists', () => {
+		const rows = setup();
+		const dangling = () =>
+			rows.filter((r) => {
+				const id = r.getAttribute('aria-controls');
+				return id !== null && document.getElementById(id) === null;
+			});
+		expect(dangling()).toEqual([]);
+		const scorer = rows[RUN_ORDER.indexOf('scorer')];
+		scorer.click();
+		flushSync();
+		expect(scorer.getAttribute('aria-controls')).toBe('step-scorer');
+		expect(dangling()).toEqual([]);
+		scorer.click();
+		flushSync();
+		expect(dangling()).toEqual([]);
+	});
+
 	// The page calls this when a phone user taps an event: the pinned step must be visible.
 	it('reveals a step from an event: expands its row and moves focus to it', () => {
 		const rows = setup();

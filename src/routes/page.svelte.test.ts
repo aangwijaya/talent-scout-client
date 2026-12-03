@@ -253,6 +253,34 @@ describe('landing page', () => {
 			expect(forms.applyAction).toHaveBeenCalledWith(result);
 		});
 
+		it('ignores a failure that arrives after the dialog was closed', async () => {
+			setup();
+			click(links('Sign in')[0]);
+			const after = await forms.submit!({} as never);
+			dialog().querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+			flushSync();
+			click(links('Sign in')[0]);
+			if (typeof after === 'function')
+				await after({
+					result: { type: 'failure', status: 401, data: { error: 'Late.' } },
+					update: vi.fn()
+				} as never);
+			flushSync();
+			expect(dialog().querySelector('[role="alert"]')).toBeNull();
+			expect(password().getAttribute('aria-invalid')).not.toBe('true');
+		});
+
+		it('still applies a redirect that arrives after the dialog was closed', async () => {
+			setup();
+			click(links('Sign in')[0]);
+			const after = await forms.submit!({} as never);
+			dialog().querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+			flushSync();
+			const result = { type: 'redirect', status: 303, location: '/dashboard/jobs' };
+			if (typeof after === 'function') await after({ result, update: vi.fn() } as never);
+			expect(forms.applyAction).toHaveBeenCalledWith(result);
+		});
+
 		it('clears the error when closed', async () => {
 			setup();
 			click(links('Sign in')[0]);
@@ -262,6 +290,36 @@ describe('landing page', () => {
 			click(links('Sign in')[0]);
 			expect(dialog().querySelector('[role="alert"]')).toBeNull();
 		});
+	});
+
+	it('names the app and the demo in the footer', () => {
+		setup();
+		const line = document.querySelector('footer p')!;
+		expect(squash(line.textContent)).toBe('Talent Scout · An AI first-interview demo');
+		const name = line.querySelector('span')!;
+		expect(name.textContent).toBe('Talent Scout');
+		expect(name.className).toContain('font-bold');
+		expect(name.className).toContain('text-ink');
+		expect(line.className).toContain('text-body-sm');
+		expect(line.className).toContain('text-muted');
+	});
+
+	// K-R6: a hover to the band's own colour can't be seen.
+	it('gives "How it\'s built ↓" a hover background that differs from the hero band', () => {
+		setup();
+		const button = links("How it's built ↓")[0];
+		let band: Element | null = button.parentElement;
+		const background = (el: Element) =>
+			[...el.classList].find((c) => /^bg-[\w-]+$/.test(c))?.slice('bg-'.length);
+		while (band && !background(band)) band = band.parentElement;
+		const hovers = [...button.classList]
+			.map((c) => /^hover:bg-([\w-]+?)(!?)$/.exec(c))
+			.filter((m) => m !== null);
+		// With several hover backgrounds only an important (`!`) one reliably wins.
+		const winner = hovers.length === 1 ? hovers[0] : hovers.find((m) => m[2] === '!');
+		expect(band && background(band)).toBe('wash');
+		expect(winner?.[1]).toBeDefined();
+		expect(winner?.[1]).not.toBe('wash');
 	});
 
 	it('marks the quoted part of the hero answer', () => {

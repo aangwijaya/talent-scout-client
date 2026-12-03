@@ -137,6 +137,31 @@ describe('eventLines', () => {
 		]);
 	});
 
+	it("restarts the question count at 1 for a new run's events", () => {
+		const question = (run_id: string, seq: number) =>
+			({
+				...ev(
+					{
+						node_id: 'interviewer',
+						event: 'message.completed',
+						data: { message: { role: 'assistant', kind: 'question' } }
+					},
+					seq
+				),
+				run_id
+			}) as RunEvent;
+		const first = eventLines([question('run-a', 1), question('run-a', 2)], cost);
+		expect(first.map((l) => l.sentence)).toEqual([
+			'Interviewer asked question 1',
+			'Interviewer asked question 2'
+		]);
+		const next = eventLines([question('run-b', 1), question('run-b', 2)], cost);
+		expect(next.map((l) => l.sentence)).toEqual([
+			'Interviewer asked question 1',
+			'Interviewer asked question 2'
+		]);
+	});
+
 	it('keeps the retry reason as a detail line and the raw name, node and seq', () => {
 		const [line] = eventLines(
 			[

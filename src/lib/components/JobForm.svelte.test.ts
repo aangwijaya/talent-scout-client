@@ -208,3 +208,71 @@ describe('JobForm weight errors', () => {
 		expect(document.activeElement).toBe(weightRadios(form, 'Ownership')[1]);
 	});
 });
+
+/** Runs the form's `use:enhance` callback with a server failure carrying `errors`. */
+async function failWith(errors: Record<string, string>) {
+	const after = (await (captured.submit as SubmitFunction)({ cancel: vi.fn() } as never)) as (
+		opts: unknown
+	) => Promise<void>;
+	await after({ result: { type: 'failure', status: 400, data: { errors } } });
+	flushSync();
+}
+
+describe('JobForm status error', () => {
+	it('focuses the selected Status segment and describes the group with the error', async () => {
+		const { form } = setup(values());
+		await failWith({ status: 'Pick open or closed.' });
+		const group = form.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Status"]')!;
+		const selected = group.querySelector<HTMLButtonElement>('[aria-checked="true"]')!;
+		expect(document.activeElement).toBe(selected);
+		expect(selected.hasAttribute('data-invalid')).toBe(true);
+		const error = document.getElementById(group.getAttribute('aria-describedby') ?? '');
+		expect(error?.textContent).toContain('Pick open or closed.');
+	});
+});
+
+describe('JobForm errors when rows move or go', () => {
+	const invalid = (form: HTMLFormElement, name: string) =>
+		form.querySelector(`[name="${name}"]`)?.getAttribute('aria-invalid') === 'true';
+
+	it('keeps the other errors and moves a row error with its row', async () => {
+		const { form, button } = setup(values());
+		await failWith({
+			title: 'Title error.',
+			status: 'Status error.',
+			'rubric[0].label': 'First label error.',
+			'rubric[2].description': 'Last description error.'
+		});
+		button('Move System design down')!.click();
+		flushSync();
+		expect(form.textContent).toContain('Title error.');
+		expect(form.textContent).toContain('Status error.');
+		expect(invalid(form, 'title')).toBe(true);
+		// System design is now row 1; Communication (row 0 now) has no error.
+		expect(invalid(form, 'rubric[0].label')).toBe(false);
+		expect(invalid(form, 'rubric[1].label')).toBe(true);
+		expect(invalid(form, 'rubric[2].description')).toBe(true);
+		expect(form.textContent).toContain('First label error.');
+		expect(form.textContent).toContain('Last description error.');
+	});
+
+	it('keeps the other errors on remove, drops the removed row’s, and shifts the rows below', async () => {
+		const four = [
+			...criteria,
+			{ key: 'k3', label: 'Testing', description: 'Testing in practice', weight: 2 }
+		];
+		const { form, button } = setup(values(four));
+		await failWith({
+			title: 'Title error.',
+			'rubric[1].label': 'Removed row error.',
+			'rubric[3].label': 'Last row error.'
+		});
+		button('Remove Communication')!.click();
+		flushSync();
+		expect(form.textContent).toContain('Title error.');
+		expect(form.textContent).not.toContain('Removed row error.');
+		expect(invalid(form, 'rubric[1].label')).toBe(false);
+		expect(invalid(form, 'rubric[2].label')).toBe(true);
+		expect(form.textContent).toContain('Last row error.');
+	});
+});

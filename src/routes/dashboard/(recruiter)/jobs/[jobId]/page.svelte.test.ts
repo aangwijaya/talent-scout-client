@@ -78,17 +78,24 @@ describe('applicant list sorting in the DOM', () => {
 	it('toggles from score (high to low) to applied date (newest first) and back', () => {
 		const { names } = setup();
 		const th = document.querySelector('th[aria-sort]')!;
+		const applied = [...document.querySelectorAll('th')].find(
+			(h) => h.textContent?.trim() === 'Applied'
+		)!;
 		expect(th.getAttribute('aria-sort')).toBe('descending');
+		expect(applied.getAttribute('aria-sort')).toBe('none');
 		expect(names()).toEqual(['Older High', 'Newer Low']);
 
 		th.querySelector('button')!.click();
 		flushSync();
 		expect(th.getAttribute('aria-sort')).toBe('none');
+		// sortApplications puts the newest first.
+		expect(applied.getAttribute('aria-sort')).toBe('descending');
 		expect(names()).toEqual(['Newer Low', 'Older High']);
 
 		th.querySelector('button')!.click();
 		flushSync();
 		expect(th.getAttribute('aria-sort')).toBe('descending');
+		expect(applied.getAttribute('aria-sort')).toBe('none');
 		expect(names()).toEqual(['Older High', 'Newer Low']);
 	});
 
