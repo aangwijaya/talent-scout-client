@@ -1,11 +1,30 @@
+import type { SubmitFunction } from '@sveltejs/kit';
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
-import Page from './+page.svelte';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { stubDialog } from '$lib/components/dialog-stub';
+
+const forms = vi.hoisted(() => ({
+	submit: undefined as SubmitFunction | undefined,
+	applyAction: vi.fn()
+}));
+vi.mock('$app/forms', () => ({
+	enhance: (_form: HTMLFormElement, submit: SubmitFunction) => {
+		forms.submit = submit;
+		return {};
+	},
+	applyAction: forms.applyAction
+}));
+
+const { default: Page } = await import('./+page.svelte');
+
+beforeAll(stubDialog);
 
 let instance: ReturnType<typeof mount> | undefined;
 afterEach(() => {
 	if (instance) unmount(instance);
 	instance = undefined;
+	forms.submit = undefined;
+	forms.applyAction.mockReset();
 	document.body.innerHTML = '';
 	document.head.innerHTML = '';
 });
@@ -13,7 +32,7 @@ afterEach(() => {
 function setup(demoJobId: string | null = 'job-1') {
 	instance = mount(Page, {
 		target: document.body,
-		props: { data: { demoJobId }, params: {} } as never
+		props: { data: { demoJobId, demoPassword: 'demo-pass' }, params: {} } as never
 	});
 	flushSync();
 }
@@ -130,6 +149,118 @@ describe('landing page', () => {
 				withText(title).some((el) => !hidden(el)),
 				title
 			).toBe(true);
+	});
+
+	it('tells the recruiter the demo password is shown when they sign in', () => {
+		setup();
+		expect(bodyText()).toContain(
+			'Sign in with the demo password shown when you sign in, then read the reviews and replay the runs.'
+		);
+	});
+
+	describe('sign-in dialog', () => {
+		const dialog = () => document.querySelector('dialog')!;
+		const password = () => dialog().querySelector<HTMLInputElement>('input[name="password"]')!;
+		const click = (link: HTMLAnchorElement, init: MouseEventInit = {}) => {
+			const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+			link.dispatchEvent(event);
+			flushSync();
+			return event;
+		};
+
+		/** Runs the dialog form's `use:enhance` callback with `result`, as Kit does after a POST. */
+		async function submitWith(result: unknown) {
+			const after = await forms.submit!({} as never);
+			const update = vi.fn();
+			if (typeof after === 'function') await after({ result, update } as never);
+			flushSync();
+			return update;
+		}
+
+		it.each([0, 1])(
+			'opens from "Sign in" link %i on a plain click, with focus in the password field',
+			(index) => {
+				setup();
+				const event = click(links('Sign in')[index]);
+				expect(event.defaultPrevented).toBe(true);
+				expect(dialog().open).toBe(true);
+				expect(document.activeElement).toBe(password());
+			}
+		);
+
+		it.each([
+			['Ctrl', { ctrlKey: true }],
+			['Cmd', { metaKey: true }],
+			['Shift', { shiftKey: true }],
+			['middle', { button: 1 }]
+		])('leaves a %s click to the browser', (_, init) => {
+			setup();
+			const event = click(links('Sign in')[0], init);
+			expect(event.defaultPrevented).toBe(false);
+			expect(dialog().open).toBe(false);
+		});
+
+		it('posts to the login action and names the dialog "Sign in"', () => {
+			setup();
+			const form = dialog().querySelector('form')!;
+			expect(form.getAttribute('action')).toBe('/dashboard/login');
+			expect(form.getAttribute('method')?.toUpperCase()).toBe('POST');
+			const title = document.getElementById(dialog().getAttribute('aria-labelledby')!);
+			expect(title?.textContent).toBe('Sign in');
+		});
+
+		it('shows the demo access box with the password and a Copy button, above the field', () => {
+			setup();
+			const box = dialog().querySelector('[data-testid="demo-password"]')!;
+			expect(box.textContent).toBe('demo-pass');
+			expect(dialog().querySelector('button[aria-label="Copy demo password"]')).not.toBeNull();
+			expect(squash(dialog().textContent)).toContain('Demo access');
+			expect(
+				box.compareDocumentPosition(password()) & Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy();
+		});
+
+		it('shows a failed sign-in inside the dialog without calling update', async () => {
+			setup();
+			click(links('Sign in')[0]);
+			const update = await submitWith({
+				type: 'failure',
+				status: 401,
+				data: { error: 'That password is not correct.' }
+			});
+			expect(update).not.toHaveBeenCalled();
+			expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(
+				'That password is not correct.'
+			);
+			expect(password().getAttribute('aria-invalid')).toBe('true');
+		});
+
+		it('shows the generic message on an error result', async () => {
+			setup();
+			click(links('Sign in')[0]);
+			await submitWith({ type: 'error', error: new Error('offline') });
+			expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(
+				'Could not sign in right now. Please try again.'
+			);
+		});
+
+		it('applies a redirect result, which goes to Jobs', async () => {
+			setup();
+			click(links('Sign in')[0]);
+			const result = { type: 'redirect', status: 303, location: '/dashboard/jobs' };
+			await submitWith(result);
+			expect(forms.applyAction).toHaveBeenCalledWith(result);
+		});
+
+		it('clears the error when closed', async () => {
+			setup();
+			click(links('Sign in')[0]);
+			await submitWith({ type: 'failure', status: 401, data: { error: 'Nope.' } });
+			dialog().querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+			flushSync();
+			click(links('Sign in')[0]);
+			expect(dialog().querySelector('[role="alert"]')).toBeNull();
+		});
 	});
 
 	it('marks the quoted part of the hero answer', () => {
