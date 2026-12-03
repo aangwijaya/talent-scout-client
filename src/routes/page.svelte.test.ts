@@ -328,4 +328,50 @@ describe('landing page', () => {
 			'The filter used customer and date with no matching index, so it was a sequential scan over 40 million rows.'
 		);
 	});
+
+	// K-R9: the hero links scroll smoothly through `$lib/scroll`, and still work without JS.
+	describe.each([
+		['Try the demo ↓', 'demo'],
+		["How it's built ↓", 'built']
+	])('"%s"', (name, id) => {
+		const scrollIntoView = vi.fn();
+		beforeAll(() => {
+			vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media }));
+			Element.prototype.scrollIntoView = scrollIntoView;
+		});
+		afterEach(() => {
+			scrollIntoView.mockReset();
+			history.replaceState(null, '', '/');
+		});
+
+		it(`keeps href="#${id}"`, () => {
+			setup();
+			expect(hrefs(name)).toEqual([`#${id}`]);
+		});
+
+		it(`scrolls smoothly to #${id} on a plain click, focuses it and sets the hash`, () => {
+			setup();
+			const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+			links(name)[0].dispatchEvent(event);
+			const target = document.getElementById(id);
+			expect(event.defaultPrevented).toBe(true);
+			expect(scrollIntoView.mock.contexts).toEqual([target]);
+			expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+			expect(document.activeElement).toBe(target);
+			expect(location.hash).toBe(`#${id}`);
+		});
+
+		it('leaves a Ctrl-click to the browser', () => {
+			setup();
+			const event = new MouseEvent('click', {
+				bubbles: true,
+				cancelable: true,
+				button: 0,
+				ctrlKey: true
+			});
+			links(name)[0].dispatchEvent(event);
+			expect(event.defaultPrevented).toBe(false);
+			expect(scrollIntoView).not.toHaveBeenCalled();
+		});
+	});
 });
