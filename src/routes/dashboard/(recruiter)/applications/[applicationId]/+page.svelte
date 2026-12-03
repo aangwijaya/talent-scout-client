@@ -23,6 +23,7 @@
 	import { autoRefresh } from '$lib/components/auto-refresh.svelte';
 	import { fluencyState } from '$lib/components/voice-review';
 	import { formatDate, formatScore } from '$lib/components/format';
+	import { scrollToElement } from '$lib/scroll';
 	import {
 		canDecide,
 		canGetInvite,
@@ -153,9 +154,7 @@
 		await tick();
 		const target = document.getElementById(messageId);
 		if (!target) return;
-		const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
-		target.focus({ preventScroll: true });
+		scrollToElement(target, { block: 'center', focus: true });
 		highlighted = messageId;
 		clearTimeout(highlightTimer);
 		highlightTimer = setTimeout(() => (highlighted = null), HIGHLIGHT_MS);

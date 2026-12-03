@@ -448,6 +448,16 @@ test.describe('public demo', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(HERO);
 	});
 
+	test('"How it\'s built ↓" scrolls to its section and sets #built', async ({ page }) => {
+		await page.goto(`${base}/`);
+		const heading = page.getByRole('heading', { name: "How it's built" });
+		await expect(heading).not.toBeInViewport();
+		await page.getByRole('link', { name: "How it's built ↓" }).click();
+		await expect(heading).toBeInViewport();
+		await expect(page).toHaveURL(/#built$/);
+		await expect(page.locator('#built')).toBeFocused();
+	});
+
 	for (const width of [390, 1280]) {
 		test(`the landing fits ${width}px without sideways scroll, with 44px targets on touch`, async ({
 			page

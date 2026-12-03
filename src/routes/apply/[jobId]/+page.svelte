@@ -10,6 +10,7 @@
 	import JobDescription from '$lib/components/JobDescription.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import Notice from '$lib/components/Notice.svelte';
+	import { scrollToElement } from '$lib/scroll';
 	import { validateApplication, validateCv, type ApplicationErrors } from './validate';
 	import type { PageProps } from './$types';
 
@@ -67,9 +68,7 @@
 	function goToForm(event: MouseEvent) {
 		if (!formCard) return;
 		event.preventDefault();
-		const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		formCard.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-		formCard.querySelector('input')?.focus({ preventScroll: true });
+		scrollToElement(formCard, { focus: formCard.querySelector('input') });
 	}
 
 	function onCvChange(file: File | null) {

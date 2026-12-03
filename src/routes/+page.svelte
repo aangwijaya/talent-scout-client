@@ -12,6 +12,7 @@
 	import LoginForm from '$lib/components/LoginForm.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import { hashLink, isPlainClick } from '$lib/scroll';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -29,8 +30,7 @@
 
 	/** A plain left click opens the dialog; modified clicks still follow the link. */
 	function openSignIn(event: MouseEvent) {
-		if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-			return;
+		if (!isPlainClick(event)) return;
 		event.preventDefault();
 		signInDialog.open(event.currentTarget);
 	}
@@ -156,12 +156,17 @@
 					final say.
 				</p>
 				<div class="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center">
-					<Button href="#demo" variant="primary" size="cta" class="w-full sm:w-auto"
-						>Try the demo ↓</Button
+					<Button
+						href="#demo"
+						variant="primary"
+						size="cta"
+						class="w-full sm:w-auto"
+						{@attach hashLink({ focus: true, hash: true })}>Try the demo ↓</Button
 					>
 					<!-- The variant hovers to `wash`, the band's own colour, so this one hovers to `card`. -->
 					<Button
 						href="#built"
+						{@attach hashLink({ focus: true, hash: true })}
 						variant="ghost-brand"
 						size="cta"
 						class="w-full hover:bg-card! sm:w-auto">How it's built ↓</Button
