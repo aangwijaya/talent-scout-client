@@ -36,11 +36,16 @@
 	}
 
 	// The landing has no `form` prop, so a failure is shown here instead of through `update()`.
-	const submitSignIn: ComponentProps<typeof LoginForm>['onresult'] = async ({ result }) => {
-		if (result.type === 'redirect') return applyAction(result);
-		const error = result.type === 'failure' ? result.data?.error : undefined;
-		signInError = typeof error === 'string' ? error : SIGN_IN.failed;
-	};
+	// `key` is the dialog opening the request was sent from: once that is closed, only a redirect
+	// still applies, so a late error doesn't show the next time the dialog opens.
+	const submitSignIn =
+		(key: number): ComponentProps<typeof LoginForm>['onresult'] =>
+		async ({ result }) => {
+			if (result.type === 'redirect') return applyAction(result);
+			if (key !== signInKey) return;
+			const error = result.type === 'failure' ? result.data?.error : undefined;
+			signInError = typeof error === 'string' ? error : SIGN_IN.failed;
+		};
 
 	// The public demo landing (client#130, Spec v2). All copy is the approved copy, word for word.
 	const copy = {
@@ -154,8 +159,12 @@
 					<Button href="#demo" variant="primary" size="cta" class="w-full sm:w-auto"
 						>Try the demo ↓</Button
 					>
-					<Button href="#built" variant="ghost-brand" size="cta" class="w-full sm:w-auto"
-						>How it's built ↓</Button
+					<!-- The variant hovers to `wash`, the band's own colour, so this one hovers to `card`. -->
+					<Button
+						href="#built"
+						variant="ghost-brand"
+						size="cta"
+						class="w-full hover:bg-card! sm:w-auto">How it's built ↓</Button
 					>
 				</div>
 			</div>
@@ -385,14 +394,14 @@
 >
 	{#key signInKey}
 		<DemoAccess password={data.demoPassword} heading="h3" />
-		<LoginForm action={signIn} error={signInError} onresult={submitSignIn} />
+		<LoginForm action={signIn} error={signInError} onresult={submitSignIn(signInKey)} />
 	{/key}
 </Dialog>
 
 <footer class="border-t border-line bg-canvas">
 	<div class="{wrap} flex flex-wrap items-center justify-between gap-2 py-5">
 		<p class="text-body-sm text-muted">
-			<span class="font-bold text-ink">Talent Scout</span> · Built by Aang Wijaya Sakti
+			<span class="font-bold text-ink">Talent Scout</span> · An AI first-interview demo
 		</p>
 		<a
 			href="https://github.com/aangwijaya"

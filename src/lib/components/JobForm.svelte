@@ -27,6 +27,7 @@
 		keyFromLabel,
 		sessionsNote,
 		spokenHint,
+		remapRowErrors,
 		suggestionToKeep,
 		validateJob,
 		type FieldErrors,
@@ -192,8 +193,9 @@
 	}
 
 	function remove(i: number) {
-		if (rows.length > RUBRIC_MIN) rows.splice(i, 1);
-		errors = {};
+		if (rows.length <= RUBRIC_MIN) return;
+		rows.splice(i, 1);
+		errors = remapRowErrors(errors, (j) => (j === i ? null : j > i ? j - 1 : j));
 	}
 
 	async function move(i: number, by: -1 | 1) {
@@ -201,8 +203,8 @@
 		if (to < 0 || to >= rows.length) return;
 		const [row] = rows.splice(i, 1);
 		rows.splice(to, 0, row);
-		// Errors are keyed by index, so they no longer point at the right row.
-		errors = {};
+		// Row errors are keyed by index: the two rows swap places, so their errors swap too.
+		errors = remapRowErrors(errors, (j) => (j === i ? to : j === to ? i : j));
 		await tick();
 		// Keep focus on the same button of the moved row, or on its other one at an end.
 		const ids = [`move-${row.uid}-${by}`, `move-${row.uid}-${-by}`];
@@ -424,7 +426,14 @@
 		<div class="mt-5">
 			<span class="mb-1.5 block font-medium text-body">{COPY.status}</span>
 			<input type="hidden" name="status" value={status} />
-			<SegmentedControl mode="radio" label={COPY.status} options={STATUSES} bind:value={status} />
+			<SegmentedControl
+				mode="radio"
+				label={COPY.status}
+				options={STATUSES}
+				bind:value={status}
+				invalid={Boolean(errors.status)}
+				describedby={describedBy('status')}
+			/>
 			<p class="mt-1.5 text-caption text-helper">{COPY.statusHint}</p>
 			{@render fieldError('status')}
 		</div>
