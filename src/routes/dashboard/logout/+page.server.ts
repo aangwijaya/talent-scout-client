@@ -1,15 +1,15 @@
 import { redirect } from '@sveltejs/kit';
-import { LOGIN_PATH } from '$lib/server/guards';
 import { clearSessionCookie } from '$lib/server/session';
 import type { Actions, PageServerLoad } from './$types';
 
+// Signing out ends on `/`: the landing on the public demo, the sign-in page elsewhere.
 export const load: PageServerLoad = () => {
-	redirect(303, LOGIN_PATH);
+	redirect(303, '/');
 };
 
 export const actions: Actions = {
 	default: ({ cookies }) => {
 		clearSessionCookie(cookies);
-		redirect(303, LOGIN_PATH);
+		redirect(303, '/');
 	}
 };

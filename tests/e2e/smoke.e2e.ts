@@ -352,21 +352,100 @@ test.describe('public demo', () => {
 		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
 	});
 
-	test('a visitor without a session sees the landing and reaches sign-in from it', async ({
-		page
-	}) => {
+	const HERO = 'A 15-minute first interview for every applicant, scored against your rubric.';
+
+	/** Opens the sign-in dialog from the top bar, as a visitor on the landing. */
+	async function openSignIn(page: Page) {
 		await page.goto(`${base}/`);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(HERO);
+		const link = page.getByRole('banner').getByRole('link', { name: 'Sign in' });
+		await expect(link).toHaveAttribute('href', '/dashboard/login');
+		await link.click();
+		const dialog = page.getByRole('dialog', { name: 'Sign in' });
+		await expect(dialog).toBeVisible();
+		return { link, dialog };
+	}
+
+	test('a visitor signs in from the dialog on the landing and lands on Jobs', async ({ page }) => {
+		const { dialog } = await openSignIn(page);
 		await expect(page).toHaveURL(`${base}/`);
-		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-			'A 15-minute first interview for every applicant, scored against your rubric.'
-		);
 		await expect(page.getByRole('link', { name: 'Apply to the demo job' })).toHaveAttribute(
 			'href',
 			`/apply/${JOB_ID}`
 		);
-		await page.getByRole('banner').getByRole('link', { name: 'Sign in' }).click();
-		await expect(page).toHaveURL(`${base}/dashboard/login`);
-		await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+		const field = dialog.getByLabel('Password', { exact: true });
+		await expect(field).toBeFocused();
+		await expect(dialog.getByTestId('demo-password')).toHaveText(PASSWORD);
+		await expect(dialog.getByRole('button', { name: 'Copy demo password' })).toBeVisible();
+
+		await field.fill(PASSWORD);
+		await dialog.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
+		await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden');
+	});
+
+	test('a wrong password shows the error in the dialog and stays on /', async ({ page }) => {
+		const { dialog } = await openSignIn(page);
+		await dialog.getByLabel('Password', { exact: true }).fill('not-the-password');
+		await dialog.getByRole('button', { name: 'Sign in' }).click();
+		await expect(dialog.getByRole('alert')).toHaveText('That password is not correct.');
+		await expect(dialog.getByLabel('Password', { exact: true })).toHaveAttribute(
+			'aria-invalid',
+			'true'
+		);
+		await expect(page).toHaveURL(`${base}/`);
+	});
+
+	test('the dialog closes on Esc, Close and the backdrop, and gives focus back', async ({
+		page
+	}) => {
+		const { link, dialog } = await openSignIn(page);
+		await expect(page.locator('html')).toHaveCSS('overflow', 'hidden');
+		await page.keyboard.press('Escape');
+		await expect(dialog).toBeHidden();
+		await expect(link).toBeFocused();
+
+		await link.click();
+		await dialog.getByRole('button', { name: 'Close' }).click();
+		await expect(dialog).toBeHidden();
+		await expect(link).toBeFocused();
+
+		await link.click();
+		await page.mouse.click(5, 5);
+		await expect(dialog).toBeHidden();
+		await expect(page).toHaveURL(`${base}/`);
+	});
+
+	test('on a phone the dialog sits at the top with 16px gutters', async ({ page }) => {
+		await page.setViewportSize({ width: 375, height: 667 });
+		const { dialog } = await openSignIn(page);
+		const box = await dialog.boundingBox();
+		expect(box).toMatchObject({ x: 16, y: 24, width: 375 - 32 });
+	});
+
+	test('a Ctrl-click on "Sign in" still follows the link', async ({ page, context }) => {
+		await page.goto(`${base}/`);
+		const opened = context.waitForEvent('page');
+		await page
+			.getByRole('banner')
+			.getByRole('link', { name: 'Sign in' })
+			.click({ modifiers: ['ControlOrMeta'] });
+		const tab = await opened;
+		await tab.waitForLoadState();
+		expect(new URL(tab.url()).pathname).toBe('/dashboard/login');
+		await expect(page.getByRole('dialog')).toBeHidden();
+	});
+
+	test('signing out returns to the landing', async ({ page }) => {
+		const { dialog } = await openSignIn(page);
+		await dialog.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await dialog.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+
+		await page.getByRole('button', { name: 'Log out' }).click();
+		await expect(page).toHaveURL(`${base}/`);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(HERO);
 	});
 
 	for (const width of [390, 1280]) {
