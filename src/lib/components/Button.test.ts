@@ -36,6 +36,20 @@ describe('Button', () => {
 		expect(t).toContain('text-muted');
 	});
 
+	it('draws the brand ghost variant in brand-strong without a border or fill', () => {
+		const t = tag({ variant: 'ghost-brand' });
+		expect(t).toContain('border-transparent');
+		expect(t).toContain('bg-transparent');
+		expect(t).toContain('text-brand-strong');
+		expect(t).not.toMatch(/\stext-muted\b/);
+	});
+
+	it('makes cta the 48px landing action', () => {
+		const t = tag({ size: 'cta' });
+		expect(t).toContain('h-12');
+		expect(t).not.toContain('h-10');
+	});
+
 	it('makes lg the 52px main action with 16px 700 text', () => {
 		const t = tag({ size: 'lg' });
 		expect(t).toContain('h-13');

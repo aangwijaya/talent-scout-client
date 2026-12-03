@@ -9,6 +9,11 @@ export const variables = defineEnvVars({
 		description: 'Sent as `X-BFF-Secret` so the Go API trusts the forwarded applicant IP',
 		schema: (value) => value
 	},
+	DEMO_JOB_ID: {
+		description:
+			'Public demo only: the job the landing page links to as "Apply to the demo job". Empty or unset hides that card',
+		schema: (value) => value
+	},
 	DEMO_PASSWORD: {
 		description:
 			'Public demo only: shown on the login page and turns on the apply-page notice. Display only; sign-in still checks the Go API',

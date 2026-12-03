@@ -1,3 +1,4 @@
+import { PLAIN_NAMES } from '$lib/components/graph-copy';
 import { formatCount } from '$lib/components/graph-layout';
 import { formatCost } from '$lib/components/review';
 import type { RunEvent } from '$lib/events';
@@ -12,22 +13,20 @@ export function runHeader(state: RunState) {
 	};
 }
 
-const nodeName = (id: string) => id.replaceAll('_', ' ');
-
 /**
- * What the live region says for an event: node starts, failures and retries, and the run's end.
+ * What the live region says for an event: step starts, failures and retries, and the run's end.
  * Everything else (deltas, edges, checks) is too chatty for a screen reader, so it returns null.
  */
 export function announcement(event: RunEvent): string | null {
 	switch (event.event) {
 		case 'node.started':
-			return `${nodeName(event.node_id)} started`;
+			return `${PLAIN_NAMES[event.node_id]} started`;
 		case 'node.failed':
-			return `${nodeName(event.node_id)} failed${event.data.will_retry ? ', retrying' : ''}`;
+			return `${PLAIN_NAMES[event.node_id]} failed${event.data.will_retry ? ', trying again' : ''}`;
 		case 'loop.retry':
-			return `${nodeName(event.node_id)} retry, attempt ${event.data.attempt} of ${event.data.max_attempts}`;
+			return `${PLAIN_NAMES[event.node_id]} runs again, attempt ${event.data.attempt} of ${event.data.max_attempts}`;
 		case 'run.completed':
-			return 'Run completed';
+			return 'Run finished';
 		case 'run.failed':
 			return 'Run failed';
 		default:

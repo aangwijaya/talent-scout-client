@@ -3,7 +3,8 @@
 import type { JobStatus, JobUpdateRequest, RubricCriterion } from '$lib/server/api/types';
 
 export const JOB_LIMIT = 20;
-export const LIMIT_MESSAGE = 'The demo holds 20 jobs. Edit or close one instead.';
+export const LIMIT_MESSAGE =
+	"You've reached the limit of 20 jobs. Edit an existing job instead of creating a new one.";
 export const DESCRIPTION_MAX = 12_000;
 export const RUBRIC_MIN = 3;
 export const RUBRIC_MAX = 6;

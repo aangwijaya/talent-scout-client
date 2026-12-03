@@ -17,12 +17,23 @@ describe('AnswerPlayer', () => {
 		const body = player('available');
 		expect(body).toMatch(/<audio[^>]*preload="none"/);
 		expect(body).toMatch(/<audio[^>]*src="\/rec\/a1\/audio"/);
-		expect(body).toMatch(/<button[^>]*aria-label="Play answer 2"/);
+		expect(body).toMatch(/<button[^>]*aria-label="Play answer, 42 seconds"/);
 		expect(body).toMatch(/<input[^>]*type="range"/);
 		expect(body).toMatch(/<input[^>]*aria-label="Answer 2 position"/);
 		expect(body).toMatch(/<input[^>]*aria-valuetext="0:00 of 0:42"/);
 		expect(body).toContain('0:00 / 0:42');
 		expect(body).not.toContain('Recording deleted');
+	});
+
+	it('names the duration in words in the play label, and leaves it out when unknown', () => {
+		const label = (duration_ms: number) =>
+			render(AnswerPlayer, {
+				props: { src: '/a', audio: { ...audio('available'), duration_ms }, number: 1 }
+			}).body.match(/<button[^>]*aria-label="([^"]*)"/)?.[1];
+		expect(label(72_000)).toBe('Play answer, 1 minute 12 seconds');
+		expect(label(120_400)).toBe('Play answer, 2 minutes');
+		expect(label(1_000)).toBe('Play answer, 1 second');
+		expect(label(0)).toBe('Play answer');
 	});
 
 	it('renders a deleted recording as a note, without a player', () => {

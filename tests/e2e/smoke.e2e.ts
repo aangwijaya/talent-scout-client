@@ -154,8 +154,46 @@ test('apply, finish the screening chat, then review the application', async ({ p
 
 	await test.step('replay the run up to the authenticity node', async () => {
 		await page.goto(`/dashboard/runs/${SUCCEEDED_RUN_ID}`);
-		const node = page.getByRole('button', { name: /^Authenticity\b/ });
-		await expect(node).toHaveAttribute('aria-label', 'Authenticity, AI step, Passed');
+		// A graph node on desktop, a Steps row on phones: the same plain name, kind and status.
+		// Event rows start with the same plain names, so match the whole label.
+		const node = page.getByRole('button', {
+			name: 'Check authenticity, AI step, Passed',
+			exact: true
+		});
+		await expect(node).toBeVisible();
+		await expect(page.getByRole('radiogroup', { name: 'View mode' })).toBeVisible();
+		await expectNoHorizontalScroll(page);
+	});
+
+	await test.step('on phones, the Steps list expands a step and What happened shows all', async () => {
+		if ((page.viewportSize()?.width ?? 1280) >= 640) {
+			// Desktop: the graph is scaled to fit, never above 100%, and the page never scrolls sideways.
+			await expect(page.getByRole('region', { name: /Graph of the run/ })).toBeVisible();
+			return;
+		}
+		const row = page.getByRole('button', { name: /^Score answers, AI step, / });
+		const box = await row.boundingBox();
+		expect(box?.height ?? 0).toBeGreaterThanOrEqual(56);
+		await expect(row).toHaveAttribute('aria-expanded', 'false');
+		await row.click();
+		await expect(row).toHaveAttribute('aria-expanded', 'true');
+		await expect(page.getByText('Rates each criterion from 1 to 5')).toBeVisible();
+
+		const events = page.locator('section[aria-labelledby="events-title"] ol > li');
+		await expect(events).toHaveCount(5);
+		const showAll = page.getByRole('button', { name: /^Show all \d+ events$/ });
+		expect((await showAll.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+		await showAll.click();
+		expect(await events.count()).toBeGreaterThan(5);
+
+		// Tapping an event opens its step's row, since phones have no detail panel.
+		await events.getByRole('button').filter({ hasText: 'Check evidence passed' }).first().click();
+		const evidence = page.getByRole('button', { name: /^Check evidence, Code check, / });
+		await expect(evidence).toHaveAttribute('aria-expanded', 'true');
+		await expect(evidence).toBeFocused();
+		await expectNoHorizontalScroll(page);
+		await page.setViewportSize({ width: 390, height: 844 });
+		await expectNoHorizontalScroll(page);
 	});
 });
 
@@ -168,10 +206,12 @@ test('a voice application: play a spoken answer and read the Spoken English card
 	await expect(page).toHaveURL(new RegExp(`/dashboard/applications/${VOICE_APPLICATION_ID}$`));
 
 	await expect(page.getByText('Chose to type')).toBeVisible();
-	const play = page.getByRole('button', { name: 'Play answer 1' });
+	const play = page.getByRole('button', { name: 'Play answer, 42 seconds', exact: true });
 	await play.focus();
 	await page.keyboard.press('Enter');
-	await expect(page.getByRole('button', { name: 'Pause answer 1' })).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: 'Pause answer, 42 seconds', exact: true })
+	).toBeVisible();
 	await expect(page.getByRole('slider', { name: 'Answer 1 position' })).toHaveAttribute(
 		'aria-valuetext',
 		/ of 0:42$/
@@ -184,6 +224,54 @@ test('a voice application: play a spoken answer and read the Spoken English card
 	await expect(card).toContainText('132 wpm');
 	await expect(card).toContainText('1 spoken, 1 typed · English');
 	await expect(card).toContainText("It doesn't change the scores and never rejects anyone.");
+});
+
+test('review page: tabs by keyboard, jump focuses the message, no nested scroll box', async ({
+	page,
+	isMobile
+}) => {
+	await page.goto(`/dashboard/applications/${REVIEW_APPLICATION_ID}`);
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(page).toHaveURL(new RegExp(`/dashboard/applications/${REVIEW_APPLICATION_ID}$`));
+	await expect(page.getByRole('button', { name: 'Shortlist' })).toBeVisible();
+
+	const transcriptTab = page.getByRole('tab', { name: 'Transcript' });
+	const scoresTab = page.getByRole('tab', { name: /^Scores/ });
+	if (isMobile) {
+		for (const target of [
+			page.getByRole('link', { name: 'CV (PDF)' }),
+			page.getByRole('link', { name: 'Graph run' }),
+			transcriptTab
+		]) {
+			const box = await target.boundingBox();
+			expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+		}
+		await transcriptTab.focus();
+		await page.keyboard.press('ArrowRight');
+		await expect(scoresTab).toHaveAttribute('aria-selected', 'true');
+		await expect(scoresTab).toBeFocused();
+		await expectNoHorizontalScroll(page);
+	} else {
+		await expect(scoresTab).toBeHidden();
+	}
+
+	const jump = page.getByRole('link', { name: 'Jump to message →' }).first();
+	const id = (await jump.getAttribute('href'))?.slice(1) ?? '';
+	await jump.click();
+	if (isMobile) await expect(transcriptTab).toHaveAttribute('aria-selected', 'true');
+	await expect(page.locator(`[id="${id}"]`)).toBeFocused();
+
+	const nested = await page
+		.locator('#panel-transcript')
+		.evaluate((panel) =>
+			[panel, ...panel.querySelectorAll('*')].some(
+				(el) =>
+					['auto', 'scroll'].includes(getComputedStyle(el).overflowY) &&
+					el.scrollHeight > el.clientHeight
+			)
+		);
+	expect(nested).toBe(false);
 });
 
 test('at tablet width the jobs and applicants pages do not scroll sideways', async ({ page }) => {
@@ -221,7 +309,7 @@ test.describe('public demo', () => {
 		const port = DEMO_PORT + test.info().parallelIndex;
 		base = `http://localhost:${port}`;
 		server = spawn('pnpm', ['preview', '--port', String(port), '--strictPort'], {
-			env: { ...process.env, USE_MOCK: 'true', DEMO_PASSWORD: PASSWORD },
+			env: { ...process.env, USE_MOCK: 'true', DEMO_PASSWORD: PASSWORD, DEMO_JOB_ID: JOB_ID },
 			stdio: 'ignore',
 			detached: true
 		});
@@ -245,10 +333,9 @@ test.describe('public demo', () => {
 
 	test('a fresh visitor signs in with the shown demo password', async ({ page, context }) => {
 		await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
-		await page.goto(`${base}/`);
-		await expect(page).toHaveURL(/\/dashboard\/login/);
+		await page.goto(`${base}/dashboard/login`);
 
-		const card = page.getByRole('region', { name: 'Demo access' });
+		const card = page.getByRole('status').filter({ hasText: 'Demo access' });
 		await expect(card).toContainText('This is a public demo. Sign in with the password below.');
 		const shown = await card.getByTestId('demo-password').innerText();
 		expect(shown).toBe(PASSWORD);
@@ -262,6 +349,56 @@ test.describe('public demo', () => {
 		await page.getByLabel('Password', { exact: true }).fill(shown);
 		await page.getByRole('button', { name: 'Sign in' }).click();
 		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
+	});
+
+	test('a visitor without a session sees the landing and reaches sign-in from it', async ({
+		page
+	}) => {
+		await page.goto(`${base}/`);
+		await expect(page).toHaveURL(`${base}/`);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+			'A 15-minute first interview for every applicant, scored against your rubric.'
+		);
+		await expect(page.getByRole('link', { name: 'Apply to the demo job' })).toHaveAttribute(
+			'href',
+			`/apply/${JOB_ID}`
+		);
+		await page.getByRole('banner').getByRole('link', { name: 'Sign in' }).click();
+		await expect(page).toHaveURL(`${base}/dashboard/login`);
+		await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+	});
+
+	for (const width of [390, 1280]) {
+		test(`the landing fits ${width}px without sideways scroll, with 44px targets on touch`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height: 900 });
+			await page.goto(`${base}/`);
+			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+			await expectNoHorizontalScroll(page);
+
+			const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+			if (!touch) return;
+			const targets = page.locator('a:visible, button:visible');
+			const count = await targets.count();
+			expect(count).toBeGreaterThan(0);
+			for (let i = 0; i < count; i++) {
+				const box = await targets.nth(i).boundingBox();
+				const name = await targets.nth(i).innerText();
+				expect(Math.min(box?.width ?? 0, box?.height ?? 0), name).toBeGreaterThanOrEqual(44);
+			}
+		});
+	}
+
+	test('a signed-in recruiter at / lands on Jobs', async ({ page }) => {
+		await page.goto(`${base}/dashboard/login`);
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+
+		await page.goto(`${base}/`);
+		await expect(page).toHaveURL(`${base}/dashboard/jobs`);
 		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
 	});
 

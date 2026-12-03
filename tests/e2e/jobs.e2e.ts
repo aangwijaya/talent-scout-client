@@ -65,7 +65,10 @@ test('create a job with an edited AI suggestion, then see it listed and on its a
 
 	await page.locator('#field-rubric-0-label').fill('Product thinking');
 	await expect(page.locator('#field-rubric-0-key')).toHaveValue('product_sense');
-	await page.locator('#field-rubric-0-weight').getByRole('button', { name: '×3' }).click();
+	await page
+		.getByRole('radiogroup', { name: 'Weight for Product thinking' })
+		.getByRole('radio', { name: 'High' })
+		.click();
 	await page.getByRole('button', { name: 'Create job' }).click();
 
 	await expect(page).toHaveURL(/\/dashboard\/jobs\/[^/]+\?saved=created$/);
@@ -89,7 +92,7 @@ test('the AI hint turns on spoken English, and the job and apply pages say so', 
 }) => {
 	await setup(page, request, { count: 1, suggest_spoken: true });
 	await newJob(page);
-	const spoken = page.getByRole('switch', { name: 'Spoken English interview' });
+	const spoken = page.getByRole('checkbox', { name: 'Spoken English interview' });
 	await expect(spoken).not.toBeChecked();
 
 	await page.getByRole('button', { name: 'Suggest with AI' }).click();
@@ -103,7 +106,7 @@ test('the AI hint turns on spoken English, and the job and apply pages say so', 
 	await expect(hint).toHaveCount(0);
 	await expect(page.getByText('Up to 2 minutes per answer')).toBeVisible();
 
-	// Keyboard: Space toggles the focused switch, and it shows the focus ring.
+	// Keyboard: Space toggles the focused checkbox.
 	await spoken.focus();
 	await page.keyboard.press('Space');
 	await expect(spoken).not.toBeChecked();
@@ -128,7 +131,7 @@ test('turning the switch on by hand hides the AI hint', async ({ page, request }
 	await newJob(page);
 	await page.getByRole('button', { name: 'Suggest with AI' }).click();
 	await expect(page.getByText('AI suggests turning this on.')).toBeVisible();
-	await page.getByRole('switch', { name: 'Spoken English interview' }).check();
+	await page.getByRole('checkbox', { name: 'Spoken English interview' }).check();
 	await expect(page.getByText('AI suggests turning this on.')).toHaveCount(0);
 });
 
@@ -138,7 +141,7 @@ test('a suggestion made while the switch is on leaves no hint for later', async 
 }) => {
 	await setup(page, request, { count: 1, suggest_spoken: true });
 	await newJob(page);
-	const spoken = page.getByRole('switch', { name: 'Spoken English interview' });
+	const spoken = page.getByRole('checkbox', { name: 'Spoken English interview' });
 	await spoken.check();
 	await page.getByRole('button', { name: 'Suggest with AI' }).click();
 	await expect(page.getByText('Suggested by AI from your description.')).toBeVisible();
@@ -158,7 +161,7 @@ test('editing a job with applicants sends the switch and notes the sent intervie
 			'Changing this applies to invites sent after you save. The 1 interview already sent keeps its mode.'
 		)
 	).toBeVisible();
-	await page.getByRole('switch', { name: 'Spoken English interview' }).check();
+	await page.getByRole('checkbox', { name: 'Spoken English interview' }).check();
 	await page.getByRole('button', { name: 'Save changes' }).click();
 	await expect(page).toHaveURL(`/dashboard/jobs/${SEED_JOB_ID}?saved=updated`);
 	const { lastPatch } = await editorState(request);
@@ -207,6 +210,25 @@ test('edit a job with applicants: the rubric is locked and the title change save
 	expectOnlyJobFields(lastPatch);
 });
 
+// The same selectors as the edit step in `integration.int.ts`, which only runs against Go in CI.
+test('closing a job through the Status radio shows Closed in the header', async ({
+	page,
+	request
+}) => {
+	await setup(page, request, { count: 1 });
+	await page.goto(`/dashboard/jobs/${SEED_JOB_ID}/edit`);
+	const closed = page.getByRole('radio', { name: 'Closed' });
+	await closed.click();
+	await expect(closed).toBeChecked();
+	await page.getByRole('button', { name: 'Save changes' }).click();
+
+	await expect(page).toHaveURL(`/dashboard/jobs/${SEED_JOB_ID}?saved=updated`);
+	const { lastPatch } = await editorState(request);
+	expect(lastPatch).toMatchObject({ status: 'closed' });
+	await page.reload();
+	await expect(page.locator('header').getByText('Closed', { exact: true })).toBeVisible();
+});
+
 test('a used-up suggestion limit shows the wait and keeps the criteria', async ({
 	page,
 	request
@@ -216,15 +238,15 @@ test('a used-up suggestion limit shows the wait and keeps the criteria', async (
 	await page.locator('#field-rubric-0-label').fill('Keep me');
 	await expect(page.locator('#field-rubric-0-key')).toHaveValue('keep_me');
 
-	page.once('dialog', (dialog) => void dialog.accept());
 	await page.getByRole('button', { name: 'Suggest with AI' }).click();
+	await page.getByRole('button', { name: 'Replace', exact: true }).click();
 	await expect(page.getByRole('alert')).toContainText(
 		'Suggestions are used up for this hour. Try again in 3 min'
 	);
 	await expect(page.locator('#field-rubric-0-label')).toHaveValue('Keep me');
 });
 
-test('suggesting over existing criteria asks first, and cancelling keeps them', async ({
+test('suggesting over existing criteria asks inline first, and Keep mine keeps them', async ({
 	page,
 	request
 }) => {
@@ -234,13 +256,19 @@ test('suggesting over existing criteria asks first, and cancelling keeps them', 
 	await expect(page.locator('#field-rubric-0-label')).toHaveValue('Product sense');
 	await page.locator('#field-rubric-0-label').fill('Keep me');
 
-	const asked = page.waitForEvent('dialog');
-	const click = page.getByRole('button', { name: 'Suggest with AI' }).click();
-	const dialog = await asked;
-	expect(dialog.type()).toBe('confirm');
-	expect(dialog.message()).toBe('Replace the current criteria with a new suggestion?');
-	await dialog.dismiss();
-	await click;
+	let dialogs = 0;
+	page.on('dialog', (dialog) => {
+		dialogs += 1;
+		void dialog.dismiss();
+	});
+	await page.getByRole('button', { name: 'Suggest with AI' }).click();
+	await expect(
+		page.getByText(
+			/^Replace your \d criteria with a new suggestion\? Your edits to them will be lost\.$/
+		)
+	).toBeVisible();
+	await page.getByRole('button', { name: 'Keep mine' }).click();
+	expect(dialogs).toBe(0);
 
 	await expect(page.getByRole('button', { name: 'Suggest with AI' })).toBeEnabled();
 	await expect(page.locator('#field-rubric-0-label')).toHaveValue('Keep me');
@@ -256,8 +284,8 @@ test('a session that ends before Suggest keeps the form and offers sign-in in a 
 	await page.locator('#field-rubric-0-label').fill('Keep me');
 	await context.clearCookies();
 
-	page.once('dialog', (dialog) => void dialog.accept());
 	await page.getByRole('button', { name: 'Suggest with AI' }).click();
+	await page.getByRole('button', { name: 'Replace', exact: true }).click();
 	await expect(page.getByRole('alert')).toContainText(
 		'Your session ended. Sign in again in a new tab, then try Suggest again.'
 	);
@@ -274,9 +302,35 @@ test('a session that ends before Suggest keeps the form and offers sign-in in a 
 	);
 });
 
-test('at 20 jobs "New job" is disabled', async ({ page, request }) => {
+test('at 20 jobs a limit notice replaces "New job"', async ({ page, request }) => {
 	await setup(page, request, { count: 20 });
-	await expect(page.getByRole('button', { name: 'New job' })).toBeDisabled();
+	await expect(page.getByText('20 of 20 jobs', { exact: false })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'New job' })).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'New job' })).toHaveCount(0);
-	await expect(page.getByText('The demo holds 20 jobs. Edit or close one instead.')).toBeVisible();
+	await expect(
+		page.getByText(
+			"You've reached the limit of 20 jobs. Edit an existing job instead of creating a new one."
+		)
+	).toBeVisible();
+});
+
+test('the recruiter list pages do not overflow sideways at 390px', async ({ page, request }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await setup(page, request, { count: 20 });
+	const overflow = () =>
+		page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		);
+	for (const path of [
+		'/dashboard/jobs',
+		'/dashboard/jobs/new',
+		`/dashboard/jobs/${SEED_JOB_ID}`,
+		`/dashboard/jobs/${SEED_JOB_ID}/edit`
+	]) {
+		await page.goto(path);
+		expect(await overflow(), path).toBeLessThanOrEqual(0);
+	}
+	await page.context().clearCookies();
+	await page.goto('/dashboard/login');
+	expect(await overflow(), 'login').toBeLessThanOrEqual(0);
 });

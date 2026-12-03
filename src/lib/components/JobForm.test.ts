@@ -27,28 +27,34 @@ const CAPTION = 'Up to 2 minutes per answer, 20 minutes per interview.';
 const NOTE = 'Changing this applies to invites sent after you save.';
 
 describe('JobForm spoken English switch', () => {
-	it('is a real checkbox with role="switch", off by default for a new job', () => {
+	it('is a plain checkbox row on an ai-tint panel, off by default for a new job', () => {
 		const html = body({ initial: values(false) });
 		const input = switchTag(html);
 		expect(input).toContain('type="checkbox"');
-		expect(input).toContain('role="switch"');
+		expect(input).not.toContain('role="switch"');
 		expect(input).not.toMatch(/\schecked/);
+		expect(html).toMatch(/<label[^>]*bg-ai-tint[^>]*>[\s\S]*name="spoken_english_required"/);
 		expect(html).toContain('Spoken English interview');
-		expect(html).not.toContain(CAPTION);
+		expect(html).toMatch(/text-ai-text[^>]*>[^<]*Up to 2 minutes per answer/);
 	});
 
-	it('has a 44px target under a finger and a visible focus ring', () => {
-		const html = body({ initial: values(false) });
-		const control = html.match(/<label[^>]*touch:size-11[^>]*>([\s\S]*?)<\/label>/)?.[1] ?? '';
-		expect(switchTag(control)).toContain('size-full');
-		expect(control).toContain('group-has-focus-visible:ring-2');
-		expect(control).toContain('group-has-focus-visible:ring-focus');
-	});
-
-	it('starts on, with the limits caption, when the job has it on', () => {
+	it('starts checked when the job has it on', () => {
 		const html = body({ initial: values(true) });
 		expect(switchTag(html)).toMatch(/\schecked/);
 		expect(html).toContain(CAPTION);
+	});
+
+	it('puts Write | Preview and Open | Closed in SegmentedControls', () => {
+		const html = body({ initial: values(false) });
+		expect(html).toMatch(/role="tablist" aria-label="Description"/);
+		expect(html).toMatch(/role="radiogroup" aria-label="Status"/);
+		expect(html).toMatch(/<input type="hidden" name="status" value="open"/);
+	});
+
+	it('uses the ai button for Suggest and a sticky bottom bar', () => {
+		const html = body({ initial: values(false) });
+		expect(html).toMatch(/<button[^>]*bg-ai-tint[^>]*>[\s\S]*?Suggest with AI/);
+		expect(html).toMatch(/sticky bottom-0[^"]*border-t border-line bg-card|bg-card[^"]*sticky/);
 	});
 
 	it('shows the sessions note on edit only when the job has applications', () => {

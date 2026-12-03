@@ -248,8 +248,8 @@ Shared components live in `src/lib/components`. A page never rebuilds one by han
   | neutral | `subtle` | `info` in `muted` |
   | ai | `ai-tint` | `sparkles` |
 
-  - An optional action button sits at the end.
-  - Errors use `role="alert"`; the others use `role="status"`.
+  - An optional action button sits at the end; while its work runs it shows `loading` (spinner, `aria-busy`, disabled).
+  - Errors use `role="alert"`; the others use `role="status"`. A warning that needs attention now (connection lost) can be `role="alert"` too. One live region per message: never wrap a Notice in another.
   - A closed job is a **neutral** Notice, not an error.
 - **SegmentedControl** (replaces Write/Preview, the review tabs, Live/Replay and the rubric weight).
   - `subtle` pill track with 4px padding.
@@ -283,10 +283,12 @@ Shared components live in `src/lib/components`. A page never rebuilds one by han
   - Card with an `ai-tint` header strip, a `sparkles` icon, and the badge "Advisory · doesn't change the score".
   - Plain-language reasons. Machine numbers stay in sans, except durations and costs.
 - **Graph node** (`@xyflow/svelte` custom node).
-  - 200×64px, `rounded-panel`, colors per §2.2, `shadow-card`.
-  - Content: status icon, plain-language name (`text-body-sm` 600, e.g. "Interviewer"), and a type chip.
-  - Type chip: LLM nodes use an `ai` chip "AI step"; code nodes use a `subtle` chip "Code check" with a dashed `line-strong` node border; the human gate uses `user-check`.
-  - Technical id and model: `font-mono` 12px in `muted`, truncated, also in NodeDetail.
+  - 200×64px, `rounded-panel`, colors per §2.2, `shadow-card`; code nodes have a dashed border. Fixed positions; the whole graph scales (below).
+  - **Plain names** (`src/lib/components/graph-copy.ts`), used everywhere: nodes, NodeDetail, event sentences, Notices, the screen-reader announcements. Plan interview (`planner`), Check plan (`plan_check`), Ask questions (`interviewer`), Judge answer (`judge`), Pick next step (`guard`), Score answers (`scorer`), Check evidence (`evidence_check`), Check authenticity (`authenticity`), Spoken English (`fluency`), Your decision (`recruiter_gate`).
+  - **Tag** on the top edge (top −10px, left 12px, 18px tall, 12px 600, radius 6): "AI step" (`ai-tint` fill, `ai` border, `ai-text`), "Code check" (`card` fill, `line-strong` border, `muted`), "Your step" (`wash` fill, `brand-strong` border and text).
+  - **Row 1:** the 16px status icon in the role's `-text`, then the plain name (`text-body-sm` 600 `ink`, truncated).
+  - **Row 2** (12px): the status label (600, role `-text`), " · ", then the id in mono (`body` on tints, `muted` on idle). The model is shown in NodeDetail only.
+  - The retry badge `×2` sits top right. `aria-label`: "Plain name, Tag, Status".
 - **Graph edge.**
   - Untaken: `line-strong` 1.5px. Taken: `brand-strong` 2px. Latest `edge.traversed`: `brand-strong` 3px with the 600ms dash animation (off under reduced motion).
   - Retry paths: dashed 6 4, `warning` until taken.
@@ -308,9 +310,16 @@ Shared components live in `src/lib/components`. A page never rebuilds one by han
 
 The approved mockups for each node are the visual reference; this section is the written contract.
 
-- **Landing** (`/`, node K-R6).
-  - A public page: hero (`text-hero`, one primary "Try the demo" and a neutral "Sign in"), how it works in 3 steps, the human-in-the-loop promise, and one full-bleed `ink` banner near the end.
-  - Signed-in recruiters are redirected to `/dashboard/jobs`.
+- **Landing (`/`)** (node K-R6). A portfolio page for people looking at the project and its live demo, not a SaaS marketing page.
+  - **Demo-mode rule:** the landing renders only on the public demo (`DEMO_PASSWORD` set). A signed-in recruiter, and every visitor when `DEMO_PASSWORD` is empty, get a 303 to `/dashboard/jobs`. The demo password is never shown here, only on the sign-in page.
+  - `canvas` page, content max 1120px (40px gutters, 16px on phones), sections 96px apart (56px on phones).
+  - **Top bar:** 56px `card` with a `line` bottom border: Logo, and "Sign in" (primary) on the right.
+  - **Hero** (`wash` band): the `brand-strong` line "A portfolio project · live demo", the h1 (800, 50px / 34px), one sentence, "Try the demo ↓" (primary 48px, `#demo`) and "How it's built ↓" (ghost `brand-strong`, `#built`). Beside it, a decorative (`aria-hidden`) figure: an AI question, an answer with the quoted part in a `highlight` `<mark>`, and a score card; its `figcaption` is the text equivalent.
+  - **Try the demo** (`#demo`): the page's only `ink` block (24px radius), white `wash` text and two white cards: "As an applicant" (only when `DEMO_JOB_ID` is set; the apply page's demo notice and "Apply to the demo job") and "As the recruiter" ("Sign in"), then the one-job note.
+  - **What a review looks like** (`#sample`): a decorative sample review panel with three `ink` pins, and a numbered `<ol>` of notes that carries the same information as text.
+  - **How it's built** (`#built`): a decorative run graph excerpt in the K-R5 node look (static markup, never `@xyflow/svelte`); on phones a five-row step list instead. Then four `<ul>` items (2px `ink` top rule, h3) and a Human gate box with a `brand-strong` border.
+  - **The code:** two external repo link cards (new tab, `rel="noopener noreferrer"`).
+  - **Footer:** `line` top border, "Talent Scout · Built by Aang Wijaya Sakti", and a 44px "GitHub" link.
 - **Dashboard shell** (`/dashboard/*`).
   - A 56px `card` top bar with a `line` bottom border: Logo on the left (it links to Jobs; no separate Jobs pill), Log out (ghost) on the right.
   - Content max 1200px, 24px padding, PageHeader, then content cards.
@@ -348,10 +357,15 @@ The approved mockups for each node are the visual reference; this section is the
     - Typing signals read in plain words: "Mostly pasted: 120 characters pasted, 30 typed, in 12 s".
 - **Live graph** (`/dashboard/runs/[runId]`).
   - Full width, on a `canvas` background.
-  - Header: back link, "Graph run", StatusBadge, session, start time, cost and tokens in mono.
-  - Toolbar: a Live / Replay SegmentedControl and replay controls.
-  - The nine nodes keep the fixed three-row layout at 100% zoom on desktop. On screens under 1024px the graph uses `fitView` (no sideways scroll), and the EventList sits below.
-  - The 360px right panel holds NodeDetail and the EventList. Each event is a plain sentence ("Interviewer asked question 3") with the raw event name and `seq` in mono `muted` below it.
+  - **Header band** (`card`, `line` bottom border): the back link, then PageHeader with "Graph run", the short run id in mono and the run StatusBadge; one sentence on how to read the graph (a shorter one on phones); the meta line "Session · started · Cost · Tokens" with the values in mono.
+  - **Toolbar:** a Live / Replay SegmentedControl (radio, "View mode"; Live has an 8px `brand` dot and is disabled once the run has ended) and the replay controls (44px on touch and phones).
+  - **Notices:** connection lost is a warning Notice with Reconnect; a failed run is a danger Notice. In NodeDetail, a retry or a defaulted verdict is a warning Notice using the plain names.
+  - **Scale to fit:** the graph keeps its fixed layout and scales by `min(1, column width / 1072)`, at any width. The page never scrolls sideways.
+  - **Desktop:** the graph column, then the 360px right panel with NodeDetail (plain name, StatusBadge, mono "id · type · model", a one-sentence description, the fields) and "What happened". Each event is a plain sentence ("Ask questions started", "Interviewer asked question 3") with the raw event name, node id and `#seq` in mono `muted` below it; the EventList is the text alternative to the graph.
+  - **Phones (< 640px):** three cards on `canvas`, no nested scroll box.
+    - "Overview": the graph scaled to the card width, decorative (`aria-hidden`).
+    - "Steps": one button row per step in run order, ≥ 56px, with the status icon, plain name, "tag · id", StatusBadge and a chevron; `aria-expanded`; tapping expands that step's NodeDetail inline.
+    - "What happened": the 5 newest events and a full-width 44px "Show all N events" button.
 - **Apply form** (`/apply/[jobId]`).
   - **Header band (`wash`):** the Logo, "You're applying for", and the title (`text-display` on desktop, `text-heading` on phones).
   - **Voice notice:** for spoken-English jobs, an ai Notice "The interview is spoken, in English…".

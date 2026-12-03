@@ -10,6 +10,13 @@ const card = (authenticity: Authenticity | null) =>
 	render(AuthenticityCard, { props: { authenticity } }).body;
 
 describe('AuthenticityCard', () => {
+	it('names the region by a title that is not a heading inside <summary>', () => {
+		const body = card(null);
+		const summary = body.match(/<summary[\s\S]*?<\/summary>/)?.[0] ?? '';
+		expect(summary).toMatch(/id="authenticity-heading"[^>]*>Answer authenticity</);
+		expect(summary).not.toMatch(/<h\d/);
+	});
+
 	it('renders a likely concern with an amber border, reasons as text and the check time', () => {
 		const body = card({
 			level: 'likely',
@@ -45,5 +52,11 @@ describe('AuthenticityCard', () => {
 		expect(body).toContain('The check did not run or did not finish.');
 		expect(body).toContain(ADVISORY);
 		expect(body).not.toContain('Checked');
+	});
+
+	it('opens with the ai-tint advisory strip as a <details> summary', () => {
+		const body = card(null);
+		expect(body).toMatch(/<summary[^>]*bg-ai-tint/);
+		expect(body).toContain('Advisory · doesn’t change the score');
 	});
 });

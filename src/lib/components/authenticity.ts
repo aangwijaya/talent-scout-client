@@ -50,10 +50,11 @@ export function entryLine(entry: MessageEntry | null) {
 	const { pasted_chars: pasted, typed_chars: typed } = entry;
 	const seconds = Math.max(1, Math.round(entry.duration_ms / 1000));
 	const mostlyPasted = pasted > typed;
+	const chars = (count: number) => `${count} ${count === 1 ? 'character' : 'characters'}`;
 	return {
 		text: mostlyPasted
-			? `Pasted ${pasted} · typed ${typed} chars · ${seconds} s`
-			: `Typed ${typed} · pasted ${pasted} chars · ${seconds} s`,
+			? `Mostly pasted: ${chars(pasted)} pasted, ${typed} typed, in ${seconds} s`
+			: `Mostly typed: ${chars(typed)} typed, ${pasted} pasted, in ${seconds} s`,
 		label: `${pasted} characters pasted, ${typed} typed, in ${seconds} seconds`,
 		pasted: mostlyPasted
 	};

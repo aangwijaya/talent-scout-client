@@ -143,7 +143,7 @@ test('apply, screen, review, shortlist and watch the run against the real API', 
 	});
 
 	await test.step('the live graph replays to run.completed over the real SSE', async () => {
-		await recruiter.getByRole('link', { name: 'View graph run' }).click();
+		await recruiter.getByRole('link', { name: 'Graph run', exact: true }).click();
 		await expect(recruiter).toHaveURL(/\/dashboard\/runs\/[0-9a-f-]{36}/);
 		// A server without GET /graph-runs/{runId} (e.g. a stale contract.lock pin) lands on the
 		// route's error page; fail here with that message instead of an empty graph.
@@ -153,7 +153,7 @@ test('apply, screen, review, shortlist and watch the run against the real API', 
 			// The pinned server's graph has 10 nodes since fluency (S-V5); it is skipped in a text session.
 			await expect(graph.locator('.svelte-flow__node')).toHaveCount(10);
 			const events = recruiter.locator('section[aria-labelledby="events-title"]');
-			await expect(events.getByText('run.completed', { exact: true })).toBeVisible({
+			await expect(events.getByText(/^run\.completed · #\d+$/)).toBeVisible({
 				timeout: 30_000
 			});
 		} catch (error) {
@@ -222,8 +222,9 @@ test('the recruiter creates a job, then edits its title and status', async ({ pa
 		await page.goto(`/dashboard/jobs/${jobId}/edit`);
 		await expect(page.locator('#field-title')).toHaveValue(title);
 		await page.locator('#field-title').fill(editedTitle);
+		// Status is a radio SegmentedControl (`button role="radio"`), mirrored into a hidden input.
 		const closed = page.getByRole('radio', { name: 'Closed' });
-		await page.locator('label').filter({ has: closed }).click();
+		await closed.click();
 		await expect(closed).toBeChecked();
 		await page.getByRole('button', { name: 'Save changes' }).click();
 
@@ -231,7 +232,8 @@ test('the recruiter creates a job, then edits its title and status', async ({ pa
 		await expect(page.getByRole('status').filter({ hasText: 'Changes saved' })).toBeVisible();
 		await page.reload();
 		await expect(page.getByRole('heading', { name: editedTitle, level: 1 })).toBeVisible();
-		await expect(page.getByText(/applicants · Closed$/)).toBeVisible();
+		// The job's status is a StatusBadge on the title's line of the PageHeader.
+		await expect(page.locator('header').getByText('Closed', { exact: true })).toBeVisible();
 
 		await page.goto('/dashboard/jobs');
 		await expect(listLink(editedTitle)).toBeVisible();

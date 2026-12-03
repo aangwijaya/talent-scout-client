@@ -12,7 +12,7 @@
 		ariaLabel?: string;
 		announcement?: string;
 		icon?: 'copy' | 'link';
-		variant?: 'neutral' | 'secondary';
+		variant?: 'neutral' | 'secondary' | 'primary';
 		size?: ComponentProps<typeof Button>['size'];
 		/** A round 44px icon button; `ariaLabel` names it. */
 		iconOnly?: boolean;

@@ -32,7 +32,8 @@ describe('graph run page', () => {
 		expect(live).toContain('aria-describedby="live-ended"');
 		expect(body).toContain('id="live-ended"');
 		expect(body).toContain('The run has ended, so only replay is available.');
-		expect(body).toMatch(/aria-pressed="true"[^>]*>Replay/);
+		expect(body).toMatch(/role="radiogroup"[^>]*aria-label="View mode"/);
+		expect(body).toMatch(/role="radio"[^>]*aria-checked="true"(?:(?!<\/button>)[\s\S])*Replay/);
 		expect(body).toContain('Replay position');
 	});
 
@@ -40,7 +41,8 @@ describe('graph run page', () => {
 		const body = page(MOCK_RUNNING_RUN_ID);
 		const live = liveButton(body);
 		expect(live).not.toMatch(DISABLED);
-		expect(live).toContain('aria-pressed="true"');
+		expect(live).toContain('role="radio"');
+		expect(live).toContain('aria-checked="true"');
 		expect(body).not.toContain('only replay is available');
 		expect(body).toContain('role="status"');
 	});
@@ -65,7 +67,7 @@ describe('graph run page', () => {
 			expect(button, label).toMatch(/<svg[^>]*width="18"/);
 		}
 		expect(body).toMatch(/<div class="flex items-center gap-1"[^>]*>\s*<button[^>]*First event/);
-		expect(body).toMatch(/class="flex flex-wrap items-center gap-3"[^>]*>\s*<div[^>]*gap-1/);
+		expect(body).toMatch(/class="flex flex-wrap items-center gap-3[^"]*"[^>]*>\s*<div[^>]*gap-1/);
 	});
 
 	it('fills the layout without a 100vw breakout', () => {
@@ -93,11 +95,24 @@ describe('graph run page', () => {
 	it('shows the short run id and session id in mono', () => {
 		const body = page(MOCK_RUN_ID);
 		expect(body).toContain(MOCK_RUN_ID.slice(0, 8));
-		expect(body).toMatch(/<h1[^>]*class="[^"]*text-heading-sm font-semibold/);
+		expect(body).toMatch(/<h1[^>]*class="[^"]*text-heading-sm font-extrabold/);
+	});
+
+	it('says how to read the graph, with a shorter phone sentence', () => {
+		const text = page(MOCK_RUN_ID)
+			.replace(/<[^>]*>/g, '')
+			.replace(/\s+/g, ' ');
+		expect(text).toContain(
+			'Each box is one step the system took for this interview. Steps tagged AI step use a language model; Code check steps are plain rules. Select a step to see what it did.'
+		);
+		expect(text).toContain(
+			'Each step the system took for this interview. Tap a step to see what it did.'
+		);
 	});
 
 	it('has one quiet live region in the header: the per-event status line is not live', () => {
-		const header = page(MOCK_RUNNING_RUN_ID).split('</header>')[0];
+		// The header band: PageHeader, then the toolbar, up to the graph.
+		const header = page(MOCK_RUNNING_RUN_ID).split('aria-label="Graph"')[0];
 		const live = header.match(/<[^>]*(role="status"|aria-live)[^>]*>/g) ?? [];
 		expect(live).toHaveLength(1);
 		expect(live[0]).toContain('sr-only');

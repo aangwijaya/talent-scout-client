@@ -6,6 +6,18 @@
 		label: string;
 		/** Tabs mode: the id of the panel this tab shows. */
 		controls?: string;
+		/** Tabs mode: the tab's own id, for its panel's `aria-labelledby`. */
+		id?: string;
+		/** Shown after the label in mono, e.g. how many applicants have this status. */
+		count?: number;
+		/** Shown after the label in `warning-text`, e.g. "· 1 needs review". */
+		note?: string;
+		/** Not selectable; the arrow keys skip it. */
+		disabled?: boolean;
+		/** Id of the text that explains this option, e.g. why it is disabled. */
+		describedby?: string;
+		/** Classes of an 8px dot before the label, e.g. the Live indicator. */
+		dot?: string;
 	};
 
 	type Props = {
@@ -16,12 +28,35 @@
 		options: Option[];
 		value: T;
 		onchange?: (value: T) => void;
+		/** Marks the tab stop with `data-invalid`, so a form can focus it on error. */
+		invalid?: boolean;
+		/** Id of the error text that describes the group. */
+		describedby?: string;
 		class?: string;
 	};
 
-	let { mode, label, options, value = $bindable(), onchange, class: className }: Props = $props();
+	let {
+		mode,
+		label,
+		options,
+		value = $bindable(),
+		onchange,
+		invalid = false,
+		describedby,
+		class: className
+	}: Props = $props();
 
 	const tabs = $derived(mode === 'tabs');
+	// The tab stop: the selected segment if it is enabled, else the first enabled one (else the first).
+	const stop = $derived.by(() => {
+		const selected = options.findIndex((o) => o.value === value && !o.disabled);
+		return selected >= 0
+			? selected
+			: Math.max(
+					0,
+					options.findIndex((o) => !o.disabled)
+				);
+	});
 	const buttons: HTMLButtonElement[] = $state([]);
 
 	function select(next: T) {
@@ -31,9 +66,15 @@
 	}
 
 	function onkeydown(event: KeyboardEvent, index: number) {
-		const target = keyTarget(event.key, index, options.length);
+		let target = keyTarget(event.key, index, options.length);
 		if (target === null) return;
 		event.preventDefault();
+		// Step past disabled options in the key's direction; Home and End move inward.
+		const back = ['ArrowLeft', 'ArrowUp', 'End'].includes(event.key);
+		for (let n = 0; n < options.length && options[target].disabled; n++) {
+			target = (target + (back ? -1 : 1) + options.length) % options.length;
+		}
+		if (options[target].disabled) return;
 		select(options[target].value);
 		buttons[target]?.focus();
 	}
@@ -42,6 +83,7 @@
 <div
 	role={tabs ? 'tablist' : 'radiogroup'}
 	aria-label={label}
+	aria-describedby={describedby}
 	class={['inline-flex max-w-full gap-1 rounded-full bg-subtle p-1', className]}
 >
 	{#each options as option, i (option.value)}
@@ -52,18 +94,35 @@
 			role={tabs ? 'tab' : 'radio'}
 			aria-selected={tabs ? selected : undefined}
 			aria-checked={tabs ? undefined : selected}
+			id={option.id}
 			aria-controls={tabs ? option.controls : undefined}
-			tabindex={selected ? 0 : -1}
+			aria-describedby={option.describedby}
+			disabled={option.disabled}
+			tabindex={i === stop ? 0 : -1}
+			data-invalid={invalid && i === stop ? '' : undefined}
 			onclick={() => select(option.value)}
 			onkeydown={(event) => onkeydown(event, i)}
 			class={[
-				'inline-flex h-8 cursor-pointer items-center justify-center rounded-full px-3.5 text-body-sm whitespace-nowrap outline-hidden transition-[color,background-color,box-shadow] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 touch:h-11',
+				'inline-flex h-8 cursor-pointer items-center justify-center rounded-full px-3.5 text-body-sm whitespace-nowrap outline-hidden transition-[color,background-color,box-shadow] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed touch:h-11',
 				selected
 					? 'bg-card font-bold text-ink shadow-hover'
-					: 'font-semibold text-muted hover:text-ink'
+					: 'font-semibold text-muted enabled:hover:text-ink'
 			]}
 		>
 			{option.label}
+			{#if option.note}
+				<span class="ml-1 font-semibold text-warning-text">{option.note}</span>
+			{/if}
+			{#if option.count !== undefined}
+				<span class="ml-1.5 font-mono text-caption">{option.count}</span>
+			{/if}
+			<!-- Last in the markup so the label and its note lead the text; `order-first` draws it first. -->
+			{#if option.dot}
+				<span
+					aria-hidden="true"
+					class={['order-first mr-2 size-2 shrink-0 rounded-full', option.dot]}
+				></span>
+			{/if}
 		</button>
 	{/each}
 </div>
