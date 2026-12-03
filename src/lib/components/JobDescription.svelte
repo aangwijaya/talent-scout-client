@@ -5,6 +5,7 @@
 	import { onMount, tick } from 'svelte';
 	import Markdown from '$lib/markdown/Markdown.svelte';
 	import { renderMarkdown } from '$lib/markdown/render';
+	import { isPlainClick, scrollToElement } from '$lib/scroll';
 	import Button from './Button.svelte';
 
 	type Props = {
@@ -74,13 +75,14 @@
 	});
 
 	async function jump(event: MouseEvent, id: string) {
-		if (!collapsed) return;
+		if (!isPlainClick(event) || !document.getElementById(id)) return;
 		event.preventDefault();
-		expanded = true;
-		await tick();
-		const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
-		history.replaceState(history.state, '', `#${id}`);
+		if (collapsed) {
+			expanded = true;
+			await tick();
+		}
+		const target = document.getElementById(id);
+		if (target) scrollToElement(target, { hash: true });
 	}
 </script>
 
