@@ -45,7 +45,7 @@
 				bind:this={rows[id]}
 				type="button"
 				aria-expanded={open}
-				aria-controls="step-{id}"
+				aria-controls={open ? `step-${id}` : undefined}
 				aria-label="{PLAIN_NAMES[id]}, {TAG_LABELS[kind]}, {label}"
 				onclick={() => (expanded = open ? null : id)}
 				class="flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-2 text-left outline-hidden hover:bg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"

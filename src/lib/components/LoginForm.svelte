@@ -35,9 +35,11 @@
 		class="flex flex-col gap-4"
 		use:enhance={() => {
 			submitting = true;
+			// The handler current at submit time gets the result, even if the prop changes meanwhile.
+			const handle = onresult;
 			return async (submitted) => {
 				try {
-					await onresult(submitted);
+					await handle(submitted);
 				} finally {
 					submitting = false;
 				}

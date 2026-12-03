@@ -14,10 +14,18 @@
 
 	let { icon: Icon, title, headingId, short, class: className, children }: Props = $props();
 
-	// Open in the server render (the desktop column); phones collapse it once hydrated.
+	// Open in the server render (the desktop column). Once hydrated it follows the viewport, open
+	// at 1024px and wider, until the recruiter toggles it.
 	let open = $state(true);
+	let toggled = false;
 	onMount(() => {
-		if (!matchMedia('(min-width: 1024px)').matches) open = false;
+		const wide = matchMedia('(min-width: 1024px)');
+		const follow = () => {
+			if (!toggled) open = wide.matches;
+		};
+		follow();
+		wide.onchange = follow;
+		return () => (wide.onchange = null);
 	});
 </script>
 
@@ -27,6 +35,7 @@
 >
 	<details bind:open class="group">
 		<summary
+			onclick={() => (toggled = true)}
 			class="flex cursor-pointer list-none items-center gap-2 bg-ai-tint px-4.5 py-3 outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset touch:min-h-11 [&::-webkit-details-marker]:hidden"
 		>
 			<Icon size={16} aria-hidden="true" class="shrink-0 text-ai-text" />

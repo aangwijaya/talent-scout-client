@@ -201,7 +201,11 @@
 							{/if}
 						</button>
 					</th>
-					<th scope="col" class="px-4 py-3 font-semibold">Applied</th>
+					<th
+						scope="col"
+						aria-sort={order === 'applied' ? 'descending' : 'none'}
+						class="px-4 py-3 font-semibold">Applied</th
+					>
 				</tr>
 			</thead>
 			<tbody>
