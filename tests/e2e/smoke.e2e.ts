@@ -537,6 +537,21 @@ test.describe('public demo', () => {
 				expect(panel.right).toBeCloseTo(viewport, 0);
 				expect(demo.left).toBeCloseTo(0, 0);
 			}
+
+			// A corner at the viewport edge stays square; a corner off it is rounded.
+			const radius = (selector: string, corner: 'TopRight' | 'TopLeft') =>
+				page
+					.locator(selector)
+					.evaluate((el, c) => parseFloat(getComputedStyle(el)[`border${c}Radius`]), corner);
+			const rounded = width > 1280;
+			for (const [selector, corner] of [
+				['figure:has([data-stage])', 'TopRight'],
+				['[data-run-panel]', 'TopRight'],
+				['[data-run-ticker]', 'TopRight'],
+				['[data-demo-block]', 'TopLeft']
+			] as const) {
+				expect((await radius(selector, corner)) > 0, `${selector} ${corner} rounded`).toBe(rounded);
+			}
 		});
 	}
 

@@ -100,9 +100,9 @@
 	<!-- 1. Hero: the player hangs past the band into the demo block -->
 	<div class="landing-grid bg-wash pt-4 pb-10 lg:pt-14 lg:pb-16">
 		<div
-			class="col-[content] grid grid-cols-[minmax(0,1fr)] lg:col-[content-start/full-end] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"
+			class="col-[content] grid grid-cols-[minmax(0,1fr)] lg:col-[content-start/bleed-end] lg:grid-cols-subgrid"
 		>
-			<div class="flex flex-col gap-6 lg:gap-8 lg:pr-10">
+			<div class="flex flex-col gap-6 lg:col-span-7 lg:gap-8 lg:pr-10">
 				{@render chip('inline-flex self-start bg-card sm:hidden')}
 				<h1
 					class="text-[48px] leading-[0.98] font-extrabold tracking-[-1.2px] text-ink lg:text-[92px] lg:tracking-[-2.4px]"
@@ -134,7 +134,7 @@
 				</div>
 			</div>
 			<div
-				class="relative z-10 mt-10 -mr-4 -mb-[72px] ml-6 sm:-mr-10 lg:mt-[84px] lg:mr-0 lg:-mb-[150px] lg:ml-0"
+				class="relative z-10 mt-10 -mr-4 -mb-[72px] ml-6 sm:-mr-10 lg:col-[8/-1] lg:mt-[84px] lg:mr-0 lg:-mb-[150px] lg:ml-0 lg:w-full lg:max-w-[560px] lg:justify-self-end"
 			>
 				<HeroPlayer />
 			</div>
@@ -145,7 +145,7 @@
 	<section id="demo" aria-labelledby="demo-title" class="landing-grid scroll-mt-4">
 		<div
 			data-demo-block
-			class="col-[full] row-start-1 grid grid-cols-subgrid bg-ink pt-[104px] pb-10 lg:col-[full-start/10] lg:rounded-r-[28px] lg:pt-16 lg:pb-12"
+			class="col-[full] row-start-1 grid grid-cols-subgrid bg-ink pt-[104px] pb-10 min-[1361px]:rounded-l-[28px] lg:col-[bleed-start/11] lg:rounded-r-[28px] lg:pt-16 lg:pb-12"
 		>
 			<div class="col-[content] flex flex-col gap-8 lg:col-[content-start/-1] lg:pr-[120px]">
 				<div
@@ -220,7 +220,10 @@
 			</div>
 		</div>
 		{#if !lead}
-			<div class="relative z-20 col-[9/full-end] row-start-1 mt-[168px] hidden self-start lg:block">
+			<!-- Ends where the hero player ends, so the cards cascade under it. -->
+			<div
+				class="relative z-20 col-[10/bleed-end] row-start-1 mt-[168px] hidden self-start justify-self-end lg:block"
+			>
 				<ApplicantSteps layout="stack" />
 			</div>
 		{/if}
@@ -244,7 +247,7 @@
 				so the code sent it back.
 			</p>
 		</div>
-		<div class="col-[content-start/full-end] mt-8 lg:mt-12">
+		<div class="col-[content-start/bleed-end] mt-8 lg:mt-12">
 			<RunLine />
 		</div>
 	</section>
@@ -341,16 +344,23 @@
 </footer>
 
 <style>
-	/* `[gutter] [content] [gutter]`: a block bleeds to the viewport edge by spanning into a
-	   gutter (`full-start` / `full-end`), never with `100vw`. Twelve content columns let the
-	   demo block end at two thirds of the content. */
+	/* `[margin] [overhang] [content] [overhang] [margin]`: a block bleeds by spanning into an
+	   overhang track (`bleed-start` / `bleed-end`), never with `100vw`. The overhang fills the
+	   space beside the 1120px content up to 120px (at least the gutter), so a bleed touches the
+	   viewport edge up to 1360px (`min-[1361px]:` rounds its outer corners) and above that only
+	   the margins grow. A `clamp`, not `minmax`: with `minmax` the content and overhang tracks
+	   would share the space, and the content would shrink below 1120px at 1280.
+	   Twelve content columns let the demo block end at two thirds (line 11) of the content. */
 	.landing-grid {
 		--gutter: 16px;
+		--overhang: clamp(var(--gutter), (100% - 1120px) / 2, 120px);
 		display: grid;
 		grid-template-columns:
-			[full-start] minmax(var(--gutter), 1fr)
+			[full-start] minmax(0, 1fr)
+			[bleed-start] var(--overhang)
 			[content-start] repeat(12, minmax(0, calc(1120px / 12)))
-			[content-end] minmax(var(--gutter), 1fr)
+			[content-end] var(--overhang)
+			[bleed-end] minmax(0, 1fr)
 			[full-end];
 	}
 	@media (min-width: 640px) {

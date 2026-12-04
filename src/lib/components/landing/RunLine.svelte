@@ -249,7 +249,7 @@
 
 	<div
 		data-run-panel
-		class="order-2 rounded-l-[32px] bg-card py-8 pl-5 shadow-[0_16px_56px_color-mix(in_srgb,var(--color-ink)_8%,transparent)] lg:pt-[52px] lg:pb-[76px] lg:pl-12"
+		class="order-2 rounded-l-[32px] bg-card py-8 pl-5 shadow-[0_16px_56px_color-mix(in_srgb,var(--color-ink)_8%,transparent)] min-[1361px]:rounded-r-[32px] lg:pt-[52px] lg:pb-[76px] lg:pl-12"
 	>
 		<div aria-hidden="true" class="flex flex-col gap-8 pr-4 lg:gap-10 lg:pr-10">
 			<ul class="order-2 flex flex-wrap gap-x-8 gap-y-3 lg:order-1">
@@ -305,7 +305,7 @@
 
 	<div
 		data-run-ticker
-		class="relative z-10 order-1 mb-4 grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[18px] bg-ink p-4 lg:order-3 lg:-mt-[34px] lg:mb-0 lg:flex lg:w-[720px] lg:max-w-full lg:items-center lg:gap-4 lg:self-end lg:rounded-l-full lg:rounded-r-none lg:py-3.5 lg:pr-10 lg:pl-3.5"
+		class="relative z-10 order-1 mb-4 grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[18px] bg-ink p-4 lg:order-3 lg:-mt-[34px] lg:mb-0 lg:flex lg:w-[720px] lg:max-w-full lg:items-center lg:gap-4 lg:self-end lg:rounded-full lg:py-3.5 lg:pr-10 lg:pl-3.5 lg:max-[1360px]:rounded-r-none"
 	>
 		<div class="min-w-0 lg:order-2 lg:flex-1">
 			<p aria-live="polite" class="truncate text-base font-semibold text-card">
