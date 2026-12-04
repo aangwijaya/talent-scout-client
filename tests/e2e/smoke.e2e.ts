@@ -352,7 +352,7 @@ test.describe('public demo', () => {
 		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
 	});
 
-	const HERO = 'A 15-minute first interview for every applicant, scored against your rubric.';
+	const HERO = 'A first interview for every applicant.';
 
 	/** Opens the sign-in dialog from the top bar, as a visitor on the landing. */
 	async function openSignIn(page: Page) {
@@ -448,14 +448,14 @@ test.describe('public demo', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(HERO);
 	});
 
-	test('"How it\'s built ↓" scrolls to its section and sets #built', async ({ page }) => {
+	test('"Watch a run" scrolls to the run and sets #run', async ({ page }) => {
 		await page.goto(`${base}/`);
-		const heading = page.getByRole('heading', { name: "How it's built" });
+		const heading = page.getByRole('heading', { name: 'Watch one interview run.' });
 		await expect(heading).not.toBeInViewport();
-		await page.getByRole('link', { name: "How it's built ↓" }).click();
+		await page.getByRole('link', { name: 'Watch a run', exact: true }).click();
 		await expect(heading).toBeInViewport();
-		await expect(page).toHaveURL(/#built$/);
-		await expect(page.locator('#built')).toBeFocused();
+		await expect(page).toHaveURL(/#run$/);
+		await expect(page.locator('#run')).toBeFocused();
 	});
 
 	for (const width of [390, 1280]) {
@@ -479,6 +479,35 @@ test.describe('public demo', () => {
 			}
 		});
 	}
+
+	test('at 1280px each repo name in "Read the code" stays on one line', async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await page.goto(`${base}/`);
+		for (const repo of ['talent-scout-server', 'talent-scout-client']) {
+			const name = page.getByRole('link', { name: new RegExp(repo) }).getByText(repo, {
+				exact: true
+			});
+			await expect(name).toBeVisible();
+			const lines = await name.evaluate((el) => {
+				const height = el.getBoundingClientRect().height;
+				const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
+				return Math.round(height / lineHeight);
+			});
+			expect(lines, repo).toBe(1);
+		}
+	});
+
+	test('at 390px the first applicant-steps tile snaps 16px from the screen edge', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(`${base}/`);
+		await page.waitForLoadState('networkidle');
+		const tile = page.locator('[data-steps]:visible > div').first();
+		await expect(tile).toBeAttached();
+		const x = (await tile.boundingBox())?.x ?? -1;
+		expect(Math.abs(x - 16)).toBeLessThanOrEqual(1);
+	});
 
 	test('a signed-in recruiter at / lands on Jobs', async ({ page }) => {
 		await page.goto(`${base}/dashboard/login`);

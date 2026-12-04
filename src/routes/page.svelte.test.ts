@@ -17,7 +17,11 @@ vi.mock('$app/forms', () => ({
 
 const { default: Page } = await import('./+page.svelte');
 
-beforeAll(stubDialog);
+beforeAll(() => {
+	stubDialog();
+	// The hero player and the run line read the reduced-motion preference on mount.
+	vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media }));
+});
 
 let instance: ReturnType<typeof mount> | undefined;
 afterEach(() => {
@@ -53,12 +57,12 @@ const withText = (text: string) =>
 const hidden = (el: Element) => el.closest('[aria-hidden="true"]') !== null;
 
 const ONE_JOB_NOTE =
-	'Only one job is open for the demo. To try a different role, sign in as the recruiter, post a job with your own criteria, then apply through its link.';
+	'Only one job is open. To try another role, sign in, post a job with your own criteria and apply through its link.';
 
 describe('landing page', () => {
-	it('has the title and the meta description from the spec', () => {
+	it('has the title and the meta description', () => {
 		setup();
-		expect(document.title).toBe('Talent Scout · an AI first-interview demo');
+		expect(document.title).toBe('Talent Scout: an AI first-interview demo');
 		expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(
 			'A portfolio project: an AI interviewer that scores answers against a rubric with quotes as evidence, while a person makes every decision.'
 		);
@@ -68,15 +72,14 @@ describe('landing page', () => {
 		setup();
 		const h1 = document.querySelectorAll('h1');
 		expect(h1).toHaveLength(1);
-		expect(h1[0].textContent?.trim()).toBe(
-			'A 15-minute first interview for every applicant, scored against your rubric.'
-		);
+		expect(squash(h1[0].textContent)).toBe('A first interview for every applicant.');
 		// The sign-in dialog's own h2 sits outside `main`.
-		expect([...document.querySelectorAll('main h2')].map((h) => h.textContent?.trim())).toEqual([
-			'Try the demo',
-			'What a review looks like',
-			"How it's built",
-			'The code'
+		expect([...document.querySelectorAll('main h2')].map((h) => squash(h.textContent))).toEqual([
+			'Sit the interview yourself.',
+			'Watch one interview run.',
+			'Every score points at a line.',
+			'Models produce. Code decides. You choose.',
+			'Read the code'
 		]);
 	});
 
@@ -85,38 +88,42 @@ describe('landing page', () => {
 		expect(hrefs('Sign in')).toEqual(['/dashboard/login', '/dashboard/login']);
 	});
 
-	it('links the hero actions to their sections', () => {
+	it('links the hero actions to their sections, with no arrows in the labels', () => {
 		setup();
-		expect(hrefs('Try the demo ↓')).toEqual(['#demo']);
-		expect(hrefs("How it's built ↓")).toEqual(['#built']);
-		for (const id of ['demo', 'sample', 'built'])
-			expect(document.getElementById(id)).not.toBeNull();
+		expect(hrefs('Try the demo')).toEqual(['#demo']);
+		expect(hrefs('Watch a run')).toEqual(['#run']);
+		for (const id of ['demo', 'run']) expect(document.getElementById(id)).not.toBeNull();
 	});
 
-	it('shows the applicant card with the demo job link and the public-demo note', () => {
+	it('shows the applicant part with the demo job link and the steps', () => {
 		setup('job-1');
 		expect(hrefs('Apply to the demo job')).toEqual(['/apply/job-1']);
-		expect(bodyText()).toContain('As an applicant');
 		expect(bodyText()).toContain(
-			'This is a public demo: anyone can read what you submit. Use a sample CV, not your real one.'
+			"Apply to the demo job with a sample CV and answer by chat or voice. Anyone can read what you submit, so don't use your real CV."
 		);
+		expect(document.querySelectorAll('[data-steps]')).toHaveLength(2);
+		expect(squash(document.querySelector('#demo h3')?.textContent)).toBe('Or be the recruiter');
 		expect(bodyText()).toContain(ONE_JOB_NOTE);
 	});
 
-	it('leaves the whole applicant card out without a demo job, and keeps the one-job note', () => {
+	it('without a demo job leaves the applicant part out and leads with the recruiter', () => {
 		setup(null);
 		expect(links('Apply to the demo job')).toHaveLength(0);
-		expect(bodyText()).not.toContain('As an applicant');
-		expect(bodyText()).not.toContain('anyone can read what you submit');
-		expect(bodyText()).toContain('As the recruiter');
+		expect(bodyText()).not.toContain('Sit the interview yourself.');
+		expect(bodyText()).not.toContain('Anyone can read what you submit');
+		expect(document.querySelectorAll('[data-steps]')).toHaveLength(0);
+		expect(squash(document.querySelector('#demo h2')?.textContent)).toBe('Or be the recruiter');
+		expect(bodyText()).toContain(
+			'Sign in with the demo password shown when you sign in, then read the reviews and replay the runs.'
+		);
 		expect(bodyText()).toContain(ONE_JOB_NOTE);
 	});
 
 	it('links both repos and GitHub, opening in a new tab', () => {
 		setup();
 		const external = [
-			['aangwijaya/talent-scout-server', 'https://github.com/aangwijaya/talent-scout-server'],
-			['aangwijaya/talent-scout-client', 'https://github.com/aangwijaya/talent-scout-client'],
+			['talent-scout-server', 'https://github.com/aangwijaya/talent-scout-server'],
+			['talent-scout-client', 'https://github.com/aangwijaya/talent-scout-client'],
 			['GitHub', 'https://github.com/aangwijaya']
 		];
 		for (const [text, href] of external) {
@@ -127,36 +134,25 @@ describe('landing page', () => {
 		}
 	});
 
-	it('hides the decorative figures and keeps their text equivalents readable', () => {
+	it('hides the decorative parts and keeps their text equivalents readable', () => {
 		setup();
-		for (const text of [
-			'A report page got slow after a release',
-			'Raka Aditya',
-			'Mostly typed · advisory',
-			'Plan interview',
-			'Check evidence'
-		]) {
+		for (const text of ['Your interview link', 'Plan interview', 'Check evidence']) {
 			const found = withText(text);
 			expect(found.length, text).toBeGreaterThan(0);
-			for (const el of found) expect(hidden(el), text).toBe(true);
+			for (const el of found)
+				expect(hidden(el) || el.closest('.sr-only') !== null, text).toBe(true);
 		}
 		const caption = document.querySelector('figcaption');
-		expect(squash(caption?.textContent)).toBe(
-			'The score quotes the answer word for word, and the quote is checked against the transcript.'
-		);
 		expect(hidden(caption!)).toBe(false);
-		for (const title of ['One score per criterion.', 'Gaps come to you.', 'Loop.', 'Human gate.'])
-			expect(
-				withText(title).some((el) => !hidden(el)),
-				title
-			).toBe(true);
+		expect(squash(caption?.textContent)).toContain('Code check: the quote is in the transcript');
+		expect(document.querySelectorAll('ol.sr-only li')).toHaveLength(10);
 	});
 
-	it('tells the recruiter the demo password is shown when they sign in', () => {
+	it('has no middle dots, no arrows in the copy and no transition: all', () => {
 		setup();
-		expect(bodyText()).toContain(
-			'Sign in with the demo password shown when you sign in, then read the reviews and replay the runs.'
-		);
+		expect(bodyText()).not.toMatch(/[·↓→]/);
+		for (const el of document.querySelectorAll('[class]'))
+			expect(el.getAttribute('class')).not.toMatch(/(^|\s)transition(-all)?(\s|$)/);
 	});
 
 	describe('sign-in dialog', () => {
@@ -292,22 +288,20 @@ describe('landing page', () => {
 		});
 	});
 
-	it('names the app and the demo in the footer', () => {
+	it('names the app and the demo in the footer, without a middle dot', () => {
 		setup();
 		const line = document.querySelector('footer p')!;
-		expect(squash(line.textContent)).toBe('Talent Scout · An AI first-interview demo');
-		const name = line.querySelector('span')!;
-		expect(name.textContent).toBe('Talent Scout');
-		expect(name.className).toContain('font-bold');
-		expect(name.className).toContain('text-ink');
-		expect(line.className).toContain('text-body-sm');
-		expect(line.className).toContain('text-muted');
+		expect([...line.children].map((c) => squash(c.textContent))).toEqual([
+			'Talent Scout',
+			'An AI first-interview demo'
+		]);
+		expect(line.textContent).not.toContain('·');
 	});
 
 	// K-R6: a hover to the band's own colour can't be seen.
-	it('gives "How it\'s built ↓" a hover background that differs from the hero band', () => {
+	it('gives "Watch a run" a hover background that differs from the hero band', () => {
 		setup();
-		const button = links("How it's built ↓")[0];
+		const button = links('Watch a run')[0];
 		let band: Element | null = button.parentElement;
 		const background = (el: Element) =>
 			[...el.classList].find((c) => /^bg-[\w-]+$/.test(c))?.slice('bg-'.length);
@@ -322,21 +316,13 @@ describe('landing page', () => {
 		expect(winner?.[1]).not.toBe('wash');
 	});
 
-	it('marks the quoted part of the hero answer', () => {
-		setup();
-		expect(document.querySelector('mark')?.textContent).toBe(
-			'The filter used customer and date with no matching index, so it was a sequential scan over 40 million rows.'
-		);
-	});
-
 	// K-R9: the hero links scroll smoothly through `$lib/scroll`, and still work without JS.
 	describe.each([
-		['Try the demo ↓', 'demo'],
-		["How it's built ↓", 'built']
+		['Try the demo', 'demo'],
+		['Watch a run', 'run']
 	])('"%s"', (name, id) => {
 		const scrollIntoView = vi.fn();
 		beforeAll(() => {
-			vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media }));
 			Element.prototype.scrollIntoView = scrollIntoView;
 		});
 		afterEach(() => {

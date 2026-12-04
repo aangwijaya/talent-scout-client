@@ -6,6 +6,17 @@
 		<meta name="theme-color" content="#f7fafc" />
 		<meta name="text-scale" content="scale" />
 		<link rel="icon" type="image/svg+xml" href="%sveltekit.assets%/favicon.svg" />
+		<!-- Before paint: lets the landing hero hide its server-rendered last frame when JS will play it.
+		     If the hero has not mounted after 2.5s (the bundle failed), show that frame after all.
+		     Same logic as `startHeroFallback` in src/lib/hero-ready.ts. -->
+		<script>
+			(function (root) {
+				root.classList.add('js');
+				setTimeout(function () {
+					if (!root.hasAttribute('data-hero-mounted')) root.classList.remove('js');
+				}, 2500);
+			})(document.documentElement);
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
