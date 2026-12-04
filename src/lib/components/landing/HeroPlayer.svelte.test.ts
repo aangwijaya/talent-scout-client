@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import HeroPlayer from './HeroPlayer.svelte';
 import { HERO } from './hero';
+import { HERO_MOUNTED } from '../../hero-ready';
 
 let reduce = false;
 let instance: ReturnType<typeof mount> | undefined;
@@ -61,6 +62,23 @@ describe('HeroPlayer in the browser', () => {
 		setup();
 		expect(frame()).toBe(6);
 		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('marks itself mounted on <html>', () => {
+		document.documentElement.removeAttribute(HERO_MOUNTED);
+		setup();
+		expect(document.documentElement.hasAttribute(HERO_MOUNTED)).toBe(true);
+	});
+
+	it('with reduced motion renders no Replay', () => {
+		reduce = true;
+		setup();
+		expect(document.querySelector('button[aria-label="Play the interview again"]')).toBeNull();
+	});
+
+	it('without reduced motion renders Replay', () => {
+		setup();
+		expect(document.querySelector('button[aria-label="Play the interview again"]')).not.toBeNull();
 	});
 
 	it('Replay restarts from frame 0', () => {

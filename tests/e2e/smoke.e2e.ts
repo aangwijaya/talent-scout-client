@@ -480,6 +480,35 @@ test.describe('public demo', () => {
 		});
 	}
 
+	test('at 1280px each repo name in "Read the code" stays on one line', async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await page.goto(`${base}/`);
+		for (const repo of ['talent-scout-server', 'talent-scout-client']) {
+			const name = page.getByRole('link', { name: new RegExp(repo) }).getByText(repo, {
+				exact: true
+			});
+			await expect(name).toBeVisible();
+			const lines = await name.evaluate((el) => {
+				const height = el.getBoundingClientRect().height;
+				const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
+				return Math.round(height / lineHeight);
+			});
+			expect(lines, repo).toBe(1);
+		}
+	});
+
+	test('at 390px the first applicant-steps tile snaps 16px from the screen edge', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(`${base}/`);
+		await page.waitForLoadState('networkidle');
+		const tile = page.locator('[data-steps]:visible > div').first();
+		await expect(tile).toBeAttached();
+		const x = (await tile.boundingBox())?.x ?? -1;
+		expect(Math.abs(x - 16)).toBeLessThanOrEqual(1);
+	});
+
 	test('a signed-in recruiter at / lands on Jobs', async ({ page }) => {
 		await page.goto(`${base}/dashboard/login`);
 		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
