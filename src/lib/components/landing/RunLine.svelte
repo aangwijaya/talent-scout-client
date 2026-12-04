@@ -305,7 +305,7 @@
 
 	<div
 		data-run-ticker
-		class="relative z-10 order-1 mb-4 grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[18px] bg-ink p-4 lg:order-3 lg:-mt-[34px] lg:mb-0 lg:flex lg:w-[720px] lg:max-w-full lg:items-center lg:gap-4 lg:self-end lg:rounded-full lg:py-3.5 lg:pr-10 lg:pl-3.5 lg:max-[1360px]:rounded-r-none"
+		class="relative z-10 order-1 mb-4 grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[18px] bg-ink p-4 lg:order-3 lg:-mt-[34px] lg:mb-0 lg:flex lg:w-[720px] lg:max-w-full lg:items-center lg:gap-4 lg:self-end lg:rounded-full lg:py-3.5 lg:pr-10 lg:pl-3.5 lg:max-[1361px]:rounded-r-none"
 	>
 		<div class="min-w-0 lg:order-2 lg:flex-1">
 			<p aria-live="polite" class="truncate text-base font-semibold text-card">

@@ -105,7 +105,7 @@
 			<div class="flex flex-col gap-6 lg:col-span-7 lg:gap-8 lg:pr-10">
 				{@render chip('inline-flex self-start bg-card sm:hidden')}
 				<h1
-					class="text-[48px] leading-[0.98] font-extrabold tracking-[-1.2px] text-ink lg:text-[92px] lg:tracking-[-2.4px]"
+					class="text-[48px] leading-[0.98] font-extrabold tracking-[-1.2px] text-ink lg:text-[80px] lg:tracking-[-2px]"
 				>
 					A first interview for every applicant.
 				</h1>
@@ -347,7 +347,8 @@
 	/* `[margin] [overhang] [content] [overhang] [margin]`: a block bleeds by spanning into an
 	   overhang track (`bleed-start` / `bleed-end`), never with `100vw`. The overhang fills the
 	   space beside the 1120px content up to 120px (at least the gutter), so a bleed touches the
-	   viewport edge up to 1360px (`min-[1361px]:` rounds its outer corners) and above that only
+	   viewport edge up to 1360px (every bleed rounds its outer corners at the one shared value,
+	   `min-[1361px]:` / `max-[1361px]:`) and above that only
 	   the margins grow. A `clamp`, not `minmax`: with `minmax` the content and overhang tracks
 	   would share the space, and the content would shrink below 1120px at 1280.
 	   Twelve content columns let the demo block end at two thirds (line 11) of the content. */
