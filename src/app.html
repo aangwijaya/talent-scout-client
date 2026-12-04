@@ -6,6 +6,10 @@
 		<meta name="theme-color" content="#f7fafc" />
 		<meta name="text-scale" content="scale" />
 		<link rel="icon" type="image/svg+xml" href="%sveltekit.assets%/favicon.svg" />
+		<!-- Before paint: lets the landing hero hide its server-rendered last frame when JS will play it. -->
+		<script>
+			document.documentElement.classList.add('js');
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

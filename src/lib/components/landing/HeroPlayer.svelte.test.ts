@@ -66,7 +66,9 @@ describe('HeroPlayer in the browser', () => {
 	it('Replay restarts from frame 0', () => {
 		setup();
 		watch(10_000);
-		document.querySelector<HTMLButtonElement>('button[aria-label="Play the interview again"]')!.click();
+		document
+			.querySelector<HTMLButtonElement>('button[aria-label="Play the interview again"]')!
+			.click();
 		flushSync();
 		expect(watch(10_000)).toEqual([0, 1, 2, 3, 4, 5, 6]);
 	});

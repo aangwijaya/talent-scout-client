@@ -91,3 +91,43 @@
 /* `touch:` = a finger is the pointer: 44px targets at any width, while a mouse keeps the
    compact desktop sizes (32–36px). */
 @custom-variant touch (@media (pointer: coarse));
+
+/* Landing motion (K-R10). Only `transform` and `opacity`; every use sits behind `motion-safe:`. */
+@keyframes landing-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+@keyframes landing-sweep {
+	from {
+		transform: scaleX(1);
+	}
+	to {
+		transform: scaleX(0);
+	}
+}
+@keyframes landing-grow {
+	from {
+		transform: scaleX(0);
+	}
+}
+@keyframes landing-caret {
+	50% {
+		opacity: 0;
+	}
+}
+@keyframes landing-float {
+	0%,
+	100% {
+		transform: translateY(6px);
+	}
+	50% {
+		transform: translateY(-6px);
+	}
+}
+@keyframes landing-wave {
+	50% {
+		transform: scaleY(0.3);
+	}
+}

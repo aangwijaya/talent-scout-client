@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 function setup() {
-	instance = mount(BuiltTabs, { target: document.body });
+	instance = mount(BuiltTabs, { target: document.body, props: { labelledby: 'built-title' } });
 	flushSync();
 }
 const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
@@ -24,7 +24,9 @@ const selected = () => tabs().findIndex((t) => t.getAttribute('aria-selected') =
 describe('BuiltTabs', () => {
 	it('is a tablist of four tabs with one tabpanel labelled by the selected tab', () => {
 		setup();
-		expect(document.querySelector('[role="tablist"]')).not.toBeNull();
+		expect(document.querySelector('[role="tablist"]')?.getAttribute('aria-labelledby')).toBe(
+			'built-title'
+		);
 		expect(tabs().map((t) => t.textContent?.trim())).toEqual([
 			'Loop',
 			'Graph',

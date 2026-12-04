@@ -36,10 +36,7 @@ describe('run line data', () => {
 
 	it('ends with every step passed and your decision waiting', () => {
 		const end = statesAt(14);
-		expect(STATIONS.map((s) => end[s.id])).toEqual([
-			...Array(9).fill('passed'),
-			'waiting'
-		]);
+		expect(STATIONS.map((s) => end[s.id])).toEqual([...Array(9).fill('passed'), 'waiting']);
 	});
 
 	it('starts idle, and shows the retry and failed check at event 8', () => {

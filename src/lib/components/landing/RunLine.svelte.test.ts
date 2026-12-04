@@ -33,7 +33,9 @@ const tick = (ms: number) => {
 	flushSync();
 };
 const status = (id: string) =>
-	document.querySelector(`[data-line="desktop"] [data-station="${id}"]`)?.getAttribute('data-state');
+	document
+		.querySelector(`[data-line="desktop"] [data-station="${id}"]`)
+		?.getAttribute('data-state');
 
 describe('RunLine', () => {
 	it('loads at the end of the run with every station in its final state', () => {
@@ -42,7 +44,17 @@ describe('RunLine', () => {
 		expect(squash(live().textContent)).toContain(
 			'Run finished. Shortlist and reject stay with you'
 		);
-		for (const id of ['plan', 'check', 'ask', 'judge', 'pick', 'score', 'evidence', 'auth', 'english'])
+		for (const id of [
+			'plan',
+			'check',
+			'ask',
+			'judge',
+			'pick',
+			'score',
+			'evidence',
+			'auth',
+			'english'
+		])
 			expect(status(id), id).toBe('passed');
 		expect(status('you')).toBe('waiting');
 		const text = squash(document.querySelector('[data-line="desktop"]')?.textContent);
@@ -61,9 +73,9 @@ describe('RunLine', () => {
 			const now = squash(live().textContent);
 			if (now !== sentences.at(-1)) sentences.push(now);
 		}
-		expect(sentences.map((s) => RUN_EVENTS.findIndex((e) => s.startsWith(e.sentence)))).toEqual(
-			[...Array(14).keys()]
-		);
+		expect(sentences.map((s) => RUN_EVENTS.findIndex((e) => s.startsWith(e.sentence)))).toEqual([
+			...Array(14).keys()
+		]);
 		expect(count()).toBe('14/14');
 		expect(vi.getTimerCount()).toBe(0);
 		expect(button('Replay')).toBeDefined();
@@ -106,7 +118,9 @@ describe('RunLine', () => {
 		setup();
 		for (const el of document.querySelectorAll('[data-line]'))
 			expect(el.closest('[aria-hidden="true"]')).not.toBeNull();
-		const items = [...document.querySelectorAll('ol.sr-only li')].map((li) => squash(li.textContent));
+		const items = [...document.querySelectorAll('ol.sr-only li')].map((li) =>
+			squash(li.textContent)
+		);
 		expect(items).toHaveLength(10);
 		expect(items[0]).toBe('Plan interview, AI step');
 		expect(items[1]).toBe('Check plan, code check');
