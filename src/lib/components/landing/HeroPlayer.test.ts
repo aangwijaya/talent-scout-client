@@ -21,10 +21,13 @@ describe('HeroPlayer on the server', () => {
 		expect(body).toContain('data-ssr');
 	});
 
-	it('hides the moving parts and keeps a text caption and Replay readable', () => {
+	it('hides the moving parts and keeps a text caption readable', () => {
 		expect(body).toMatch(/data-stage[^>]*aria-hidden="true"|aria-hidden="true"[^>]*data-stage/);
 		expect(body).toMatch(/<figcaption class="sr-only">/);
 		expect(body).toContain('System design 4 of 5');
-		expect(body).toContain('aria-label="Play the interview again"');
+	});
+
+	it('renders no Replay: without JS there is nothing to play', () => {
+		expect(body).not.toContain('aria-label="Play the interview again"');
 	});
 });
