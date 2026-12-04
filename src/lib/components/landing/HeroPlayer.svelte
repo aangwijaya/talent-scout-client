@@ -71,7 +71,7 @@
 </script>
 
 <figure
-	class="relative flex flex-col gap-4 rounded-l-[28px] bg-card p-6 shadow-[0_24px_64px_color-mix(in_srgb,var(--color-ink)_12%,transparent)]"
+	class="relative flex flex-col gap-4 rounded-l-[28px] bg-card p-6 shadow-[0_24px_64px_color-mix(in_srgb,var(--color-ink)_12%,transparent)] min-[1361px]:rounded-r-[28px]"
 >
 	<!-- Held at the Replay button's height, so the row doesn't jump when it appears after mount. -->
 	<div class="flex min-h-10 items-center justify-between gap-3 touch:min-h-11">

@@ -497,6 +497,107 @@ test.describe('public demo', () => {
 		}
 	});
 
+	// K-R10c: a bleed hangs at most 120px past the 1120px content, so on wide screens only the
+	// outer margins grow. At 1280 the overhang is the whole gutter, so the bleeds still touch.
+	for (const width of [1280, 1920, 2560]) {
+		test(`at ${width}px every bleed stays within 120px of the content`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 1000 });
+			await page.goto(`${base}/`);
+			const box = async (locator: Locator) => {
+				const b = await locator.boundingBox();
+				if (!b) throw new Error(`no box for ${locator}`);
+				return { left: b.x, right: b.x + b.width, width: b.width };
+			};
+			const banner = page.getByRole('banner');
+			const content = await box(banner.locator('> div'));
+			const logo = await box(banner.getByText('Talent Scout', { exact: true }));
+			const signIn = await box(banner.getByRole('link', { name: 'Sign in' }));
+			const h1 = await box(page.getByRole('heading', { level: 1 }));
+			const player = await box(page.locator('figure:has([data-stage])'));
+			const demo = await box(page.locator('[data-demo-block]'));
+			const panel = await box(page.locator('[data-run-panel]'));
+			const ticker = await box(page.locator('[data-run-ticker]'));
+			const viewport = await page.evaluate(() => document.documentElement.clientWidth);
+
+			expect(content.width).toBeCloseTo(1120, 0);
+			expect(Math.abs(logo.left - h1.left), 'logo lines up with the h1').toBeLessThanOrEqual(1);
+			expect(
+				Math.abs(signIn.right - content.right),
+				'Sign in at the content edge'
+			).toBeLessThanOrEqual(1);
+			expect(player.right - content.right, 'player overhang').toBeLessThanOrEqual(120.5);
+			expect(player.width, 'player width').toBeLessThanOrEqual(560.5);
+			expect(content.left - demo.left, 'demo overhang').toBeLessThanOrEqual(120.5);
+			expect(panel.right - content.right, 'run panel overhang').toBeLessThanOrEqual(120.5);
+			expect(ticker.right, 'ticker inside the panel').toBeLessThanOrEqual(panel.right + 0.5);
+			const steps = await box(page.locator('[data-steps]').filter({ visible: true }));
+			expect(
+				Math.abs(steps.right - player.right),
+				'steps end where the player ends'
+			).toBeLessThanOrEqual(2);
+			await expectNoHorizontalScroll(page);
+
+			// The 80px desktop headline wraps to exactly three lines in its 7/12 column.
+			const h1Lines = await page.getByRole('heading', { level: 1 }).evaluate((el) => {
+				const style = getComputedStyle(el);
+				return {
+					fontSize: parseFloat(style.fontSize),
+					lines: el.getBoundingClientRect().height / parseFloat(style.lineHeight)
+				};
+			});
+			expect(h1Lines.fontSize, 'h1 size').toBe(80);
+			expect(h1Lines.lines, 'h1 lines').toBeGreaterThanOrEqual(2.7);
+			expect(h1Lines.lines, 'h1 lines').toBeLessThanOrEqual(3.3);
+
+			if (width === 1280) {
+				expect(player.right).toBeCloseTo(viewport, 0);
+				expect(panel.right).toBeCloseTo(viewport, 0);
+				expect(demo.left).toBeCloseTo(0, 0);
+			}
+
+			// A corner at the viewport edge stays square; a corner off it is rounded.
+			const radius = (selector: string, corner: 'TopRight' | 'TopLeft') =>
+				page
+					.locator(selector)
+					.evaluate((el, c) => parseFloat(getComputedStyle(el)[`border${c}Radius`]), corner);
+			const rounded = width > 1280;
+			for (const [selector, corner] of [
+				['figure:has([data-stage])', 'TopRight'],
+				['[data-run-panel]', 'TopRight'],
+				['[data-run-ticker]', 'TopRight'],
+				['[data-demo-block]', 'TopLeft']
+			] as const) {
+				expect((await radius(selector, corner)) > 0, `${selector} ${corner} rounded`).toBe(rounded);
+			}
+		});
+	}
+
+	// One shared breakpoint: at 1360 the bleeds touch the viewport edge, so every outer corner is
+	// square; at 1361 they all leave it, and every outer corner rounds off together.
+	for (const [width, rounded] of [
+		[1360, false],
+		[1361, true]
+	] as const) {
+		test(`at ${width}px the bleed corners are ${rounded ? 'rounded' : 'square'}`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height: 1000 });
+			await page.goto(`${base}/`);
+			for (const [selector, corner] of [
+				['figure:has([data-stage])', 'borderTopRightRadius'],
+				['[data-run-panel]', 'borderTopRightRadius'],
+				['[data-run-ticker]', 'borderTopRightRadius'],
+				['[data-run-ticker]', 'borderBottomRightRadius'],
+				['[data-demo-block]', 'borderTopLeftRadius']
+			] as const) {
+				const radius = await page
+					.locator(selector)
+					.evaluate((el, c) => parseFloat(getComputedStyle(el)[c]), corner);
+				expect(radius > 0, `${selector} ${corner}`).toBe(rounded);
+			}
+		});
+	}
+
 	test('at 390px the first applicant-steps tile snaps 16px from the screen edge', async ({
 		page
 	}) => {
