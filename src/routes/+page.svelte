@@ -144,6 +144,7 @@
 	<!-- 2. Try the demo -->
 	<section id="demo" aria-labelledby="demo-title" class="landing-grid scroll-mt-4">
 		<div
+			data-demo-block
 			class="col-[full] row-start-1 grid grid-cols-subgrid bg-ink pt-[104px] pb-10 lg:col-[full-start/10] lg:rounded-r-[28px] lg:pt-16 lg:pb-12"
 		>
 			<div class="col-[content] flex flex-col gap-8 lg:col-[content-start/-1] lg:pr-[120px]">

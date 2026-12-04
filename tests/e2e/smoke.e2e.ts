@@ -497,6 +497,49 @@ test.describe('public demo', () => {
 		}
 	});
 
+	// K-R10c: a bleed hangs at most 120px past the 1120px content, so on wide screens only the
+	// outer margins grow. At 1280 the overhang is the whole gutter, so the bleeds still touch.
+	for (const width of [1280, 1920, 2560]) {
+		test(`at ${width}px every bleed stays within 120px of the content`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 1000 });
+			await page.goto(`${base}/`);
+			const box = async (locator: Locator) => {
+				const b = await locator.boundingBox();
+				if (!b) throw new Error(`no box for ${locator}`);
+				return { left: b.x, right: b.x + b.width, width: b.width };
+			};
+			const banner = page.getByRole('banner');
+			const content = await box(banner.locator('> div'));
+			const logo = await box(banner.getByText('Talent Scout', { exact: true }));
+			const signIn = await box(banner.getByRole('link', { name: 'Sign in' }));
+			const h1 = await box(page.getByRole('heading', { level: 1 }));
+			const player = await box(page.locator('figure:has([data-stage])'));
+			const demo = await box(page.locator('[data-demo-block]'));
+			const panel = await box(page.locator('[data-run-panel]'));
+			const ticker = await box(page.locator('[data-run-ticker]'));
+			const viewport = await page.evaluate(() => document.documentElement.clientWidth);
+
+			expect(content.width).toBeCloseTo(1120, 0);
+			expect(Math.abs(logo.left - h1.left), 'logo lines up with the h1').toBeLessThanOrEqual(1);
+			expect(
+				Math.abs(signIn.right - content.right),
+				'Sign in at the content edge'
+			).toBeLessThanOrEqual(1);
+			expect(player.right - content.right, 'player overhang').toBeLessThanOrEqual(120.5);
+			expect(player.width, 'player width').toBeLessThanOrEqual(560.5);
+			expect(content.left - demo.left, 'demo overhang').toBeLessThanOrEqual(120.5);
+			expect(panel.right - content.right, 'run panel overhang').toBeLessThanOrEqual(120.5);
+			expect(ticker.right, 'ticker inside the panel').toBeLessThanOrEqual(panel.right + 0.5);
+			await expectNoHorizontalScroll(page);
+
+			if (width === 1280) {
+				expect(player.right).toBeCloseTo(viewport, 0);
+				expect(panel.right).toBeCloseTo(viewport, 0);
+				expect(demo.left).toBeCloseTo(0, 0);
+			}
+		});
+	}
+
 	test('at 390px the first applicant-steps tile snaps 16px from the screen edge', async ({
 		page
 	}) => {
