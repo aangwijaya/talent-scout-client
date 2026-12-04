@@ -26,14 +26,11 @@ function runAppHtmlScript(fake: ReturnType<typeof fakeRoot>) {
 	const html = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
 	const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
 	expect(script).toBeDefined();
-	new Function('document', 'setTimeout', script!)(
-		{ documentElement: fake.root },
-		fake.later
-	);
+	new Function('document', 'setTimeout', script!)({ documentElement: fake.root }, fake.later);
 }
 
 const runners = {
-	'startHeroFallback': (fake: ReturnType<typeof fakeRoot>) =>
+	startHeroFallback: (fake: ReturnType<typeof fakeRoot>) =>
 		startHeroFallback(fake.root, fake.later),
 	'the app.html inline script': runAppHtmlScript
 };

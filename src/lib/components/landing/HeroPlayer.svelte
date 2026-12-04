@@ -4,6 +4,7 @@
 	import Button from '../Button.svelte';
 	import InterviewerAvatar from '../InterviewerAvatar.svelte';
 	import TypingIndicator from '../TypingIndicator.svelte';
+	import { markHeroMounted } from '../../hero-ready';
 	import { AFTER_TYPING, HERO, LAST_FRAME, LEAD_IN, TYPE_STEP, TYPE_TICK } from './hero';
 
 	// The server renders the last frame, so the turn reads without JS. In the browser the turn
@@ -11,6 +12,8 @@
 	let frame = $state(LAST_FRAME);
 	let typed = $state(HERO.answer.length);
 	let started = $state(false);
+	// Replay only exists when the turn can play: not on the server, not under reduced motion.
+	let motion = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	const at = (delay: number, run: () => void) => {
@@ -51,8 +54,10 @@
 	}
 
 	$effect(() => {
+		markHeroMounted(document.documentElement);
 		started = true;
-		if (!matchMedia('(prefers-reduced-motion: reduce)').matches) play();
+		motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+		if (motion) play();
 		return () => clearTimeout(timer);
 	});
 
@@ -68,11 +73,14 @@
 <figure
 	class="relative flex flex-col gap-4 rounded-l-[28px] bg-card p-6 shadow-[0_24px_64px_color-mix(in_srgb,var(--color-ink)_12%,transparent)]"
 >
-	<div class="flex items-center justify-between gap-3">
+	<!-- Held at the Replay button's height, so the row doesn't jump when it appears after mount. -->
+	<div class="flex min-h-10 items-center justify-between gap-3 touch:min-h-11">
 		<span class="text-[13px] font-bold text-muted" aria-hidden="true">{HERO.header}</span>
-		<Button variant="ghost" aria-label="Play the interview again" onclick={play}>
-			<RotateCcw size={16} aria-hidden="true" />Replay
-		</Button>
+		{#if motion}
+			<Button variant="ghost" aria-label="Play the interview again" onclick={play}>
+				<RotateCcw size={16} aria-hidden="true" />Replay
+			</Button>
+		{/if}
 	</div>
 
 	<div

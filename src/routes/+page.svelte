@@ -290,12 +290,14 @@
 							class="flex min-h-12 items-center gap-3 rounded-card px-2 hover:bg-card focus-visible:ring-focus {press}"
 						>
 							<Code size={18} class="shrink-0 text-brand-strong" aria-hidden="true" />
-							<span class="font-mono text-body-sm text-ink">{repo.name}</span>
-							<span class="text-body-sm text-muted"
-								><span class="hidden lg:inline">{repo.text}</span><span class="lg:hidden"
-									>{repo.short}</span
-								></span
-							>
+							<span class="flex min-w-0 flex-wrap items-baseline gap-x-3 lg:flex-col lg:py-1">
+								<span class="font-mono text-body-sm whitespace-nowrap text-ink">{repo.name}</span>
+								<span class="text-body-sm text-muted"
+									><span class="hidden lg:inline">{repo.text}</span><span class="lg:hidden"
+										>{repo.short}</span
+									></span
+								>
+							</span>
 							<ExternalLink size={14} class="shrink-0 text-muted" aria-hidden="true" />
 							<span class="sr-only">(opens in a new tab)</span>
 						</a>

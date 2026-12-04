@@ -64,7 +64,7 @@
 	<div
 		data-steps
 		aria-hidden="true"
-		class="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:-mx-10 sm:px-10"
+		class="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 sm:-mx-10 sm:scroll-px-10 sm:px-10"
 	>
 		<div class="flex w-[236px] shrink-0 snap-start flex-col gap-2 rounded-panel bg-card p-4">
 			<span class="{eyebrow} text-muted">Step 1</span>
