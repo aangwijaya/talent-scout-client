@@ -130,91 +130,94 @@
 		</div>
 	</header>
 
-	<div class="mx-auto flex max-w-[1120px] flex-col gap-6 px-4 py-8 lg:px-6">
-		{#if success}
-			<div
-				class="mx-auto flex w-full max-w-[640px] flex-col items-center gap-3 rounded-panel border border-line bg-card p-8 text-center shadow-panel"
-			>
-				<CircleCheck size={40} aria-hidden="true" class="text-success-text" />
-				<h2 class="text-subheading font-semibold text-ink">{COPY.successHeading}</h2>
-				<p role="status">{success}</p>
-			</div>
-		{:else}
-			<div
-				class="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-8"
-			>
-				<JobDescription
-					source={data.job.description}
-					title={COPY.about}
-					toc
-					bind:collapsible
-					class="shadow-card"
-				/>
+	<!-- Same structure as the header: side padding outside, the 1120px column inside. -->
+	<div class="px-4 py-8 lg:px-6">
+		<div class="mx-auto flex max-w-[1120px] flex-col gap-6">
+			{#if success}
+				<div
+					class="mx-auto flex w-full max-w-[640px] flex-col items-center gap-3 rounded-panel border border-line bg-card p-8 text-center shadow-panel"
+				>
+					<CircleCheck size={40} aria-hidden="true" class="text-success-text" />
+					<h2 class="text-subheading font-semibold text-ink">{COPY.successHeading}</h2>
+					<p role="status">{success}</p>
+				</div>
+			{:else}
+				<div
+					class="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-8"
+				>
+					<JobDescription
+						source={data.job.description}
+						title={COPY.about}
+						toc
+						bind:collapsible
+						class="shadow-card"
+					/>
 
-				{#if !open}
-					<Notice variant="neutral">{COPY.closed}</Notice>
-				{:else}
-					<div
-						id="apply"
-						bind:this={formCard}
-						class="scroll-mt-6 rounded-panel border border-line bg-card p-5 shadow-panel sm:p-6 lg:sticky lg:top-6"
-					>
-						<form
-							method="POST"
-							enctype="multipart/form-data"
-							novalidate
-							use:enhance={submit}
-							class="flex flex-col gap-4"
+					{#if !open}
+						<Notice variant="neutral">{COPY.closed}</Notice>
+					{:else}
+						<div
+							id="apply"
+							bind:this={formCard}
+							class="scroll-mt-6 rounded-panel border border-line bg-card p-5 shadow-panel sm:p-6 lg:sticky lg:top-6"
 						>
-							<h2 class="text-subheading font-bold text-ink">{COPY.formHeading}</h2>
+							<form
+								method="POST"
+								enctype="multipart/form-data"
+								novalidate
+								use:enhance={submit}
+								class="flex flex-col gap-4"
+							>
+								<h2 class="text-subheading font-bold text-ink">{COPY.formHeading}</h2>
 
-							{#if data.demo}
-								<Notice variant="info">{COPY.demo}</Notice>
-							{/if}
-							{#if apiError}
-								<InlineError message={apiError} />
-							{/if}
+								{#if data.demo}
+									<Notice variant="info">{COPY.demo}</Notice>
+								{/if}
+								{#if apiError}
+									<InlineError message={apiError} />
+								{/if}
 
-							<Input
-								label={COPY.name}
-								name="name"
-								autocomplete="name"
-								required
-								minlength={2}
-								maxlength={100}
-								value={values.name}
-								error={errors.name}
-								class="h-12 lg:h-11"
-							/>
-							<Input
-								label={COPY.email}
-								name="email"
-								type="email"
-								autocomplete="email"
-								required
-								value={values.email}
-								error={errors.email}
-								class="h-12 lg:h-11"
-							/>
-							<CvDropzone name="cv" label={COPY.cv} error={errors.cv} onchange={onCvChange} />
+								<Input
+									label={COPY.name}
+									name="name"
+									autocomplete="name"
+									required
+									minlength={2}
+									maxlength={100}
+									value={values.name}
+									error={errors.name}
+									class="h-12 lg:h-11"
+								/>
+								<Input
+									label={COPY.email}
+									name="email"
+									type="email"
+									autocomplete="email"
+									required
+									value={values.email}
+									error={errors.email}
+									class="h-12 lg:h-11"
+								/>
+								<CvDropzone name="cv" label={COPY.cv} error={errors.cv} onchange={onCvChange} />
 
-							<div class="flex flex-col gap-2">
-								<Button
-									type="submit"
-									variant="primary"
-									size="lg"
-									class="w-full lg:h-12"
-									loading={submitting}
-								>
-									{submitting ? COPY.submitting : COPY.submit}
-								</Button>
-								<p class="text-center text-caption text-muted">{COPY.next}</p>
-							</div>
-						</form>
-					</div>
-				{/if}
-			</div>
-		{/if}
+								<div class="flex flex-col gap-2">
+									<Button
+										type="submit"
+										variant="primary"
+										size="lg"
+										class="w-full lg:h-12"
+										loading={submitting}
+									>
+										{submitting ? COPY.submitting : COPY.submit}
+									</Button>
+									<p class="text-center text-caption text-muted">{COPY.next}</p>
+								</div>
+							</form>
+						</div>
+					{/if}
+				</div>
+			{/if}
+		</div>
 	</div>
 
 	{#if applyBar && !formInView}

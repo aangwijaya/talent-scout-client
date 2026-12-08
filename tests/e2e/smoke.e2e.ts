@@ -979,3 +979,123 @@ test.describe('applicant pages at 390px', () => {
 		await expectNoHorizontalScroll(page);
 	});
 });
+
+test.describe('whole-row links and apply alignment', () => {
+	// Each test sets its own viewport, so the phone project would only repeat them.
+	test.skip(({ isMobile }) => isMobile, 'sets its own viewport');
+
+	async function signIn(page: Page) {
+		await page.goto('/dashboard/login');
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+	}
+
+	const jobRow = (page: Page) =>
+		page.locator('table tbody tr').filter({ has: page.locator(`a[href$="/jobs/${JOB_ID}"]`) });
+	const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]';
+
+	/** A real click on a cell's centre: `locator.click()` refuses when the row link covers it. */
+	async function clickCell(page: Page, cell: Locator) {
+		const box = await cell.boundingBox();
+		if (!box) throw new Error('cell is not laid out');
+		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+	}
+
+	test('jobs table at 1280: the row opens the job; Copy and Edit keep their own action', async ({
+		page,
+		context
+	}) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+		await signIn(page);
+		const row = jobRow(page);
+
+		await row.getByRole('button', { name: /^Copy apply link for/ }).click();
+		await expect(page.getByText('Apply link copied to the clipboard.')).toBeAttached();
+		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`/apply/${JOB_ID}`);
+
+		// 2px below the top border sits in the dead strip between rows.
+		const box = await row.boundingBox();
+		const created = await row.locator('td').nth(4).boundingBox();
+		if (!box || !created) throw new Error('row is not laid out');
+		const strip = await page.evaluate(
+			([x, y]) => document.elementFromPoint(x, y)?.closest('a')?.getAttribute('href') ?? null,
+			[created.x + created.width / 2, box.y + 2]
+		);
+		expect(strip).toBeNull();
+		await page.mouse.click(created.x + created.width / 2, box.y + 2);
+		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+
+		await clickCell(page, row.locator('td').nth(4));
+		await expect(page).toHaveURL(new RegExp(`/dashboard/jobs/${JOB_ID}$`));
+
+		await page.goBack();
+		await jobRow(page)
+			.getByRole('link', { name: /^Edit / })
+			.click();
+		await expect(page).toHaveURL(new RegExp(`/dashboard/jobs/${JOB_ID}/edit$`));
+	});
+
+	test('applicants table at 1280: a click on the score cell opens the applicant', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await signIn(page);
+		await page.goto(`/dashboard/jobs/${JOB_ID}`);
+		const row = page.locator('table tbody tr').first();
+		// The resolved href, since the SSR attribute can be relative (`../../dashboard/...`).
+		const href = await row
+			.locator('a')
+			.first()
+			.evaluate((a) => (a as HTMLAnchorElement).href);
+		await clickCell(page, row.locator('td').nth(2));
+		await expect(page).toHaveURL(href);
+	});
+
+	test('keyboard: each desktop row keeps one tab stop for the name link', async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await signIn(page);
+		for (const row of await page.locator('table tbody tr').all()) {
+			const stops = row.locator(FOCUSABLE);
+			// The name link, then Copy and Edit.
+			await expect(stops).toHaveCount(3);
+			await expect(stops.first()).toHaveAttribute('href', /\/dashboard\/jobs\/[^/]+$/);
+			await expect(row.locator('a[href]:not([href$="/edit"])')).toHaveCount(1);
+		}
+		await page.goto(`/dashboard/jobs/${JOB_ID}`);
+		for (const row of await page.locator('table tbody tr').all()) {
+			const stops = row.locator(FOCUSABLE);
+			await expect(stops).toHaveCount(1);
+			await expect(stops).toHaveAttribute('href', /\/dashboard\/applications\//);
+		}
+	});
+
+	for (const width of [1280, 1920]) {
+		test(`apply at ${width}: the content lines up with the header`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			await page.goto(`/apply/${JOB_ID}`);
+			const h1 = await page.getByRole('heading', { level: 1 }).boundingBox();
+			const container = await page.locator('main header > div').boundingBox();
+			const about = await page.getByRole('region', { name: 'About the role' }).boundingBox();
+			const form = await page.locator('#apply').boundingBox();
+			if (!h1 || !container || !about || !form) throw new Error('apply page is not laid out');
+			expect(Math.abs(about.x - h1.x)).toBeLessThanOrEqual(1);
+			expect(Math.abs(form.x + form.width - (container.x + container.width))).toBeLessThanOrEqual(
+				1
+			);
+			await expectNoHorizontalScroll(page);
+		});
+	}
+
+	test('apply at 390: the h1 and the first card start at 16px', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(`/apply/${JOB_ID}`);
+		const h1 = await page.getByRole('heading', { level: 1 }).boundingBox();
+		const about = await page.getByRole('region', { name: 'About the role' }).boundingBox();
+		expect(h1?.x).toBe(16);
+		expect(about?.x).toBe(16);
+		await expectNoHorizontalScroll(page);
+	});
+});

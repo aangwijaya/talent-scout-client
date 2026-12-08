@@ -29,8 +29,9 @@
 	};
 
 	const STATUS = { open: 'Open', closed: 'Closed' } as const;
-	// Copy and Edit share one look: the small neutral button at 36px.
-	const ROW_ACTION = 'h-9';
+	// Copy and Edit share one look: the small neutral button at 36px. They sit above the row's
+	// stretched name link, so a click on them never opens the job.
+	const ROW_ACTION = 'relative z-10 h-9';
 
 	const criteria = (count: number) => `${count} ${count === 1 ? 'criterion' : 'criteria'}`;
 	const summary = (job: PageProps['data']['jobs'][number]) =>
@@ -119,11 +120,13 @@
 			</thead>
 			<tbody>
 				{#each data.jobs as job (job.id)}
-					<tr class="border-t border-line hover:bg-wash">
+					<!-- The name link's overlay covers the row, minus a 4px strip at top and bottom so a
+					     click on the line between two rows opens nothing. -->
+					<tr class="relative border-t border-line hover:bg-wash">
 						<td class="min-w-56 px-4 py-3">
 							<a
 								href={jobHref(job.id)}
-								class="rounded-sm text-[15px] font-bold [overflow-wrap:anywhere] text-ink hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
+								class="rounded-sm text-[15px] font-bold [overflow-wrap:anywhere] text-ink after:absolute after:inset-x-0 after:inset-y-1 hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
 								>{job.title}</a
 							>
 							<span class="mt-1 flex flex-wrap items-center gap-2 text-caption text-muted">
