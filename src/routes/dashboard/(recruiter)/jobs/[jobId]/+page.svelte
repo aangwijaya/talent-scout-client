@@ -210,11 +210,12 @@
 			</thead>
 			<tbody>
 				{#each rows as application (application.id)}
-					<tr class="border-t border-line hover:bg-wash">
+					<!-- The name link's overlay covers the row, minus a 4px strip at top and bottom. -->
+					<tr class="relative border-t border-line hover:bg-wash">
 						<td class="min-w-56 px-4 py-3">
 							<a
 								href={applicationHref(application.id)}
-								class="rounded-sm font-bold [overflow-wrap:anywhere] text-ink hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
+								class="rounded-sm font-bold [overflow-wrap:anywhere] text-ink after:absolute after:inset-x-0 after:inset-y-1 hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
 							>
 								{application.name}
 							</a>
