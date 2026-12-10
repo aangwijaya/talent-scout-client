@@ -1,4 +1,5 @@
 import type { SubmitFunction } from '$app/forms';
+import { readFileSync } from 'node:fs';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { stubDialog } from '$lib/components/dialog-stub';
@@ -60,6 +61,19 @@ const ONE_JOB_NOTE =
 	'Only one job is open. To try another role, sign in, post a job with your own criteria and apply through its link.';
 
 describe('landing page', () => {
+	it('gives link previews an absolute image', () => {
+		setup();
+		const meta = (key: string) =>
+			document.head.querySelector(`meta[property="${key}"]`)?.getAttribute('content');
+		expect(meta('og:title')).toBe(document.title);
+		expect(meta('og:url')).toBe('https://talentscout-id.vercel.app/');
+		expect(meta('og:image')).toBe('https://talentscout-id.vercel.app/og.png');
+		// The declared size must match the file: the PNG header holds width and height.
+		const png = readFileSync('static/og.png');
+		expect(meta('og:image:width')).toBe(String(png.readUInt32BE(16)));
+		expect(meta('og:image:height')).toBe(String(png.readUInt32BE(20)));
+	});
+
 	it('has the title and the meta description', () => {
 		setup();
 		expect(document.title).toBe('Talent Scout: an AI first-interview demo');
