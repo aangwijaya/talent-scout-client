@@ -57,6 +57,13 @@
 		chip: 'Portfolio project, live demo'
 	};
 
+	// Link previews (LinkedIn, chat apps) read these; their image URL has to be absolute.
+	const SITE = 'https://talentscout-id.vercel.app';
+	const preview = {
+		image: `${SITE}/og.png`,
+		alt: 'Talent Scout: a sample review with a score per criterion and the quote behind it'
+	};
+
 	const repos = [
 		{ name: 'talent-scout-server', text: 'Go: graph runner, checks, API', short: 'Go' },
 		{
@@ -77,6 +84,16 @@
 <svelte:head>
 	<title>{copy.title}</title>
 	<meta name="description" content={copy.description} />
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="Talent Scout" />
+	<meta property="og:url" content="{SITE}/" />
+	<meta property="og:title" content={copy.title} />
+	<meta property="og:description" content={copy.description} />
+	<meta property="og:image" content={preview.image} />
+	<meta property="og:image:width" content="1200" />
+	<meta property="og:image:height" content="627" />
+	<meta property="og:image:alt" content={preview.alt} />
+	<meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
 {#snippet chip(className: string)}
