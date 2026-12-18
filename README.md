@@ -1,6 +1,6 @@
 # Talent Scout — Client
 
-The web app for Talent Scout, an AI screening interview. An applicant applies with a CV and takes a short chat interview whose questions come from the job. The AI scores each rubric criterion with quotes from the answers, flags answers that look pasted, and a recruiter makes the decision. The app is SvelteKit with TypeScript, deployed on Vercel, and runs as a **server-side BFF** in front of the Go API ([`talent-scout-server`](https://github.com/aangwijaya/talent-scout-server)).
+The web app for Talent Scout, an AI screening interview. An applicant applies with a CV and takes a short chat interview whose questions come from the job. The AI scores each rubric criterion with quotes from the answers, flags answers that look pasted, and a recruiter makes the decision. The app is SvelteKit with TypeScript, deployed on Cloudflare Workers, and runs as a **server-side BFF** in front of the Go API ([`talent-scout-server`](https://github.com/aangwijaya/talent-scout-server)).
 
 - **Product spec:** [`docs/PRD.md`](docs/PRD.md)
 - **API contract:** [`docs/API.md`](docs/API.md) and [`docs/EVENTS.md`](docs/EVENTS.md). These are copied from the server, so don't edit them here.
@@ -23,7 +23,7 @@ The web app for Talent Scout, an AI screening interview. An applicant applies wi
 
 ```mermaid
 flowchart LR
-  B[Browser] -->|pages, forms| K[SvelteKit server<br/>Vercel function]
+  B[Browser] -->|pages, forms| K[SvelteKit server<br/>Cloudflare Worker]
   K -->|REST + Bearer token<br/>X-BFF-Secret| G[Go API]
   B -. SSE with a short sse_token .-> G
   K -. USE_MOCK=true .-> M[Mock API<br/>in-process fixtures]
@@ -62,13 +62,15 @@ cp .env.example .env        # USE_MOCK=true is the default
 pnpm dev                    # http://localhost:5173
 ```
 
+For `wrangler dev` (the built Worker in workerd), copy [`.dev.vars.example`](.dev.vars.example) to `.dev.vars` and use the same values; it is git-ignored.
+
 - **Recruiter:** open `/dashboard/login`. The mock password is `MOCK_PASSWORD` in `src/lib/server/api/fixtures/index.ts`; it only works in mock mode.
 - **Applicant:** use a job's apply link from the jobs page, or open a session link from an application's "Get invite link".
 
 ### 2. Against the real Go API
 
 1. Start the server locally by following the server README's "Run locally" section. Use `LLM_MODE=fake` and `EMAIL_MODE=log` if you don't want real model calls or email.
-2. In this repo's `.env`:
+2. In this repo's `.env` (or `.dev.vars` for `wrangler dev`):
    - `USE_MOCK=false`
    - `API_BASE_URL=http://localhost:8080`, or wherever the server listens.
    - `BFF_SHARED_SECRET` set to the **same** value as the server's. For local use, make one with `openssl rand -base64 32`, and never reuse the production one.
@@ -77,7 +79,7 @@ pnpm dev                    # http://localhost:5173
 
 ### Environment variables
 
-All are private (`$app/env/private`, declared in `src/env.ts`). Copy [`.env.example`](.env.example) and **never commit `.env`**.
+All are private (`$app/env/private`, declared in `src/env.ts`). Copy [`.env.example`](.env.example) to `.env` for `pnpm dev` / `pnpm preview`, or [`.dev.vars.example`](.dev.vars.example) to `.dev.vars` for `wrangler dev`. **Never commit `.env` or `.dev.vars`.**
 
 | Name | Purpose |
 |---|---|
@@ -85,13 +87,15 @@ All are private (`$app/env/private`, declared in `src/env.ts`). Copy [`.env.exam
 | `API_BASE_URL` | Base URL of the Go API. Also used as the SSE base URL returned to the browser. |
 | `BFF_SHARED_SECRET` | Sent as `X-BFF-Secret` so the server trusts the forwarded applicant IP for rate limiting. Must match the server. |
 | `DEMO_PASSWORD` | Public demo only. Shows the recruiter password on the login page and a notice on the apply page. Leave it empty elsewhere. |
+| `DEMO_JOB_ID` | Public demo only. The job the landing page links to as "Apply to the demo job". Leave it empty to hide that card. |
 
 ## Scripts
 
 | Command | What it does |
 |---|---|
 | `pnpm dev` | Dev server with hot reload. |
-| `pnpm build` / `pnpm preview` | Production build (`adapter-vercel`), and a local preview of it. |
+| `pnpm build` / `pnpm preview` | Production build for Cloudflare Workers (`adapter-cloudflare`, outputs `.svelte-kit/cloudflare/_worker.js`), and a local preview of it. |
+| `pnpm deploy` | Build and deploy the Worker with `wrangler deploy`. The human runs this, not CI. |
 | `pnpm check` | `svelte-check` type checking. |
 | `pnpm lint` / `pnpm format` | Prettier and ESLint check, or Prettier write. |
 | `pnpm test` | Unit and component tests (Vitest). |
@@ -109,15 +113,16 @@ GitHub Actions runs three jobs on every PR (`.github/workflows/ci.yml`):
 
 The server repository is the source of truth for the contract. `contract.lock` pins a server commit and the file hashes, so a server change never turns an unrelated client PR red. When the server's contract moves, a sync PR updates the copies, regenerates `schema.d.ts` and bumps the lock. Change the contract on the server first, never here.
 
-## Deploy (Vercel)
+## Deploy (Cloudflare Workers)
 
-- The project uses `@sveltejs/adapter-vercel`. Set `USE_MOCK=false`, `API_BASE_URL`, `BFF_SHARED_SECRET` and, for a public demo, `DEMO_PASSWORD` as **environment variables in the Vercel project settings**. They stay server-side.
-- The server's `FRONTEND_ORIGIN` must list the Vercel domain for SSE.
-- SSE goes from the browser straight to the Go API and is never proxied through a Vercel function. Functions are cut at 300 s.
+- The project uses `@sveltejs/adapter-cloudflare` for Cloudflare Workers with static assets (not Pages), configured by `wrangler.jsonc`. `pnpm build` writes the Worker to `.svelte-kit/cloudflare/_worker.js` and its assets to `.svelte-kit/cloudflare`; `pnpm deploy` runs `wrangler deploy`.
+- Set `USE_MOCK=false`, `API_BASE_URL`, `BFF_SHARED_SECRET` and, for a public demo, `DEMO_PASSWORD` and `DEMO_JOB_ID` as **Worker secrets** (for example with `wrangler secret put`, or in the Cloudflare dashboard). They stay server-side. Locally, `.dev.vars` supplies the same keys to `wrangler dev`.
+- The server's `FRONTEND_ORIGIN` must list this Worker's Cloudflare domain for SSE. The server's `PUBLIC_APP_URL` builds the `apply_url` it returns.
+- SSE goes from the browser straight to the Go API and is never proxied through the Worker.
 
 ## Security notes
 
-- No secrets in the repository. `.env` is git-ignored, and every value lives in the environment.
+- No secrets in the repository. `.env` and `.dev.vars` are git-ignored, and every value lives in the environment or Worker secrets.
 - The recruiter token is only ever in an httpOnly, `sameSite=lax` cookie. Load and action data never return tokens.
 - `handleError` logs without tokens or query strings and shows a generic message.
 - The applicant CV is uploaded through a form action (validated ≤ 2 MB PDF) and is downloadable only by the recruiter, through the server.
