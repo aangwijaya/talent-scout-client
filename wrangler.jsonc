@@ -1,6 +1,6 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "talent-scout-client",
+	"name": "talentscout",
 	"compatibility_date": "2026-12-18",
 	"main": ".svelte-kit/cloudflare/_worker.js",
 	"assets": {
