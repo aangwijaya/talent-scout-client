@@ -68,6 +68,56 @@
 	--shadow-glow: rgba(43, 108, 176, 0.18) 0px 0px 0px 4px;
 }
 
+/* Swiss Paper. Keep the Harbor roles above until their consumers migrate. */
+@theme {
+	--color-royal-violet: #5423e7;
+	--color-electric-iris: #7047eb;
+	--color-lemon-zest: #ffc233;
+
+	--color-orchid: #cf75ff;
+	--color-lilac-mist: #e5b5fe;
+	--color-blush: #fcc7f3;
+
+	--color-cobalt: #0075ad;
+	--color-emerald: #1e874c;
+	--color-magenta: #db0bb9;
+
+	--color-crimson: #d50b3e;
+	--color-ember: #eb3a00;
+	--color-obsidian: #121217;
+
+	--color-paper: #ffffff;
+	--color-fog: #f7f7f8;
+	--color-slate: #6c6c89;
+	--color-ash: #d1d1db;
+
+	--color-swiss-canvas: var(--color-fog);
+	--color-swiss-card: var(--color-paper);
+	--color-swiss-line: var(--color-ash);
+	--color-swiss-line-strong: var(--color-slate);
+	--color-swiss-ink: var(--color-obsidian);
+	--color-swiss-body: var(--color-obsidian);
+	--color-swiss-brand-strong: var(--color-obsidian);
+	--color-swiss-brand: var(--color-royal-violet);
+	--color-swiss-focus: var(--color-royal-violet);
+	--color-swiss-stroke: var(--color-electric-iris);
+	--color-swiss-subtle: var(--color-fog);
+	--color-swiss-highlight: var(--color-lemon-zest);
+	--color-swiss-success: var(--color-emerald);
+	--color-swiss-warning: var(--color-ember);
+	--color-swiss-danger: var(--color-crimson);
+	--color-swiss-danger-text: var(--color-crimson);
+	--color-swiss-ai: var(--color-royal-violet);
+	--color-swiss-ai-text: var(--color-royal-violet);
+
+	/* Rounded sRGB mixes from DESIGN.md (wash with Paper, text with Obsidian). */
+	--color-swiss-wash: #f9edff;
+	--color-swiss-muted: #60607a;
+	--color-swiss-helper: var(--color-swiss-muted);
+	--color-swiss-success-text: #1c7544;
+	--color-swiss-warning-text: #9f2c08;
+}
+
 @layer base {
 	body {
 		@apply bg-canvas text-body-sm text-body;

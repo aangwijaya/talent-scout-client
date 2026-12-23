@@ -15,11 +15,21 @@ function tag(props: Record<string, unknown>) {
 	return html(props).match(/<(button|a)[^>]*>/)?.[0] ?? '';
 }
 
+function classes(t: string) {
+	return t.match(/class="([^"]+)"/)?.[1].split(/\s+/) ?? [];
+}
+
 describe('Button', () => {
+	it('uses a Swiss outline, paper fill and ink text for secondary actions', () => {
+		expect(classes(tag({ variant: 'secondary' }))).toEqual(
+			expect.arrayContaining(['border-swiss-line-strong', 'bg-swiss-card', 'text-swiss-ink'])
+		);
+	});
+
 	it('fills the primary button with brand-strong and white text', () => {
 		const t = tag({ variant: 'primary' });
-		expect(t).toContain('bg-brand-strong');
-		expect(t).toContain('text-card');
+		expect(t).toContain('bg-swiss-brand-strong');
+		expect(t).toContain('text-swiss-card');
 	});
 
 	it('gives the ai variant the ai tint, ai text and a sparkles icon', () => {
@@ -57,12 +67,22 @@ describe('Button', () => {
 		expect(t).toContain('font-bold');
 	});
 
-	it('is 40px by default, 600, never wraps, and shows a focus ring', () => {
+	it.each(['primary', 'secondary', 'neutral', 'destructive', 'ai', 'ghost', 'ghost-brand'])(
+		'keeps md %s at 44px on every viewport',
+		(variant) => {
+			expect(classes(tag({ variant, size: 'md' })).filter((c) => /(^|:)h-/.test(c))).toEqual([
+				'h-11'
+			]);
+		}
+	);
+
+	it('defaults to 44px, 600, never wraps, and shows a focus ring', () => {
 		const t = tag({});
-		expect(t).toContain('h-10');
+		expect(classes(t)).toContain('h-11');
 		expect(t).toContain('font-semibold');
 		expect(t).toContain('whitespace-nowrap');
-		expect(t).toContain('focus-visible:ring-focus');
+		expect(classes(t)).toContain('focus-visible:ring-2');
+		expect(t).toContain('focus-visible:ring-swiss-focus');
 	});
 
 	it('uses subtle and muted when disabled', () => {
@@ -70,4 +90,28 @@ describe('Button', () => {
 		expect(t).toContain('disabled:bg-subtle');
 		expect(t).toContain('disabled:text-muted');
 	});
+});
+
+it.each([
+	{ variant: 'primary', href: '/dashboard/jobs' },
+	{ variant: 'secondary' },
+	{ variant: 'primary', loading: true },
+	{ variant: 'secondary', disabled: true }
+])('centers %o', (props) => {
+	const t = tag(props);
+	expect(t).toContain('items-center');
+	expect(t).toContain('justify-center');
+	expect(t).toContain('leading-none');
+	expect(classes(t)).toContain('focus-visible:ring-2');
+	expect(t).toContain('focus-visible:ring-swiss-focus');
+	if (props.disabled || props.loading) {
+		expect(t).toContain('disabled:bg-swiss-subtle');
+		expect(t).toContain('disabled:text-swiss-muted');
+		expect(t).toMatch(/\sdisabled(?:=""|\s|>)/);
+		expect(classes(t)).toContain('disabled:border-swiss-line');
+	}
+	if (props.loading) {
+		expect(t).toContain('aria-busy="true"');
+		expect(html(props)).toContain('lucide-loader');
+	}
 });
