@@ -196,7 +196,7 @@ test('the recruiter creates a job, then edits its title and status', async ({ pa
 
 	const jobId = await test.step('create a job with a 3-criterion rubric', async () => {
 		await signIn(page);
-		await page.getByRole('link', { name: 'New job' }).click();
+		await page.getByRole('link', { name: 'Create' }).click();
 		await expect(page.getByRole('heading', { name: 'New job', level: 1 })).toBeVisible();
 		await page.locator('#field-title').fill(title);
 		await page

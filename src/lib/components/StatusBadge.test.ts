@@ -19,35 +19,37 @@ function badge(props: Record<string, unknown>) {
 
 describe('StatusBadge', () => {
 	it.each([
-		['applied', 'Applied', 'circle', 'idle'],
-		['invited', 'Invited', 'mail', 'idle'],
-		['in_session', 'In interview', 'message-circle', 'brand'],
-		['scoring', 'Scoring', 'hourglass', 'warning'],
-		['review', 'Ready to review', 'eye', 'brand'],
-		['shortlisted', 'Shortlisted', 'check', 'success'],
-		['rejected', 'Rejected', 'x', 'danger'],
-		['failed', 'Failed', 'x', 'danger'],
-		['open', 'Open', 'check', 'success'],
-		['closed', 'Closed', 'circle', 'idle'],
-		['needs_manual', 'Needs your review', 'triangle-alert', 'warning'],
-		['advisory', 'Advisory', 'sparkles', 'ai']
-	] as const)(
-		'shows status %s as "%s" with the %s icon and the %s variant',
-		(status, label, icon, variant) => {
-			const body = badge({ status });
-			expect(body).toContain(label);
-			expect(body).toContain(`lucide-${icon} `);
-			for (const cls of variants[variant]) expect(body).toContain(cls);
-		}
-	);
-
+		['applied', 'Applied', 'idle'],
+		['invited', 'Invited', 'idle'],
+		['in_session', 'In interview', 'brand'],
+		['scoring', 'Scoring', 'warning'],
+		['review', 'Ready to review', 'brand'],
+		['shortlisted', 'Shortlisted', 'success'],
+		['rejected', 'Rejected', 'danger'],
+		['failed', 'Failed', 'danger'],
+		['open', 'Open', 'success'],
+		['closed', 'Closed', 'idle']
+	] as const)('retains the %s label and role', (status, label, variant) => {
+		const roles = {
+			idle: 'text-swiss-muted',
+			brand: 'text-swiss-brand',
+			success: 'text-swiss-success-text',
+			danger: 'text-swiss-danger-text',
+			warning: 'text-swiss-warning-text'
+		};
+		const body = badge({ status });
+		expect(body).toContain(label);
+		expect(body).toContain(roles[variant]);
+		expect(body).toContain('bg-current');
+	});
 	it.each([
+		['needs_manual', 'Needs your review', 'triangle-alert', 'warning'],
+		['advisory', 'Advisory', 'sparkles', 'ai'],
 		['pending', 'Idle', 'circle', 'idle'],
 		['idle', 'Idle', 'circle', 'idle'],
 		['running', 'Running', 'loader', 'brand'],
 		['succeeded', 'Passed', 'check', 'success'],
 		['passed', 'Passed', 'check', 'success'],
-		['failed', 'Failed', 'x', 'danger'],
 		['retry', 'Retry', 'rotate-ccw', 'warning'],
 		['skipped', 'Skipped', 'minus', 'skipped'],
 		['gate', 'Your review', 'user-check', 'brand']

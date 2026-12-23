@@ -7,8 +7,8 @@ const route = (path: string) => `/dashboard/(recruiter)${path}`;
 
 describe('skeletonFor', () => {
 	it.each([
-		['/jobs', 'table'],
-		['/jobs/[jobId]', 'table'],
+		['/jobs', 'jobs'],
+		['/jobs/[jobId]', 'applicants'],
 		['/jobs/new', 'form'],
 		['/jobs/[jobId]/edit', 'form'],
 		['/applications/[applicationId]', 'review'],
@@ -26,7 +26,8 @@ describe('skeletonFor', () => {
 
 describe('RouteSkeleton', () => {
 	it.each([
-		['table', 'Loading'],
+		['jobs', 'Loading jobs'],
+		['applicants', 'Loading applicants'],
 		['review', 'Loading application'],
 		['form', 'Loading job form'],
 		['run', 'Loading graph run']

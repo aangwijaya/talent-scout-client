@@ -442,7 +442,9 @@ test.describe('public demo', () => {
 		await dialog.getByRole('button', { name: 'Sign in' }).click();
 		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
 
-		await page.getByRole('button', { name: 'Log out' }).click();
+		const menu = page.getByRole('button', { name: 'Menu' });
+		if (await menu.isVisible()) await menu.click();
+		await page.getByRole('button', { name: 'Sign out' }).click();
 		await expect(page).toHaveURL(`${base}/`);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(HERO);
 	});
@@ -978,7 +980,7 @@ test.describe('whole-row links and apply alignment', () => {
 
 		// 2px below the top border sits in the dead strip between rows.
 		const box = await row.boundingBox();
-		const created = await row.locator('td').nth(4).boundingBox();
+		const created = await row.locator('td').nth(3).boundingBox();
 		if (!box || !created) throw new Error('row is not laid out');
 		const strip = await page.evaluate(
 			([x, y]) => document.elementFromPoint(x, y)?.closest('a')?.getAttribute('href') ?? null,
@@ -988,7 +990,7 @@ test.describe('whole-row links and apply alignment', () => {
 		await page.mouse.click(created.x + created.width / 2, box.y + 2);
 		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
 
-		await clickCell(page, row.locator('td').nth(4));
+		await clickCell(page, row.locator('td').nth(3));
 		await expect(page).toHaveURL(new RegExp(`/dashboard/jobs/${JOB_ID}$`));
 
 		await page.goBack();
@@ -1058,4 +1060,91 @@ test.describe('whole-row links and apply alignment', () => {
 		expect(about?.x).toBe(16);
 		await expectNoHorizontalScroll(page);
 	});
+});
+
+test.describe('Swiss Paper recruiter', () => {
+	test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 568]
+	]) {
+		test(`recruiter filters and keyboard at ${width}`, async ({ page }, testInfo) => {
+			const capture = async (name: string) => {
+				await page.screenshot({ path: testInfo.outputPath(name + '.png'), animations: 'disabled' });
+			};
+			await page.setViewportSize({ width, height });
+			await page.goto('/dashboard/login');
+			await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+			await page.getByRole('button', { name: 'Sign in' }).click();
+			const nav = page.getByRole('navigation', { name: 'Recruiter' });
+			await expect(nav).toBeVisible();
+			const phone = width < 640;
+			const menu = nav.getByRole('button', { name: 'Menu' });
+			if (phone) await menu.press('Enter');
+			await expect(nav.getByRole('link', { name: 'Jobs', exact: true })).toBeVisible();
+			await expect(nav.getByRole('button', { name: 'Sign out' })).toBeVisible();
+			if (phone) {
+				await menu.press('Tab');
+				await capture('menu');
+				await page.keyboard.press('Escape');
+				await expect(menu).toBeFocused();
+				await expect(nav.getByRole('button', { name: 'Sign out' })).toBeHidden();
+			}
+			await expect(page.getByRole('link', { name: 'Create' })).toBeVisible();
+			await expect(page.getByRole('table')).toHaveCount(phone ? 0 : 1);
+			const all = page.getByRole('radio', { name: /All\s*2/ });
+			await all.press('End');
+			await expect(page.getByRole('radio', { name: /Closed\s*0/ })).toBeChecked();
+			await expect(page.getByText('No closed jobs')).toBeVisible();
+			await page.keyboard.press('Home');
+			const job = page.locator(`main a[href$="/jobs/${JOB_ID}"]:visible`);
+			await job.evaluate((el) => el.prepend('LongTitle'.repeat(12)));
+			await expectNoHorizontalScroll(page);
+			await job.press('Enter');
+			await expect(page).toHaveURL(new RegExp(JOB_ID + '$'));
+			const edit = page.getByRole('link', { name: 'Edit job' });
+			const copy = page.getByRole('button', { name: 'Copy apply link' });
+			await expect(copy).toBeVisible();
+			const actions = await Promise.all([edit.boundingBox(), copy.boundingBox()]);
+			expect(actions[0]?.height).toBe(44);
+			expect(actions[1]?.height).toBe(44);
+			expect(actions[0]?.y).toBe(actions[1]?.y);
+			await page.locator('summary').press('Enter');
+			await expect(page.locator('details')).toHaveAttribute('open', '');
+			await expectNoHorizontalScroll(page);
+			await capture('about');
+			await page.locator('summary').press('Enter');
+			if (phone) {
+				const sort = page.getByRole('combobox', { name: 'Sort by' });
+				await expect(sort).toHaveValue('score');
+				await sort.press('End');
+				await expect(sort).toHaveValue('applied');
+				await page.getByRole('combobox', { name: 'Status' }).press('ArrowDown');
+			} else await page.getByRole('radio', { name: /All/ }).press('ArrowRight');
+			await expect(page).toHaveURL(/status=invited/);
+			await capture('invited');
+			await page.locator('h1').evaluate((el) => el.prepend('LongTitle'.repeat(12)));
+			await page
+				.getByText(/@/)
+				.filter({ visible: true })
+				.first()
+				.evaluate((el) => el.prepend('long'.repeat(24)));
+			await expectNoHorizontalScroll(page);
+			await page.locator('main a[href*="/applications/"]:visible').first().press('Enter');
+			await expect(page).toHaveURL(/dashboard\/applications/);
+			for (const path of [
+				'jobs/new',
+				'jobs/' + JOB_ID + '/edit',
+				'applications/' + REVIEW_APPLICATION_ID,
+				'runs/' + SUCCEEDED_RUN_ID
+			]) {
+				await page.goto('/dashboard/' + path);
+				await expect(page.locator('main')).toBeVisible();
+				await capture(path.split('/').at(-1)!);
+				await expect(nav).toBeVisible();
+				await expectNoHorizontalScroll(page);
+			}
+		});
+	}
 });

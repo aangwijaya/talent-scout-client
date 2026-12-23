@@ -54,7 +54,7 @@ test('create a job with an edited AI suggestion, then see it listed and on its a
 }) => {
 	await setup(page, request, { count: 1 });
 	await expect(page.getByText('1 of 20 jobs')).toBeVisible();
-	await page.getByRole('link', { name: 'New job' }).click();
+	await page.getByRole('link', { name: 'Create' }).click();
 	await expect(page.getByRole('heading', { name: 'New job', level: 1 })).toBeVisible();
 
 	await page.locator('#field-title').fill('Platform Engineer');
@@ -227,6 +227,11 @@ test('closing a job through the Status radio shows Closed in the header', async 
 	expect(lastPatch).toMatchObject({ status: 'closed' });
 	await page.reload();
 	await expect(page.locator('header').getByText('Closed', { exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: /Copy apply link/ })).toHaveCount(0);
+	await page.goto('/dashboard/jobs');
+	await page.getByRole('radio', { name: /Closed\s*1/ }).click();
+	await expect(page.getByRole('link', { name: 'Seeded Engineer', exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: /Copy apply link/ })).toHaveCount(0);
 });
 
 test('a used-up suggestion limit shows the wait and keeps the criteria', async ({
@@ -302,11 +307,11 @@ test('a session that ends before Suggest keeps the form and offers sign-in in a 
 	);
 });
 
-test('at 20 jobs a limit notice replaces "New job"', async ({ page, request }) => {
+test('at 20 jobs a limit notice replaces "Create"', async ({ page, request }) => {
 	await setup(page, request, { count: 20 });
 	await expect(page.getByText('20 of 20 jobs', { exact: false })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'New job' })).toHaveCount(0);
-	await expect(page.getByRole('link', { name: 'New job' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Create' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Create' })).toHaveCount(0);
 	await expect(
 		page.getByText(
 			"You've reached the limit of 20 jobs. Edit an existing job instead of creating a new one."

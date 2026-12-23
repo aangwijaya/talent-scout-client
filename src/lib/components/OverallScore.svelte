@@ -7,10 +7,10 @@
 </script>
 
 {#if value === null}
-	<span class="font-mono text-muted">—</span>
+	<span class="text-swiss-muted tabular-nums">—</span>
 {:else}
 	<span class="whitespace-nowrap">
-		<span class="font-mono text-ink">{value}</span>
-		<span class="text-caption text-muted">/ 5</span>
+		<span class="text-swiss-ink tabular-nums">{value}</span>
+		<span class="text-swiss-ink">/ 5</span>
 	</span>
 {/if}
