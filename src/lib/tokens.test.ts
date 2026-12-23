@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// DESIGN.md §2.5 is the contract for the `@theme` block of src/app.css; §2.6 lists the contrast
-// pairs. The expected values are read from DESIGN.md itself, so the doc stays the one source.
+// app.css still holds the Harbor tokens until the Swiss Paper migration changes them, so their contract
+// is the archived Harbor doc: §2.5 for the `@theme` block of src/app.css, §2.6 for the contrast pairs.
+// The expected values are read from the doc itself, so it stays the one source.
 function themeTokens(source: string): Map<string, string> {
 	const theme = /@theme\s*\{([\s\S]*?)\n\s*\}/.exec(source)?.[1] ?? '';
 	return new Map(
@@ -14,7 +15,10 @@ function themeTokens(source: string): Map<string, string> {
 }
 
 const tokens = themeTokens(readFileSync(new URL('../app.css', import.meta.url), 'utf8'));
-const design = readFileSync(new URL('../../DESIGN.md', import.meta.url), 'utf8');
+const design = readFileSync(
+	new URL('../../docs/design-refs/harbor-v2.md', import.meta.url),
+	'utf8'
+);
 const expected = themeTokens(design.slice(design.indexOf('### 2.5'), design.indexOf('### 2.6')));
 
 const roles = ['success', 'danger', 'warning', 'ai'];
@@ -70,12 +74,12 @@ const graphicPairs: [string, string][] = [
 	['danger', 'card']
 ];
 
-describe('design tokens (DESIGN.md §2.5)', () => {
-	it('reads every §2.5 token from DESIGN.md', () => {
+describe('design tokens (harbor-v2.md §2.5)', () => {
+	it('reads every §2.5 token from the Harbor doc', () => {
 		for (const name of names) expect(expected.has(name), name).toBe(true);
 	});
 
-	it.each(names)('--%s in app.css matches DESIGN.md', (name) => {
+	it.each(names)('--%s in app.css matches the Harbor doc', (name) => {
 		expect(tokens.get(name)).toBe(expected.get(name));
 	});
 
@@ -84,7 +88,7 @@ describe('design tokens (DESIGN.md §2.5)', () => {
 	});
 });
 
-describe('contrast pairs (DESIGN.md §2.6)', () => {
+describe('contrast pairs (harbor-v2.md §2.6)', () => {
 	it.each(textPairs)('text %s on %s is at least 4.5:1', (fg, bg) => {
 		expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
 	});
