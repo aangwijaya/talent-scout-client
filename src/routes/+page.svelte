@@ -4,7 +4,6 @@
 	import Menu from '@lucide/svelte/icons/menu';
 	import Excerpt from '$lib/components/landing/Excerpt.svelte';
 	import ScoreSheet from '$lib/components/landing/ScoreSheet.svelte';
-	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import type { ComponentProps } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import DemoAccess from '$lib/components/DemoAccess.svelte';
@@ -32,6 +31,7 @@
 	function openSignIn(event: MouseEvent) {
 		if (!isPlainClick(event)) return;
 		event.preventDefault();
+		menuOpen = false;
 		signInDialog.open(event.currentTarget);
 	}
 
@@ -94,6 +94,25 @@
 	<meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
+{#snippet navigation()}
+	{#each links as [href, name] (href)}
+		<a {href} onclick={() => (menuOpen = false)} {@attach jump}>{name}</a>
+	{/each}
+{/snippet}
+
+{#snippet arrow(angle: -45 | -90)}
+	<svg
+		aria-hidden="true"
+		viewBox="0 0 24 24"
+		class="size-5 shrink-0 lg:size-[1.16em]"
+		fill="none"
+		stroke="currentColor"
+		stroke-width="1.8"
+	>
+		<path transform="rotate({angle} 12 12)" d="M3 12H21M14 5L21 12L14 19" />
+	</svg>
+{/snippet}
+
 <Dialog
 	bind:this={signInDialog}
 	title={SIGN_IN.title}
@@ -126,10 +145,11 @@
 			class="wrap flex min-h-[66px] flex-wrap items-center gap-2 border-b border-swiss-line lg:gap-[3vw] lg:py-6"
 		>
 			<a href="#top" class="mr-auto flex min-h-11 items-center" {@attach jump}><Logo /></a>
+			<nav class="hidden text-base font-[620] lg:flex lg:gap-[3vw]">{@render navigation()}</nav>
 			<Button
 				href={signIn}
 				variant="primary"
-				class="lg:order-last {primary}"
+				class={primary}
 				aria-haspopup="dialog"
 				onclick={openSignIn}>Sign in</Button
 			>
@@ -147,12 +167,10 @@
 				id="navigation"
 				class={[
 					menuOpen ? 'flex' : 'hidden',
-					'w-full flex-col pb-2 text-base font-[620] lg:flex lg:w-auto lg:flex-row lg:gap-[3vw] lg:pb-0'
+					'w-full flex-col pb-2 text-base font-[620] lg:hidden'
 				]}
 			>
-				{#each links as [href, name] (href)}
-					<a {href} onclick={() => (menuOpen = false)} {@attach jump}>{name}</a>
-				{/each}
+				{@render navigation()}
 			</nav>
 		</header>
 		<div
@@ -216,9 +234,9 @@
 			</div>
 		</section>
 		<section id="review" class="section">
-			<h2 class="mb-5 lg:col-span-9 lg:col-start-4">Where judgment comes in.</h2>
+			<h2 class="mb-5 text-balance lg:col-span-9 lg:col-start-4">Where judgment comes in.</h2>
 			<ScoreSheet />
-			<div class="grid content-start gap-6 lg:col-span-5 lg:col-start-8">
+			<div class="grid content-start gap-6 lg:col-span-4 lg:col-start-9">
 				<p>
 					<b>Weighted by your rubric</b>Each criterion gets a score from 1 to 5. You set its weight.
 				</p>
@@ -232,10 +250,12 @@
 		<section id="demo" class="section">
 			<h2 class="lg:col-span-5">Try the demo.</h2>
 			<div class="lg:col-span-7">
-				<p class="mb-5 bg-swiss-highlight px-5 py-4 text-[15px]">
-					<strong>Public demo.</strong> Anyone can read what you submit. Use fictional details and a sample
-					CV.
-				</p>
+				{#if data.demoJobId}
+					<p class="mb-5 bg-swiss-highlight px-5 py-4 text-[15px]">
+						<strong>Public demo.</strong> Anyone can read what you submit. Use fictional details and a
+						sample CV.
+					</p>
+				{/if}
 				<div class="choice">
 					<div>
 						<h3>Recruiter</h3>
@@ -274,11 +294,9 @@
 						rel="noopener noreferrer"
 						class="flex items-center justify-between gap-3 border-t border-swiss-line py-4"
 					>
-						<span><b>{repo.name}</b>{repo.text}</span><ExternalLink
-							class="shrink-0 text-swiss-brand"
-							size={21}
-							aria-hidden="true"
-						/>
+						<span><b>{repo.name}</b>{repo.text}</span><span class="shrink-0 text-swiss-brand"
+							>{@render arrow(-45)}</span
+						>
 					</a>
 				{/each}
 			</div>
@@ -291,7 +309,7 @@
 		<a href="https://github.com/aangwijaya" target="_blank" rel="noopener noreferrer"
 			>Built by Aang Wijaya Sakti</a
 		>
-		<a href="#top" class="font-bold" {@attach jump}>Back to top</a>
+		<a href="#top" class="gap-1 font-bold" {@attach jump}>Back to top {@render arrow(-90)}</a>
 	</footer>
 </div>
 

@@ -20,7 +20,7 @@ const { default: Page } = await import('./+page.svelte');
 
 beforeAll(() => {
 	stubDialog();
-	// The hero player and the run line read the reduced-motion preference on mount.
+	// The run line reads the reduced-motion preference on mount.
 	vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media }));
 });
 
@@ -72,6 +72,45 @@ describe('landing page', () => {
 		);
 	});
 
+	it('keeps heading levels and section order', () => {
+		setup();
+		let level = 0;
+		for (const h of document.querySelectorAll('#top :is(h1,h2,h3,h4,h5,h6)')) {
+			const next = Number(h.tagName[1]);
+			expect(next).toBeLessThanOrEqual(level + 1);
+			level = next;
+		}
+		expect([...document.querySelectorAll('main h2')].map((h) => squash(h.textContent))).toEqual([
+			'Interview excerpt',
+			'How the evidence gets checked.',
+			'Where judgment comes in.',
+			'Try the demo.',
+			'Source code.'
+		]);
+	});
+
+	it('hides decorative graphics and limits transitions to named properties', () => {
+		setup();
+		for (const svg of document.querySelectorAll('svg'))
+			expect(svg.closest('[aria-hidden="true"]')).not.toBeNull();
+		for (const el of document.querySelectorAll('[class]'))
+			expect(el.getAttribute('class')).not.toMatch(/(^|\s)transition(-all)?(\s|$)/);
+	});
+
+	it('excludes Ownership from the weighted score', () => {
+		setup();
+		const review = document.querySelector('#review')!;
+		expect(review.querySelector('strong')?.textContent).toBe('3.9 / 5');
+		expect(squash(review.textContent)).toContain('27 points ÷ 7 total weight');
+		expect(review.querySelector('tbody tr:last-child mark')?.textContent).toBe('Needs your review');
+	});
+
+	it('shows arrows on source and back-to-top links', () => {
+		setup();
+		expect(document.querySelectorAll('#code a svg')).toHaveLength(2);
+		expect(links('Back to top')[0].querySelector('svg')).not.toBeNull();
+	});
+
 	it('connects the excerpt, replay and review', () => {
 		setup();
 		expect(squash(document.querySelector('h1')?.textContent)).toBe('From answer to evidence.');
@@ -91,6 +130,7 @@ describe('landing page', () => {
 	it('keeps recruiter access without a demo job', () => {
 		setup(null);
 		expect(links('Start application')).toHaveLength(0);
+		expect(bodyText()).not.toContain('Anyone can read what you submit');
 		expect(squash(document.querySelector('#demo a')?.textContent)).toBe('Sign in');
 	});
 

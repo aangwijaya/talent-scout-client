@@ -54,7 +54,7 @@
 			required
 			data-autofocus
 			error={error ?? undefined}
-			class="h-12 rounded-[4px]! focus:ring-swiss-focus! aria-[invalid=false]:border-swiss-line-strong!"
+			class={['h-12 rounded-[4px]! focus:ring-swiss-focus!', !error && 'border-swiss-line-strong!']}
 		>
 			{#snippet trailing()}
 				<button

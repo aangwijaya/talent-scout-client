@@ -387,13 +387,13 @@ test.describe('public demo', () => {
 
 	test('a wrong password shows the error in the dialog and stays on /', async ({ page }) => {
 		const { dialog } = await openSignIn(page);
-		await dialog.getByLabel('Password', { exact: true }).fill('not-the-password');
+		const field = dialog.getByLabel('Password', { exact: true });
+		await expect(field).toHaveCSS('border-color', 'rgb(108, 108, 137)');
+		await field.fill('not-the-password');
 		await dialog.getByRole('button', { name: 'Sign in' }).click();
 		await expect(dialog.getByRole('alert')).toHaveText('That password is not correct.');
-		await expect(dialog.getByLabel('Password', { exact: true })).toHaveAttribute(
-			'aria-invalid',
-			'true'
-		);
+		await expect(field).toHaveAttribute('aria-invalid', 'true');
+		await expect(field).toHaveCSS('border-color', 'rgb(240, 98, 79)');
 		await expect(page).toHaveURL(`${base}/`);
 	});
 
@@ -496,6 +496,44 @@ test.describe('public demo', () => {
 		}
 	});
 
+	test('desktop header tabs from the logo through navigation to sign in', async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto(base);
+		const header = page.getByRole('banner');
+		await header.getByRole('link', { name: 'Talent Scout' }).focus();
+		for (const name of ['Sample review', 'How it’s built', 'Code', 'Sign in']) {
+			await page.keyboard.press('Tab');
+			await expect(header.getByRole('link', { name })).toBeFocused();
+		}
+	});
+
+	test('mobile sign in closes navigation and returns focus on Escape', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(base);
+		const menu = page.getByRole('button', { name: 'Menu' });
+		const signIn = page.getByRole('banner').getByRole('link', { name: 'Sign in' });
+		await menu.click();
+		await expect(menu).toHaveAttribute('aria-expanded', 'true');
+		await signIn.click();
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await expect(menu).toHaveAttribute('aria-expanded', 'false');
+		await page.keyboard.press('Escape');
+		await expect(signIn).toBeFocused();
+	});
+
+	test('mobile review keeps “comes in.” together', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(base);
+		await page.evaluate(() => document.fonts.ready);
+		const lines = await page.locator('#review h2').evaluate((el) => {
+			const range = document.createRange();
+			range.selectNodeContents(el);
+			range.setStart(el.firstChild!, el.textContent!.indexOf('comes'));
+			return range.getClientRects().length;
+		});
+		expect(lines).toBe(1);
+	});
+
 	test('desktop pairs the headline with copy and pins the score beside the excerpt', async ({
 		page
 	}) => {
@@ -508,6 +546,8 @@ test.describe('public demo', () => {
 		const score = await page.getByRole('link', { name: 'Replay the check' }).boundingBox();
 		expect(action!.x).toBeGreaterThanOrEqual(title!.x + title!.width);
 		expect(score!.x).toBeGreaterThan(quote!.x + quote!.width);
+		const notes = await page.getByText('Weighted by your rubric').boundingBox();
+		expect(Math.abs(notes!.x - 950)).toBeLessThan(5);
 		const logo = page.getByText('Talent Scout', { exact: true }).first();
 		const size = () => logo.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
 		const normal = await size();
