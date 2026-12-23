@@ -36,10 +36,10 @@
 		ghost: 'border-transparent bg-transparent text-muted hover:bg-subtle hover:text-ink',
 		'ghost-brand': 'border-transparent bg-transparent text-brand-strong hover:bg-wash'
 	};
-	// Under a finger (`touch:`) every size is at least a 44px target; a mouse keeps the compact heights.
+	// Small table actions expand to a 44px touch target.
 	const sizes = {
 		sm: 'h-8 gap-1.5 px-3 text-body-sm touch:h-11',
-		md: 'h-10 gap-2 px-4 text-body-sm touch:h-11',
+		md: 'h-11 gap-2 px-4 text-body-sm',
 		cta: 'h-12 gap-2 px-6 text-base',
 		lg: 'h-13 gap-2 px-6 text-base'
 	};
@@ -49,9 +49,9 @@
 		sizes[size],
 		swiss || size === 'lg' ? 'font-bold' : 'font-semibold',
 		swiss
-			? 'leading-none disabled:border-swiss-subtle disabled:bg-swiss-subtle disabled:text-swiss-muted [&_svg]:shrink-0'
+			? 'leading-none disabled:border-swiss-line disabled:bg-swiss-subtle disabled:text-swiss-muted [&_svg]:shrink-0'
 			: 'disabled:border-subtle disabled:bg-subtle disabled:text-muted',
-		swiss && size === 'md' && 'min-h-11 text-[15px]',
+		swiss && size === 'md' && 'text-[15px]',
 		swiss && size === 'cta' && 'max-sm:px-4',
 		className
 	]);
