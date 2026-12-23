@@ -155,3 +155,4 @@ describe('Swiss Paper', () => {
 			expect(contrast('swiss-' + fg, 'swiss-' + bg)).toBeGreaterThanOrEqual(3);
 	});
 });
+it('uses the exact Swiss wash mix', () => expect(swiss.get('color-swiss-wash')).toBe('#f9edff'));

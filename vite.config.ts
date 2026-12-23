@@ -4,6 +4,11 @@ import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 
 export default defineConfig({
+	// Keep redirect and ActionFailure in the same module graph as the dev SSR runtime.
+	// Discovering icon modules mid-render otherwise reloads the SSR runtime on a cold request.
+	environments: {
+		ssr: { optimizeDeps: { exclude: ['@sveltejs/kit', '@lucide/svelte'] } }
+	},
 	plugins: [
 		tailwindcss(),
 		sveltekit({

@@ -58,24 +58,27 @@
 		pressedBackdrop = false;
 	}}
 	onclose={handleClose}
-	class="mx-4 mt-6 mb-auto w-[calc(100%-2rem)] max-w-[440px] overflow-visible bg-transparent p-0 backdrop:bg-ink/55 sm:mx-auto sm:my-auto sm:w-full"
+	class="m-auto max-h-[calc(100dvh-24px)] w-[calc(100%-24px)] max-w-[450px] overflow-y-auto rounded-[5px] bg-swiss-card p-0 text-swiss-ink shadow-panel backdrop:bg-swiss-ink/55"
 >
-	<div
-		class="relative flex flex-col gap-4 rounded-panel bg-card px-5 py-6 shadow-[0_24px_64px_color-mix(in_srgb,var(--color-ink)_24%,transparent)] sm:p-8"
-	>
+	<div class="relative flex flex-col gap-4 px-4 py-5 min-[356px]:px-5 sm:gap-5 sm:px-8 sm:py-7">
 		<button
 			bind:this={closeButton}
 			type="button"
 			aria-label="Close"
 			onclick={close}
-			class="absolute top-2 right-2 flex size-11 cursor-pointer items-center justify-center rounded-full text-muted outline-hidden hover:bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-focus sm:top-3 sm:right-3"
+			class="absolute top-2 right-2 flex size-11 cursor-pointer items-center justify-center rounded-full text-swiss-brand outline-hidden hover:bg-swiss-wash focus-visible:ring-2 focus-visible:ring-swiss-focus sm:top-3 sm:right-3"
 		>
 			<X size={20} aria-hidden="true" />
 		</button>
 		<div class="pr-10">
-			<h2 id="{id}-title" class="text-heading-sm font-extrabold text-ink">{title}</h2>
+			<h2
+				id="{id}-title"
+				class="text-[29px] leading-tight font-extrabold tracking-[-0.04em] sm:text-[34px]"
+			>
+				{title}
+			</h2>
 			{#if description}
-				<p id="{id}-description" class="mt-1 text-body-sm text-muted">{description}</p>
+				<p id="{id}-description" class="mt-1 text-[15px] text-swiss-muted">{description}</p>
 			{/if}
 		</div>
 		{@render children()}

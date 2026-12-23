@@ -23,7 +23,7 @@
 
 	const id = $props.id();
 	let selected = $state(0);
-	const tabs: HTMLButtonElement[] = [];
+	let tabs = $state<HTMLButtonElement[]>([]);
 
 	function select(index: number) {
 		selected = (index + TABS.length) % TABS.length;

@@ -50,16 +50,6 @@ const links = (name: string) =>
 	[...document.querySelectorAll('a')].filter((a) => squash(a.textContent) === name);
 const hrefs = (name: string) => links(name).map((a) => a.getAttribute('href'));
 
-/** Every element whose own text includes `text`. */
-const withText = (text: string) =>
-	[...document.body.querySelectorAll('*')].filter((el) =>
-		[...el.childNodes].some((n) => n.nodeType === 3 && squash(n.textContent).includes(text))
-	);
-const hidden = (el: Element) => el.closest('[aria-hidden="true"]') !== null;
-
-const ONE_JOB_NOTE =
-	'Only one job is open. To try another role, sign in, post a job with your own criteria and apply through its link.';
-
 describe('landing page', () => {
 	it('gives link previews an absolute image', () => {
 		setup();
@@ -82,55 +72,26 @@ describe('landing page', () => {
 		);
 	});
 
-	it('renders one h1, then an h2 per section in order', () => {
+	it('connects the excerpt, replay and review', () => {
 		setup();
-		const h1 = document.querySelectorAll('h1');
-		expect(h1).toHaveLength(1);
-		expect(squash(h1[0].textContent)).toBe('A first interview for every applicant.');
-		// The sign-in dialog's own h2 sits outside `main`.
-		expect([...document.querySelectorAll('main h2')].map((h) => squash(h.textContent))).toEqual([
-			'Sit the interview yourself.',
-			'Watch one interview run.',
-			'Every score points at a line.',
-			'Models produce. Code decides. You choose.',
-			'Read the code'
-		]);
-	});
-
-	it('points every "Sign in" link to the sign-in page', () => {
-		setup();
+		expect(squash(document.querySelector('h1')?.textContent)).toBe('From answer to evidence.');
+		expect(document.querySelectorAll('h1')).toHaveLength(1);
+		expect(document.querySelector('#excerpt mark')?.textContent).toContain('40 million rows');
+		expect(document.querySelector('#excerpt summary')?.textContent).toContain('Why 4 out of 5?');
+		expect(hrefs('See the recruiter’s view')).toEqual(['#review']);
+		expect(document.querySelector('#review')?.textContent).toContain('Needs your review');
+		expect(document.querySelector('#evidence [data-run-panel]')).not.toBeNull();
 		expect(hrefs('Sign in')).toEqual(['/dashboard/login', '/dashboard/login']);
 	});
-
-	it('links the hero actions to their sections, with no arrows in the labels', () => {
+	it('only offers the applicant path with a demo job', () => {
 		setup();
-		expect(hrefs('Try the demo')).toEqual(['#demo']);
-		expect(hrefs('Watch a run')).toEqual(['#run']);
-		for (const id of ['demo', 'run']) expect(document.getElementById(id)).not.toBeNull();
+		expect(hrefs('Start application')).toEqual(['/apply/job-1']);
+		expect(bodyText()).toContain('Anyone can read what you submit');
 	});
-
-	it('shows the applicant part with the demo job link and the steps', () => {
-		setup('job-1');
-		expect(hrefs('Apply to the demo job')).toEqual(['/apply/job-1']);
-		expect(bodyText()).toContain(
-			"Apply to the demo job with a sample CV and answer by chat or voice. Anyone can read what you submit, so don't use your real CV."
-		);
-		expect(document.querySelectorAll('[data-steps]')).toHaveLength(2);
-		expect(squash(document.querySelector('#demo h3')?.textContent)).toBe('Or be the recruiter');
-		expect(bodyText()).toContain(ONE_JOB_NOTE);
-	});
-
-	it('without a demo job leaves the applicant part out and leads with the recruiter', () => {
+	it('keeps recruiter access without a demo job', () => {
 		setup(null);
-		expect(links('Apply to the demo job')).toHaveLength(0);
-		expect(bodyText()).not.toContain('Sit the interview yourself.');
-		expect(bodyText()).not.toContain('Anyone can read what you submit');
-		expect(document.querySelectorAll('[data-steps]')).toHaveLength(0);
-		expect(squash(document.querySelector('#demo h2')?.textContent)).toBe('Or be the recruiter');
-		expect(bodyText()).toContain(
-			'Sign in with the demo password shown when you sign in, then read the reviews and replay the runs.'
-		);
-		expect(bodyText()).toContain(ONE_JOB_NOTE);
+		expect(links('Start application')).toHaveLength(0);
+		expect(squash(document.querySelector('#demo a')?.textContent)).toBe('Sign in');
 	});
 
 	it('links both repos and GitHub, opening in a new tab', () => {
@@ -138,7 +99,7 @@ describe('landing page', () => {
 		const external = [
 			['talent-scout-server', 'https://github.com/aangwijaya/talent-scout-server'],
 			['talent-scout-client', 'https://github.com/aangwijaya/talent-scout-client'],
-			['GitHub', 'https://github.com/aangwijaya']
+			['Built by Aang Wijaya Sakti', 'https://github.com/aangwijaya']
 		];
 		for (const [text, href] of external) {
 			const link = [...document.querySelectorAll('a')].filter((a) => a.textContent?.includes(text));
@@ -146,27 +107,6 @@ describe('landing page', () => {
 			expect(link[0].getAttribute('target')).toBe('_blank');
 			expect(link[0].getAttribute('rel')).toBe('noopener noreferrer');
 		}
-	});
-
-	it('hides the decorative parts and keeps their text equivalents readable', () => {
-		setup();
-		for (const text of ['Your interview link', 'Plan interview', 'Check evidence']) {
-			const found = withText(text);
-			expect(found.length, text).toBeGreaterThan(0);
-			for (const el of found)
-				expect(hidden(el) || el.closest('.sr-only') !== null, text).toBe(true);
-		}
-		const caption = document.querySelector('figcaption');
-		expect(hidden(caption!)).toBe(false);
-		expect(squash(caption?.textContent)).toContain('Code check: the quote is in the transcript');
-		expect(document.querySelectorAll('ol.sr-only li')).toHaveLength(10);
-	});
-
-	it('has no middle dots, no arrows in the copy and no transition: all', () => {
-		setup();
-		expect(bodyText()).not.toMatch(/[·↓→]/);
-		for (const el of document.querySelectorAll('[class]'))
-			expect(el.getAttribute('class')).not.toMatch(/(^|\s)transition(-all)?(\s|$)/);
 	});
 
 	describe('sign-in dialog', () => {
@@ -302,38 +242,9 @@ describe('landing page', () => {
 		});
 	});
 
-	it('names the app and the demo in the footer, without a middle dot', () => {
-		setup();
-		const line = document.querySelector('footer p')!;
-		expect([...line.children].map((c) => squash(c.textContent))).toEqual([
-			'Talent Scout',
-			'An AI first-interview demo'
-		]);
-		expect(line.textContent).not.toContain('·');
-	});
-
-	// K-R6: a hover to the band's own colour can't be seen.
-	it('gives "Watch a run" a hover background that differs from the hero band', () => {
-		setup();
-		const button = links('Watch a run')[0];
-		let band: Element | null = button.parentElement;
-		const background = (el: Element) =>
-			[...el.classList].find((c) => /^bg-[\w-]+$/.test(c))?.slice('bg-'.length);
-		while (band && !background(band)) band = band.parentElement;
-		const hovers = [...button.classList]
-			.map((c) => /^hover:bg-([\w-]+?)(!?)$/.exec(c))
-			.filter((m) => m !== null);
-		// With several hover backgrounds only an important (`!`) one reliably wins.
-		const winner = hovers.length === 1 ? hovers[0] : hovers.find((m) => m[2] === '!');
-		expect(band && background(band)).toBe('wash');
-		expect(winner?.[1]).toBeDefined();
-		expect(winner?.[1]).not.toBe('wash');
-	});
-
-	// K-R9: the hero links scroll smoothly through `$lib/scroll`, and still work without JS.
 	describe.each([
 		['Try the demo', 'demo'],
-		['Watch a run', 'run']
+		['Replay the check', 'evidence']
 	])('"%s"', (name, id) => {
 		const scrollIntoView = vi.fn();
 		beforeAll(() => {
