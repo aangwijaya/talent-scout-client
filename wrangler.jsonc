@@ -9,5 +9,14 @@
 	},
 	"observability": {
 		"enabled": true
+	},
+	"previews": {
+		"vars": {
+			"API_BASE_URL": "http://localhost:8080",
+			"BFF_SHARED_SECRET": "unused-in-mock-mode",
+			"DEMO_JOB_ID": "",
+			"DEMO_PASSWORD": "mock-password",
+			"USE_MOCK": "true"
+		}
 	}
 }

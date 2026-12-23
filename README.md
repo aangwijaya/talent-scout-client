@@ -117,6 +117,7 @@ The server repository is the source of truth for the contract. `contract.lock` p
 
 - The project uses `@sveltejs/adapter-cloudflare` for Cloudflare Workers with static assets (not Pages), configured by `wrangler.jsonc`. `pnpm build` writes the Worker to `.svelte-kit/cloudflare/_worker.js` and its assets to `.svelte-kit/cloudflare`; `pnpm deploy` runs `wrangler deploy`. The Worker is named `talentscout`; its default address is `https://talentscout.wijayasakti.workers.dev`.
 - Set `USE_MOCK=false`, `API_BASE_URL`, `BFF_SHARED_SECRET` and, for a public demo, `DEMO_PASSWORD` and `DEMO_JOB_ID` as **Worker secrets** (for example with `wrangler secret put`, or in the Cloudflare dashboard). They stay server-side. Locally, `.dev.vars` supplies the same keys to `wrangler dev`.
+- Only `main` deploys to production. Cloudflare builds every other branch as a public preview (`wrangler preview`) with the mock values in the `previews` block of `wrangler.jsonc`. A preview inherits no production variables or secrets; never put a real one in that block.
 - The server's `FRONTEND_ORIGIN` must list this Worker's Cloudflare domain for SSE. The server's `PUBLIC_APP_URL` builds the `apply_url` it returns.
 - SSE goes from the browser straight to the Go API and is never proxied through the Worker.
 
