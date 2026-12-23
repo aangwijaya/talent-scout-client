@@ -352,7 +352,7 @@ test.describe('public demo', () => {
 		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
 	});
 
-	const HERO = 'A first interview for every applicant.';
+	const HERO = 'From answer to evidence.';
 
 	/** Opens the sign-in dialog from the top bar, as a visitor on the landing. */
 	async function openSignIn(page: Page) {
@@ -369,7 +369,7 @@ test.describe('public demo', () => {
 	test('a visitor signs in from the dialog on the landing and lands on Jobs', async ({ page }) => {
 		const { dialog } = await openSignIn(page);
 		await expect(page).toHaveURL(`${base}/`);
-		await expect(page.getByRole('link', { name: 'Apply to the demo job' })).toHaveAttribute(
+		await expect(page.getByRole('link', { name: 'Start application' })).toHaveAttribute(
 			'href',
 			`/apply/${JOB_ID}`
 		);
@@ -387,13 +387,13 @@ test.describe('public demo', () => {
 
 	test('a wrong password shows the error in the dialog and stays on /', async ({ page }) => {
 		const { dialog } = await openSignIn(page);
-		await dialog.getByLabel('Password', { exact: true }).fill('not-the-password');
+		const field = dialog.getByLabel('Password', { exact: true });
+		await expect(field).toHaveCSS('border-color', 'rgb(108, 108, 137)');
+		await field.fill('not-the-password');
 		await dialog.getByRole('button', { name: 'Sign in' }).click();
 		await expect(dialog.getByRole('alert')).toHaveText('That password is not correct.');
-		await expect(dialog.getByLabel('Password', { exact: true })).toHaveAttribute(
-			'aria-invalid',
-			'true'
-		);
+		await expect(field).toHaveAttribute('aria-invalid', 'true');
+		await expect(field).toHaveCSS('border-color', 'rgb(240, 98, 79)');
 		await expect(page).toHaveURL(`${base}/`);
 	});
 
@@ -417,13 +417,12 @@ test.describe('public demo', () => {
 		await expect(page).toHaveURL(`${base}/`);
 	});
 
-	test('on a phone the dialog sits at the top with 16px gutters', async ({ page }) => {
-		await page.setViewportSize({ width: 375, height: 667 });
+	test('the ticket and password controls fit the smallest phone', async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 568 });
 		const { dialog } = await openSignIn(page);
-		const box = await dialog.boundingBox();
-		expect(box).toMatchObject({ x: 16, y: 24, width: 375 - 32 });
+		await expect(dialog.getByRole('button', { name: 'Sign in' })).toBeInViewport();
+		expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 	});
-
 	test('a Ctrl-click on "Sign in" still follows the link', async ({ page, context }) => {
 		await page.goto(`${base}/`);
 		const opened = context.waitForEvent('page');
@@ -448,17 +447,17 @@ test.describe('public demo', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(HERO);
 	});
 
-	test('"Watch a run" scrolls to the run and sets #run', async ({ page }) => {
+	test('"Replay the check" scrolls to the run and sets #evidence', async ({ page }) => {
 		await page.goto(`${base}/`);
-		const heading = page.getByRole('heading', { name: 'Watch one interview run.' });
+		const heading = page.locator('#evidence');
 		await expect(heading).not.toBeInViewport();
-		await page.getByRole('link', { name: 'Watch a run', exact: true }).click();
+		await page.getByRole('link', { name: 'Replay the check', exact: true }).click();
 		await expect(heading).toBeInViewport();
-		await expect(page).toHaveURL(/#run$/);
-		await expect(page.locator('#run')).toBeFocused();
+		await expect(page).toHaveURL(/#evidence$/);
+		await expect(page.locator('#evidence')).toBeFocused();
 	});
 
-	for (const width of [390, 1280]) {
+	for (const width of [320, 390, 1280]) {
 		test(`the landing fits ${width}px without sideways scroll, with 44px targets on touch`, async ({
 			page
 		}) => {
@@ -497,117 +496,78 @@ test.describe('public demo', () => {
 		}
 	});
 
-	// K-R10c: a bleed hangs at most 120px past the 1120px content, so on wide screens only the
-	// outer margins grow. At 1280 the overhang is the whole gutter, so the bleeds still touch.
-	for (const width of [1280, 1920, 2560]) {
-		test(`at ${width}px every bleed stays within 120px of the content`, async ({ page }) => {
-			await page.setViewportSize({ width, height: 1000 });
-			await page.goto(`${base}/`);
-			const box = async (locator: Locator) => {
-				const b = await locator.boundingBox();
-				if (!b) throw new Error(`no box for ${locator}`);
-				return { left: b.x, right: b.x + b.width, width: b.width };
-			};
-			const banner = page.getByRole('banner');
-			const content = await box(banner.locator('> div'));
-			const logo = await box(banner.getByText('Talent Scout', { exact: true }));
-			const signIn = await box(banner.getByRole('link', { name: 'Sign in' }));
-			const h1 = await box(page.getByRole('heading', { level: 1 }));
-			const player = await box(page.locator('figure:has([data-stage])'));
-			const demo = await box(page.locator('[data-demo-block]'));
-			const panel = await box(page.locator('[data-run-panel]'));
-			const ticker = await box(page.locator('[data-run-ticker]'));
-			const viewport = await page.evaluate(() => document.documentElement.clientWidth);
+	test('desktop header tabs from the logo through navigation to sign in', async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto(base);
+		const header = page.getByRole('banner');
+		await header.getByRole('link', { name: 'Talent Scout' }).focus();
+		for (const name of ['Sample review', 'How it’s built', 'Code', 'Sign in']) {
+			await page.keyboard.press('Tab');
+			await expect(header.getByRole('link', { name })).toBeFocused();
+		}
+	});
 
-			expect(content.width).toBeCloseTo(1120, 0);
-			expect(Math.abs(logo.left - h1.left), 'logo lines up with the h1').toBeLessThanOrEqual(1);
-			expect(
-				Math.abs(signIn.right - content.right),
-				'Sign in at the content edge'
-			).toBeLessThanOrEqual(1);
-			expect(player.right - content.right, 'player overhang').toBeLessThanOrEqual(120.5);
-			expect(player.width, 'player width').toBeLessThanOrEqual(560.5);
-			expect(content.left - demo.left, 'demo overhang').toBeLessThanOrEqual(120.5);
-			expect(panel.right - content.right, 'run panel overhang').toBeLessThanOrEqual(120.5);
-			expect(ticker.right, 'ticker inside the panel').toBeLessThanOrEqual(panel.right + 0.5);
-			const steps = await box(page.locator('[data-steps]').filter({ visible: true }));
-			expect(
-				Math.abs(steps.right - player.right),
-				'steps end where the player ends'
-			).toBeLessThanOrEqual(2);
-			await expectNoHorizontalScroll(page);
+	test('mobile sign in closes navigation and returns focus on Escape', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(base);
+		const menu = page.getByRole('button', { name: 'Menu' });
+		const signIn = page.getByRole('banner').getByRole('link', { name: 'Sign in' });
+		await menu.click();
+		await expect(menu).toHaveAttribute('aria-expanded', 'true');
+		await signIn.click();
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await expect(menu).toHaveAttribute('aria-expanded', 'false');
+		await page.keyboard.press('Escape');
+		await expect(signIn).toBeFocused();
+	});
 
-			// The 80px desktop headline wraps to exactly three lines in its 7/12 column.
-			const h1Lines = await page.getByRole('heading', { level: 1 }).evaluate((el) => {
-				const style = getComputedStyle(el);
-				return {
-					fontSize: parseFloat(style.fontSize),
-					lines: el.getBoundingClientRect().height / parseFloat(style.lineHeight)
-				};
-			});
-			expect(h1Lines.fontSize, 'h1 size').toBe(80);
-			expect(h1Lines.lines, 'h1 lines').toBeGreaterThanOrEqual(2.7);
-			expect(h1Lines.lines, 'h1 lines').toBeLessThanOrEqual(3.3);
-
-			if (width === 1280) {
-				expect(player.right).toBeCloseTo(viewport, 0);
-				expect(panel.right).toBeCloseTo(viewport, 0);
-				expect(demo.left).toBeCloseTo(0, 0);
-			}
-
-			// A corner at the viewport edge stays square; a corner off it is rounded.
-			const radius = (selector: string, corner: 'TopRight' | 'TopLeft') =>
-				page
-					.locator(selector)
-					.evaluate((el, c) => parseFloat(getComputedStyle(el)[`border${c}Radius`]), corner);
-			const rounded = width > 1280;
-			for (const [selector, corner] of [
-				['figure:has([data-stage])', 'TopRight'],
-				['[data-run-panel]', 'TopRight'],
-				['[data-run-ticker]', 'TopRight'],
-				['[data-demo-block]', 'TopLeft']
-			] as const) {
-				expect((await radius(selector, corner)) > 0, `${selector} ${corner} rounded`).toBe(rounded);
-			}
+	test('mobile review keeps “comes in.” together', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(base);
+		await page.evaluate(() => document.fonts.ready);
+		const lines = await page.locator('#review h2').evaluate((el) => {
+			const range = document.createRange();
+			range.selectNodeContents(el);
+			range.setStart(el.firstChild!, el.textContent!.indexOf('comes'));
+			return range.getClientRects().length;
 		});
-	}
+		expect(lines).toBe(1);
+	});
 
-	// One shared breakpoint: at 1360 the bleeds touch the viewport edge, so every outer corner is
-	// square; at 1361 they all leave it, and every outer corner rounds off together.
-	for (const [width, rounded] of [
-		[1360, false],
-		[1361, true]
-	] as const) {
-		test(`at ${width}px the bleed corners are ${rounded ? 'rounded' : 'square'}`, async ({
-			page
-		}) => {
-			await page.setViewportSize({ width, height: 1000 });
-			await page.goto(`${base}/`);
-			for (const [selector, corner] of [
-				['figure:has([data-stage])', 'borderTopRightRadius'],
-				['[data-run-panel]', 'borderTopRightRadius'],
-				['[data-run-ticker]', 'borderTopRightRadius'],
-				['[data-run-ticker]', 'borderBottomRightRadius'],
-				['[data-demo-block]', 'borderTopLeftRadius']
-			] as const) {
-				const radius = await page
-					.locator(selector)
-					.evaluate((el, c) => parseFloat(getComputedStyle(el)[c]), corner);
-				expect(radius > 0, `${selector} ${corner}`).toBe(rounded);
-			}
-		});
-	}
-
-	test('at 390px the first applicant-steps tile snaps 16px from the screen edge', async ({
+	test('desktop pairs the headline with copy and pins the score beside the excerpt', async ({
 		page
 	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto(base);
+		await page.evaluate(() => document.fonts.ready);
+		const title = await page.locator('h1').boundingBox();
+		const action = await page.getByRole('link', { name: 'Try the demo' }).boundingBox();
+		const quote = await page.locator('blockquote').first().boundingBox();
+		const score = await page.getByRole('link', { name: 'Replay the check' }).boundingBox();
+		expect(action!.x).toBeGreaterThanOrEqual(title!.x + title!.width);
+		expect(score!.x).toBeGreaterThan(quote!.x + quote!.width);
+		const notes = await page.getByText('Weighted by your rubric').boundingBox();
+		expect(Math.abs(notes!.x - 950)).toBeLessThan(5);
+		const logo = page.getByText('Talent Scout', { exact: true }).first();
+		const size = () => logo.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+		const normal = await size();
+		await page.goto(base + '/dashboard/login');
+		expect(await size()).toBeGreaterThan(normal);
+	});
+
+	test('mobile navigation opens, closes on Escape and follows section links', async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
-		await page.goto(`${base}/`);
-		await page.waitForLoadState('networkidle');
-		const tile = page.locator('[data-steps]:visible > div').first();
-		await expect(tile).toBeAttached();
-		const x = (await tile.boundingBox())?.x ?? -1;
-		expect(Math.abs(x - 16)).toBeLessThanOrEqual(1);
+		await page.goto(base);
+		const menu = page.getByRole('button', { name: 'Menu' });
+		await menu.click();
+		await expect(menu).toHaveAttribute('aria-expanded', 'true');
+		await page.keyboard.press('Escape');
+		await expect(menu).toBeFocused();
+		await expect(menu).toHaveAttribute('aria-expanded', 'false');
+		await menu.click();
+		await page.getByRole('link', { name: 'Sample review' }).click();
+		await expect(page).toHaveURL(/#review$/);
+		await expect(menu).toHaveAttribute('aria-expanded', 'false');
 	});
 
 	test('a signed-in recruiter at / lands on Jobs', async ({ page }) => {

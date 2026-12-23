@@ -14,7 +14,7 @@
 		"vars": {
 			"API_BASE_URL": "http://localhost:8080",
 			"BFF_SHARED_SECRET": "unused-in-mock-mode",
-			"DEMO_JOB_ID": "",
+			"DEMO_JOB_ID": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
 			"DEMO_PASSWORD": "mock-password",
 			"USE_MOCK": "true"
 		}

@@ -29,9 +29,11 @@ describe('sign in page', () => {
 		expect(body).toMatch(/<button[^>]*aria-label="Show password"[^>]*w-11/);
 	});
 
-	it('shows the demo password in an info Notice only in demo mode', () => {
+	it('shows the demo password in a ticket before the field only in demo mode', () => {
 		const body = page({ demoPassword: 'demo-pass', sessionEnded: false });
-		expect(body).toMatch(/role="status"[^>]*bg-wash[\s\S]*Demo access[\s\S]*demo-pass/);
+		expect(body).toMatch(
+			/role="status"[^>]*bg-lilac-mist[\s\S]*Demo access[\s\S]*demo-pass[\s\S]*<input/
+		);
 		expect(body).toContain('aria-label="Copy demo password"');
 	});
 });

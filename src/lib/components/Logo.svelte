@@ -5,7 +5,9 @@
 <span
 	class={[
 		'inline-flex items-center gap-2 leading-none font-extrabold tracking-[-0.04em] whitespace-nowrap text-swiss-ink sm:gap-2.5',
-		size === 'lg' ? 'text-[25px]' : 'text-[19px] min-[356px]:text-[21px] sm:text-[25px]'
+		size === 'lg'
+			? 'text-[25px] sm:text-[32px]'
+			: 'text-[19px] min-[356px]:text-[21px] sm:text-[25px]'
 	]}
 >
 	<svg

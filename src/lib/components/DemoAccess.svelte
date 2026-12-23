@@ -1,6 +1,5 @@
 <script lang="ts">
 	import CopyButton from './CopyButton.svelte';
-	import Notice from './Notice.svelte';
 
 	type Props = {
 		password: string;
@@ -20,25 +19,28 @@
 	};
 </script>
 
-<Notice class={className}>
-	<svelte:element this={heading} class="text-body-sm font-bold text-ink"
+<div
+	role="status"
+	class={['bg-lilac-mist/35 px-3 pt-3 pb-1 text-swiss-ink sm:px-[18px] sm:pt-4 sm:pb-2', className]}
+>
+	<svelte:element this={heading} class="text-[17px] font-bold tracking-tight"
 		>{COPY.title}</svelte:element
 	>
-	<p class="text-body-sm text-muted">{COPY.body}</p>
+	<p class="text-body-sm">{COPY.body}</p>
 	<div
-		class="mt-3 flex items-center justify-between gap-3 rounded-full border border-line bg-card py-1 pr-1 pl-4"
+		class="mt-2 flex flex-wrap items-center justify-between gap-x-2 border-t border-dashed border-swiss-line-strong sm:mt-3 sm:pt-1"
 	>
-		<span
+		<code
 			data-testid="demo-password"
-			class="min-w-0 font-mono text-body-sm font-medium break-all text-ink select-all"
-			>{password}</span
+			class="min-w-0 bg-swiss-highlight px-1 text-[15px] font-medium break-all select-all sm:text-base"
+			>{password}</code
 		>
 		<CopyButton
 			value={password}
 			label={COPY.copy}
-			size="sm"
 			ariaLabel={COPY.copyLabel}
 			announcement={COPY.copied}
+			class="border-transparent! bg-transparent! px-1! text-swiss-ink! hover:underline [&_svg]:text-swiss-brand"
 		/>
 	</div>
-</Notice>
+</div>

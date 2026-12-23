@@ -13,7 +13,7 @@
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
 		"test": "vitest run --passWithNoTests",
-		"test:e2e": "playwright test",
+		"test:e2e": "playwright test && playwright test -c tests/e2e/dev.config.ts",
 		"gen:api": "openapi-typescript src/lib/server/api/openapi.yaml -o src/lib/server/api/schema.d.ts && prettier --write src/lib/server/api/schema.d.ts",
 		"deploy": "pnpm build && wrangler deploy"
 	},
