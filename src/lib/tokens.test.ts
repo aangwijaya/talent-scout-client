@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// app.css still holds the Harbor tokens until the Swiss Paper migration changes them, so their contract
-// is the archived Harbor doc: §2.5 for the `@theme` block of src/app.css, §2.6 for the contrast pairs.
-// The expected values are read from the doc itself, so it stays the one source.
+// Preserve the original Harbor theme for unmigrated surfaces.
 function themeTokens(source: string): Map<string, string> {
 	const theme = /@theme\s*\{([\s\S]*?)\n\s*\}/.exec(source)?.[1] ?? '';
 	return new Map(
@@ -14,7 +12,13 @@ function themeTokens(source: string): Map<string, string> {
 	);
 }
 
-const tokens = themeTokens(readFileSync(new URL('../app.css', import.meta.url), 'utf8'));
+const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+const tokens = themeTokens(css);
+const swiss = themeTokens(css.slice(css.indexOf('@theme') + 6));
+const palette = readFileSync(
+	new URL('../../docs/design-refs/swiss-paper/tokens.css', import.meta.url),
+	'utf8'
+);
 const design = readFileSync(
 	new URL('../../docs/design-refs/harbor-v2.md', import.meta.url),
 	'utf8'
@@ -39,9 +43,10 @@ const names = [
 ];
 
 function color(name: string): string {
-	const value = tokens.get(`color-${name}`);
+	const value = swiss.get(`color-${name}`) ?? tokens.get(`color-${name}`);
 	if (!value) throw new Error(`missing token --color-${name}`);
-	return value;
+	const alias = /^var\(--color-([\w-]+)\)$/.exec(value);
+	return alias ? color(alias[1]) : value;
 }
 
 function luminance(hex: string): number {
@@ -105,5 +110,48 @@ describe('contrast pairs (harbor-v2.md §2.6)', () => {
 		['line-strong', 'card', 3.19]
 	] as const)('%s on %s is the documented %s:1', (fg, bg, ratio) => {
 		expect(contrast(fg, bg)).toBeCloseTo(ratio, 1);
+	});
+});
+
+describe('Swiss Paper', () => {
+	it('matches the approved palette', () => {
+		for (const [, name, hex] of palette.matchAll(/--color-([\w-]+):\s*(#[\da-f]+)/g)) {
+			expect(color(name), name).toBe(hex);
+		}
+	});
+	it.each(
+		Object.entries({
+			canvas: 'fog',
+			card: 'paper',
+			line: 'ash',
+			'line-strong': 'slate',
+			ink: 'obsidian',
+			body: 'obsidian',
+			'brand-strong': 'obsidian',
+			brand: 'royal-violet',
+			focus: 'royal-violet',
+			stroke: 'electric-iris',
+			subtle: 'fog',
+			highlight: 'lemon-zest',
+			success: 'emerald',
+			warning: 'ember',
+			danger: 'crimson',
+			ai: 'royal-violet'
+		})
+	)('maps %s to %s', (role, name) => expect(color('swiss-' + role)).toBe(color(name)));
+
+	it.each([
+		...on('ink', ['card', 'canvas', 'highlight', 'wash']),
+		['card', 'brand-strong'],
+		['card', 'brand'],
+		...['muted', 'helper', ...roles.map((r) => r + '-text')].flatMap((r) =>
+			on(r, ['card', 'canvas', 'wash'])
+		)
+	])('text %s on %s meets AA', (fg, bg) =>
+		expect(contrast('swiss-' + fg, 'swiss-' + bg)).toBeGreaterThanOrEqual(4.5)
+	);
+	it.each(['focus', 'line-strong', 'stroke'])('%s is visible on light surfaces', (fg) => {
+		for (const bg of ['card', 'canvas', 'wash'])
+			expect(contrast('swiss-' + fg, 'swiss-' + bg)).toBeGreaterThanOrEqual(3);
 	});
 });

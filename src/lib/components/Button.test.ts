@@ -18,8 +18,8 @@ function tag(props: Record<string, unknown>) {
 describe('Button', () => {
 	it('fills the primary button with brand-strong and white text', () => {
 		const t = tag({ variant: 'primary' });
-		expect(t).toContain('bg-brand-strong');
-		expect(t).toContain('text-card');
+		expect(t).toContain('bg-swiss-brand-strong');
+		expect(t).toContain('text-swiss-card');
 	});
 
 	it('gives the ai variant the ai tint, ai text and a sparkles icon', () => {
@@ -62,7 +62,7 @@ describe('Button', () => {
 		expect(t).toContain('h-10');
 		expect(t).toContain('font-semibold');
 		expect(t).toContain('whitespace-nowrap');
-		expect(t).toContain('focus-visible:ring-focus');
+		expect(t).toContain('focus-visible:ring-swiss-focus');
 	});
 
 	it('uses subtle and muted when disabled', () => {
@@ -70,4 +70,26 @@ describe('Button', () => {
 		expect(t).toContain('disabled:bg-subtle');
 		expect(t).toContain('disabled:text-muted');
 	});
+});
+
+it.each([
+	{ variant: 'primary', href: '/dashboard/jobs' },
+	{ variant: 'secondary' },
+	{ variant: 'primary', loading: true },
+	{ variant: 'secondary', disabled: true }
+])('centers %o', (props) => {
+	const t = tag(props);
+	expect(t).toContain('items-center');
+	expect(t).toContain('justify-center');
+	expect(t).toContain('leading-none');
+	expect(t).toContain('focus-visible:ring-swiss-focus');
+	if (props.disabled || props.loading) {
+		expect(t).toContain('disabled:bg-swiss-subtle');
+		expect(t).toContain('disabled:text-swiss-muted');
+		expect(t).toMatch(/\sdisabled\b/);
+	}
+	if (props.loading) {
+		expect(t).toContain('aria-busy="true"');
+		expect(html(props)).toContain('lucide-loader');
+	}
 });
