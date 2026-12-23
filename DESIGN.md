@@ -38,3 +38,21 @@ Append the fragments to [desktop-pages](docs/design-refs/swiss-paper/desktop-pag
 Compare matching states with deterministic fixture data at 1440×900, 390×844 and 320×568. Inspect full pages, modals, keyboard focus, long content, sticky bars, scrolling and playback. Record changes and visual approval on the PR before merge. Keep private applicant data out of screenshots.
 
 Run `node docs/design-refs/swiss-paper/compare.mjs home http://localhost:5173/` against a local fixture server. Replace home with a fragment such as review/5/0 and supply the corresponding local URL. An optional third argument is a trusted local module exporting an async default function (page, side, state) for fixture setup after navigation. Inspect test-results/swiss-paper. Overflow fails the command. Pixel counts are diagnostic because content can differ. Require a human visual decision on the PR even when the images match.
+
+## Migration notes for the client worker
+
+The older use-design-tokens and new-page-with-mock instructions refer to Harbor section numbers. For §§2, 2.2 and 2.5 use Colour and material plus the roles below. For §§3 and 4 use Layout and interaction and the linked prototypes. For §§6 and 7 use the accessibility requirements above and Acceptance. Keep the existing Tailwind v4 naming, shared component reuse and keyboard behavior. The archived Harbor palette and radii apply only to legacy surfaces.
+
+| Existing semantic role | Swiss Paper target |
+| --- | --- |
+| canvas, card, line, line-strong | Fog, Paper, Ash, Slate |
+| ink, body, brand-strong | Obsidian for text and primary surfaces, Paper for text on Obsidian |
+| brand, focus | Royal Violet for logo and focus, Electric Iris for secondary strokes and filled score segments |
+| wash, subtle | 24% Lilac Mist mixed with Paper, Fog |
+| muted, helper | Darkened Slate as specified above |
+| highlight | Lemon Zest with ink text |
+| success, warning, danger, ai | Emerald, Ember, Crimson, Royal Violet. Use the darker text partners above on light surfaces. Advisory styling must never imply a score change. |
+
+Use tokens for shape and elevation. Keep pills for primary actions, crisp edges for paper sheets and rounded conversational bubbles. Distinguish idle, visited and active graph steps with outline, fill and a labelled current step. Reserve Lemon Zest for emphasis on the Obsidian plot. Keep live failure, retry, skipped and completion labels explicit. Keep the existing status semantics even where a sample omits a state.
+
+See the [implementation and audit handoff](docs/design-refs/swiss-paper/HANDOFF.md).
