@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { navigating, page } from '$app/state';
-	import type { Snippet } from 'svelte';
+	import { setContext, type Snippet } from 'svelte';
 	import RecruiterNav from '$lib/components/RecruiterNav.svelte';
 	import RouteSkeleton from './RouteSkeleton.svelte';
 	import { skeletonFor } from './skeleton';
@@ -23,6 +23,12 @@
 				!page.error &&
 				(page.route.id === '/dashboard/(recruiter)/jobs' ||
 					page.route.id === '/dashboard/(recruiter)/jobs/[jobId]'))
+	);
+
+	// Applications and graph runs share the same "failed" status.
+	setContext(
+		'applicationBadge',
+		() => listing || page.route.id === '/dashboard/(recruiter)/applications/[applicationId]'
 	);
 </script>
 

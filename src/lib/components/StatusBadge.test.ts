@@ -13,8 +13,11 @@ const variants = {
 	skipped: ['border-dashed', 'text-muted']
 } as const;
 
-function badge(props: Record<string, unknown>) {
-	return render(StatusBadge, { props: props as never }).body;
+function badge(props: Record<string, unknown>, application = false) {
+	return render(StatusBadge, {
+		props: props as never,
+		context: new Map([['applicationBadge', () => application]])
+	}).body;
 }
 
 describe('StatusBadge', () => {
@@ -37,7 +40,7 @@ describe('StatusBadge', () => {
 			danger: 'text-swiss-danger-text',
 			warning: 'text-swiss-warning-text'
 		};
-		const body = badge({ status });
+		const body = badge({ status }, true);
 		expect(body).toContain(label);
 		expect(body).toContain(roles[variant]);
 		expect(body).toContain('bg-current');
@@ -50,6 +53,7 @@ describe('StatusBadge', () => {
 		['running', 'Running', 'loader', 'brand'],
 		['succeeded', 'Passed', 'check', 'success'],
 		['passed', 'Passed', 'check', 'success'],
+		['failed', 'Failed', 'x', 'danger'],
 		['retry', 'Retry', 'rotate-ccw', 'warning'],
 		['skipped', 'Skipped', 'minus', 'skipped'],
 		['gate', 'Your review', 'user-check', 'brand']

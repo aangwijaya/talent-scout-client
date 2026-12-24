@@ -112,9 +112,9 @@
 			class={[
 				underline
 					? [
-							'inline-flex min-h-12 min-w-11 cursor-pointer items-center border-b-[3px] font-semibold focus-visible:outline-2 focus-visible:outline-swiss-focus max-sm:text-[15px]',
+							'inline-flex min-h-12 min-w-11 cursor-pointer items-center border-b-[3px] font-semibold focus-visible:outline-2 focus-visible:outline-swiss-focus',
 							selected
-								? 'border-swiss-brand text-swiss-ink'
+								? 'border-swiss-stroke text-swiss-ink'
 								: 'border-transparent text-swiss-muted hover:text-swiss-ink'
 						]
 					: [

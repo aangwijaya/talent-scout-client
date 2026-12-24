@@ -68,6 +68,7 @@
 {#if total >= JOB_LIMIT}<Notice variant="neutral" class="mt-4">{LIMIT_MESSAGE}</Notice>{/if}
 {#if !total}
 	<EmptyState
+		swiss
 		icon={Briefcase}
 		title="No jobs yet"
 		description="Create a job and share its apply link to start screening."
@@ -81,10 +82,11 @@
 		label="Filter jobs by status"
 		{options}
 		bind:value={status}
-		class="mt-6 sm:mt-8"
+		class="mt-6 text-base sm:mt-8"
 	/>
 	{#if !rows.length}
 		<EmptyState
+			swiss
 			icon={Briefcase}
 			title="No {status} jobs"
 			description="Choose another status to see jobs."

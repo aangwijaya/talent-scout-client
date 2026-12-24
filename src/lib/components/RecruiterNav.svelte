@@ -20,7 +20,7 @@
 		}
 	}
 	const link =
-		'inline-flex min-h-11 cursor-pointer items-center font-bold hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-swiss-focus';
+		'inline-flex min-h-11 cursor-pointer items-center text-base font-bold hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-swiss-focus';
 </script>
 
 <svelte:window onkeydown={escape} onpointerdown={dismiss} onfocusin={dismiss} />

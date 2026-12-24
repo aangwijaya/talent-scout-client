@@ -95,6 +95,7 @@
 {#snippet empty()}
 	{#if data.status}
 		<EmptyState
+			swiss
 			icon={Search}
 			title="No {labels[data.status].toLowerCase()} applicants"
 			description={COPY.noMatchDescription}
@@ -105,6 +106,7 @@
 		</EmptyState>
 	{:else}
 		<EmptyState
+			swiss
 			icon={Users}
 			title={COPY.noneTitle}
 			description={data.job.status === 'closed'
@@ -123,7 +125,7 @@
 <header>
 	<nav aria-label="Breadcrumb" class="mb-2 flex items-center gap-1 text-[15px]">
 		<a
-			class="inline-flex min-h-11 min-w-11 items-center font-semibold hover:underline focus-visible:outline-swiss-focus"
+			class="inline-flex min-h-11 min-w-11 items-center font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-swiss-focus"
 			href={resolve('/dashboard/(recruiter)/jobs')}>{COPY.jobs}</a
 		>
 		<ChevronRight size={15} class="shrink-0" aria-hidden="true" />
@@ -162,7 +164,8 @@
 	</p>
 {/if}
 <details class="mt-3">
-	<summary class="min-h-11 cursor-pointer py-2.5 font-bold focus-visible:outline-swiss-focus"
+	<summary
+		class="min-h-11 cursor-pointer py-2.5 font-bold focus-visible:outline-2 focus-visible:outline-swiss-focus"
 		>{COPY.about} · {criteria}</summary
 	>
 	<div
@@ -196,7 +199,7 @@
 		options={filters}
 		value={data.status ?? 'all'}
 		onchange={filter}
-		class="mt-4 max-lg:hidden"
+		class="mt-4 text-[15px] max-lg:hidden"
 	/>
 	<div
 		class="mt-3 grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-2.5 text-body-sm font-semibold lg:hidden"
@@ -204,7 +207,7 @@
 		<label
 			>Status
 			<select
-				class="mt-1 min-h-11 w-full rounded-sm border border-swiss-line-strong bg-swiss-card px-1.5 text-base font-normal focus-visible:outline-swiss-focus"
+				class="mt-1 min-h-11 w-full rounded-sm border border-swiss-line-strong bg-swiss-card px-1.5 text-base font-normal focus-visible:outline-2 focus-visible:outline-swiss-focus"
 				value={data.status ?? 'all'}
 				onchange={(event) => filter(event.currentTarget.value)}
 			>
@@ -216,7 +219,7 @@
 		<label
 			>Sort by
 			<select
-				class="mt-1 min-h-11 w-full rounded-sm border border-swiss-line-strong bg-swiss-card px-1.5 text-base font-normal focus-visible:outline-swiss-focus"
+				class="mt-1 min-h-11 w-full rounded-sm border border-swiss-line-strong bg-swiss-card px-1.5 text-base font-normal focus-visible:outline-2 focus-visible:outline-swiss-focus"
 				bind:value={order}
 			>
 				<option value="score">Top score</option><option value="applied">Latest</option>
@@ -228,7 +231,7 @@
 	<th scope="col" aria-sort={order === key ? 'descending' : 'none'}>
 		<button
 			type="button"
-			class="inline-flex min-h-11 cursor-pointer items-center gap-1 whitespace-nowrap text-swiss-ink hover:underline focus-visible:outline-swiss-focus"
+			class="inline-flex min-h-11 cursor-pointer items-center gap-1 whitespace-nowrap text-swiss-ink hover:underline focus-visible:outline-2 focus-visible:outline-swiss-focus"
 			onclick={() => (order = key)}
 		>
 			{label}{#if order === key}<ArrowDown size={14} aria-hidden="true" />{/if}

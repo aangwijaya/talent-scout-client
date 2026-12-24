@@ -9,7 +9,8 @@
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import UserCheck from '@lucide/svelte/icons/user-check';
-	import type { Component } from 'svelte';
+	import X from '@lucide/svelte/icons/x';
+	import { getContext, type Component } from 'svelte';
 	import type { ApplicationStatus, JobStatus, NodeStatus } from '$lib/server/api/types';
 	import type { NodeVisual } from '$lib/stores/graph';
 
@@ -54,7 +55,7 @@
 		review: { variant: 'brand', label: 'Ready to review' },
 		shortlisted: { variant: 'success', label: 'Shortlisted' },
 		rejected: { variant: 'danger', label: 'Rejected' },
-		failed: { variant: 'danger', label: 'Failed' },
+		failed: { variant: 'danger', label: 'Failed', icon: X },
 		open: { variant: 'success', label: 'Open' },
 		closed: { variant: 'idle', label: 'Closed' },
 		pending: idle,
@@ -71,7 +72,9 @@
 		spoken: { variant: 'ai', label: 'Spoken', icon: Mic }
 	};
 
+	const applicationBadge = getContext<() => boolean>('applicationBadge');
 	const entry = $derived(statuses[status]);
+	const Icon = $derived(status === 'failed' && applicationBadge?.() ? undefined : entry.icon);
 	const roles = {
 		idle: 'text-swiss-muted',
 		brand: 'text-swiss-brand',
@@ -83,7 +86,7 @@
 	};
 </script>
 
-{#if !entry.icon}
+{#if !Icon}
 	<span
 		class={[
 			'inline-flex max-w-full items-center gap-2 text-[15px] leading-snug font-semibold',
@@ -99,7 +102,7 @@
 			variants[entry.variant]
 		]}
 	>
-		<entry.icon
+		<Icon
 			size={12}
 			aria-hidden="true"
 			class={['shrink-0', status === 'running' && 'motion-safe:animate-spin']}
