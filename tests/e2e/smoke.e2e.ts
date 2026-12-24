@@ -442,7 +442,9 @@ test.describe('public demo', () => {
 		await dialog.getByRole('button', { name: 'Sign in' }).click();
 		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
 
-		await page.getByRole('button', { name: 'Log out' }).click();
+		const menu = page.getByRole('button', { name: 'Menu' });
+		if (await menu.isVisible()) await menu.click();
+		await page.getByRole('button', { name: 'Sign out' }).click();
 		await expect(page).toHaveURL(`${base}/`);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(HERO);
 	});
@@ -978,7 +980,7 @@ test.describe('whole-row links and apply alignment', () => {
 
 		// 2px below the top border sits in the dead strip between rows.
 		const box = await row.boundingBox();
-		const created = await row.locator('td').nth(4).boundingBox();
+		const created = await row.locator('td').nth(3).boundingBox();
 		if (!box || !created) throw new Error('row is not laid out');
 		const strip = await page.evaluate(
 			([x, y]) => document.elementFromPoint(x, y)?.closest('a')?.getAttribute('href') ?? null,
@@ -988,7 +990,7 @@ test.describe('whole-row links and apply alignment', () => {
 		await page.mouse.click(created.x + created.width / 2, box.y + 2);
 		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
 
-		await clickCell(page, row.locator('td').nth(4));
+		await clickCell(page, row.locator('td').nth(3));
 		await expect(page).toHaveURL(new RegExp(`/dashboard/jobs/${JOB_ID}$`));
 
 		await page.goBack();
@@ -1058,4 +1060,153 @@ test.describe('whole-row links and apply alignment', () => {
 		expect(about?.x).toBe(16);
 		await expectNoHorizontalScroll(page);
 	});
+});
+
+test.describe('Swiss Paper recruiter', () => {
+	test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
+	test('failed run, step and detail use the X pill', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto('/dashboard/runs/4a8c2e6f-1b3d-4f5a-9e70-5c7a9b1d3f40');
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		const step = page.getByRole('button', { name: 'Check plan, Code check, Failed', exact: true });
+		const icon = 'span.rounded-badge svg.lucide-x[width="12"]';
+		await expect(page.locator('main header').locator(icon)).toBeVisible();
+		await expect(step.locator(icon)).toBeVisible();
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await step.press('Enter');
+		await expect(
+			page.getByRole('region', { name: 'Check plan', exact: true }).locator(icon)
+		).toBeVisible();
+	});
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 568]
+	]) {
+		test(`recruiter filters and keyboard at ${width}`, async ({ page }, testInfo) => {
+			const capture = async (name: string) => {
+				await page.screenshot({ path: testInfo.outputPath(name + '.png'), animations: 'disabled' });
+			};
+			await page.setViewportSize({ width, height });
+			await page.goto('/dashboard/login');
+			await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+			await page.getByRole('button', { name: 'Sign in' }).click();
+			const nav = page.getByRole('navigation', { name: 'Recruiter' });
+			await expect(nav).toBeVisible();
+			const phone = width < 640;
+			const menu = nav.getByRole('button', { name: 'Menu' });
+			if (phone) await menu.press('Enter');
+			await expect(nav.getByRole('button', { name: 'Sign out' })).toHaveCSS('font-size', '16px');
+			await expect(nav.getByRole('link', { name: 'Jobs', exact: true })).toBeVisible();
+			await expect(nav.getByRole('button', { name: 'Sign out' })).toBeVisible();
+			if (phone) {
+				await menu.press('Tab');
+				await capture('menu');
+				await page.keyboard.press('Escape');
+				await expect(menu).toBeFocused();
+				await expect(nav.getByRole('button', { name: 'Sign out' })).toBeHidden();
+			}
+			await expect(page.getByRole('link', { name: 'Create' })).toBeVisible();
+			await expect(page.getByRole('table')).toHaveCount(phone ? 0 : 1);
+			if (!phone) {
+				await expect(page.locator('th').first()).toHaveCSS('font-size', '14px');
+				await expect(page.locator('td').first()).toHaveCSS('font-size', '16px');
+				await expect(page.locator('td .jobs-link').first()).toHaveCSS('font-size', '16px');
+			}
+			const all = page.getByRole('radio', { name: /All\s*2/ });
+			await expect(all).toHaveCSS('font-size', '16px');
+			await expect(all).toHaveCSS('border-bottom-color', 'rgb(112, 71, 235)');
+			await all.press('End');
+			await expect(page.getByRole('radio', { name: /Closed\s*0/ })).toBeChecked();
+			await expect(page.getByText('No closed jobs')).toBeVisible();
+			await expect(page.getByText('No closed jobs')).toHaveCSS('color', 'rgb(18, 18, 23)');
+			await expect(page.getByText('Choose another status to see jobs.')).toHaveCSS(
+				'color',
+				'rgb(96, 96, 122)'
+			);
+			await page.keyboard.press('Home');
+			const job = page.locator(`main a[href$="/jobs/${JOB_ID}"]:visible`);
+			await job.evaluate((el) => el.prepend('LongTitle'.repeat(12)));
+			await expectNoHorizontalScroll(page);
+			const gate = Promise.withResolvers<void>();
+			await page.route('**/' + JOB_ID + '/__data.json*', async (route) => {
+				await gate.promise;
+				await route.continue();
+			});
+			try {
+				await job.press('Enter');
+				await expect(page.getByText('Loading applicants')).toBeAttached();
+				await capture('loading');
+				await expectNoHorizontalScroll(page);
+				const placeholders = page.locator('main .skeleton-select:visible');
+				await expect(placeholders).toHaveCount(phone ? 2 : 0);
+				if (phone) {
+					const [status, sort] = await placeholders.evaluateAll((elements) =>
+						elements.map((element) => element.getBoundingClientRect())
+					);
+					expect(status.height).toBe(44);
+					expect(sort.height).toBe(44);
+					expect(status.y).toBe(sort.y);
+					expect(status.right).toBeLessThan(sort.x);
+				}
+			} finally {
+				gate.resolve();
+			}
+			await expect(page).toHaveURL(new RegExp(JOB_ID + '$'));
+			const controls = page.locator('main nav a, summary, select:visible, th button:visible');
+			await expect(controls).toHaveCount(4);
+			await page.keyboard.press('Tab');
+			for (const control of await controls.all()) {
+				await control.focus();
+				await expect(control).toHaveCSS('outline-width', '2px');
+			}
+			if (!phone) await expect(page.getByRole('radio').first()).toHaveCSS('font-size', '15px');
+			await expect(
+				page.getByText('Failed', { exact: true }).filter({ visible: true }).locator('.bg-current')
+			).toBeVisible();
+			const edit = page.getByRole('link', { name: 'Edit job' });
+			const copy = page.getByRole('button', { name: 'Copy apply link' });
+			await expect(copy).toBeVisible();
+			const actions = await Promise.all([edit.boundingBox(), copy.boundingBox()]);
+			expect(actions[0]?.height).toBe(44);
+			expect(actions[1]?.height).toBe(44);
+			expect(actions[0]?.y).toBe(actions[1]?.y);
+			await page.locator('summary').press('Enter');
+			await expect(page.locator('details')).toHaveAttribute('open', '');
+			await expectNoHorizontalScroll(page);
+			await capture('about');
+			await page.locator('summary').press('Enter');
+			if (phone) {
+				const sort = page.getByRole('combobox', { name: 'Sort by' });
+				await expect(sort).toHaveValue('score');
+				await sort.press('End');
+				await expect(sort).toHaveValue('applied');
+				await page.getByRole('combobox', { name: 'Status' }).press('ArrowDown');
+			} else await page.getByRole('radio', { name: /All/ }).press('ArrowRight');
+			await expect(page).toHaveURL(/status=invited/);
+			await capture('invited');
+			await page.locator('h1').evaluate((el) => el.prepend('LongTitle'.repeat(12)));
+			await page
+				.getByText(/@/)
+				.filter({ visible: true })
+				.first()
+				.evaluate((el) => el.prepend('long'.repeat(24)));
+			await expectNoHorizontalScroll(page);
+			await page.locator('main a[href*="/applications/"]:visible').first().press('Enter');
+			await expect(page).toHaveURL(/dashboard\/applications/);
+			for (const path of [
+				'jobs/new',
+				'jobs/' + JOB_ID + '/edit',
+				'applications/' + REVIEW_APPLICATION_ID,
+				'runs/' + SUCCEEDED_RUN_ID
+			]) {
+				await page.goto('/dashboard/' + path);
+				await expect(page.locator('main')).toBeVisible();
+				await capture(path.split('/').at(-1)!);
+				await expect(nav).toBeVisible();
+				await expectNoHorizontalScroll(page);
+			}
+		});
+	}
 });

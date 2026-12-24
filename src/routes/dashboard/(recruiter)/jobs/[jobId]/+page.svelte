@@ -1,9 +1,7 @@
 <script lang="ts">
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
-	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
-	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
-	import Pencil from '@lucide/svelte/icons/pencil';
 	import Search from '@lucide/svelte/icons/search';
 	import Users from '@lucide/svelte/icons/users';
 	import { goto } from '$app/navigation';
@@ -13,12 +11,11 @@
 	import CopyButton from '$lib/components/CopyButton.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import OverallScore from '$lib/components/OverallScore.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
 	import SegmentedControl from '$lib/components/SegmentedControl.svelte';
 	import SpokenEnglishChip from '$lib/components/SpokenEnglishChip.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import TableSkeleton from '$lib/components/TableSkeleton.svelte';
-	import { formatDate, sessionLabel } from '$lib/components/format';
+	import { formatJobDate, sessionLabel } from '$lib/components/format';
 	import Markdown from '$lib/markdown/Markdown.svelte';
 	import type { ApplicationStatus } from '$lib/server/api/types';
 	import { sortApplications, type SortOrder } from './applicants';
@@ -51,10 +48,6 @@
 		showAll: 'Show all applicants',
 		loading: 'Loading applicants',
 		score: 'Overall score',
-		sortedByScore: 'Sorted by overall score',
-		sortedByApplied: 'Sorted by applied date',
-		sortByScore: 'Sort by overall score',
-		sortByApplied: 'Sort by applied date',
 		about: 'About this job',
 		rubric: 'Rubric'
 	};
@@ -73,6 +66,9 @@
 	const allHref = $derived(resolve('/dashboard/(recruiter)/jobs/[jobId]', { jobId: data.job.id }));
 	const filters = $derived([
 		{ value: 'all', label: COPY.all, count: data.total },
+		...(data.status && !data.counts.some((c) => c.status === data.status)
+			? [{ value: data.status, label: labels[data.status], count: 0 }]
+			: []),
 		...data.counts.map(({ status, count }) => ({ value: status, label: labels[status], count }))
 	]);
 	function filter(value: string) {
@@ -84,7 +80,6 @@
 
 	let order = $state<SortOrder>('score');
 	const rows = $derived(sortApplications(data.applications, order));
-	const toggleOrder = () => (order = order === 'score' ? 'applied' : 'score');
 
 	// A filter change re-runs this page's load; show the skeleton in place of the rows meanwhile.
 	const loading = $derived(navigating.to?.route.id === page.route.id);
@@ -100,6 +95,7 @@
 {#snippet empty()}
 	{#if data.status}
 		<EmptyState
+			swiss
 			icon={Search}
 			title="No {labels[data.status].toLowerCase()} applicants"
 			description={COPY.noMatchDescription}
@@ -109,212 +105,212 @@
 			{/snippet}
 		</EmptyState>
 	{:else}
-		<EmptyState icon={Users} title={COPY.noneTitle} description={COPY.noneDescription} />
+		<EmptyState
+			swiss
+			icon={Users}
+			title={COPY.noneTitle}
+			description={data.job.status === 'closed'
+				? 'This job is closed to applications.'
+				: COPY.noneDescription}
+		/>
 	{/if}
 {/snippet}
 
 {#snippet session(application: (typeof rows)[number])}
-	<span class="text-caption whitespace-nowrap text-muted"
+	<span class="text-caption whitespace-nowrap text-swiss-muted"
 		>{sessionLabel(application.session_status)}</span
 	>
 {/snippet}
 
-<div class="mb-6">
-	<PageHeader
-		title={data.job.title}
-		crumbs={[
-			{ label: COPY.jobs, href: resolve('/dashboard/(recruiter)/jobs') },
-			{ label: data.job.title }
-		]}
-		{meta}
-	>
-		{#snippet badges()}
-			<StatusBadge status={data.job.status} />
-			{#if data.job.spoken_english_required}<SpokenEnglishChip />{/if}
-		{/snippet}
-		{#snippet actions()}
-			<div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+<header>
+	<nav aria-label="Breadcrumb" class="mb-2 flex items-center gap-1 text-[15px]">
+		<a
+			class="inline-flex min-h-11 min-w-11 items-center font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-swiss-focus"
+			href={resolve('/dashboard/(recruiter)/jobs')}>{COPY.jobs}</a
+		>
+		<ChevronRight size={15} class="shrink-0" aria-hidden="true" />
+		<span aria-current="page" class="truncate">{data.job.title}</span>
+	</nav>
+	<div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+		<div class="min-w-0">
+			<h1 class="jobs-heading">{data.job.title}</h1>
+			<div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-swiss-muted">
+				<StatusBadge status={data.job.status} />
+				{#if data.job.spoken_english_required}<SpokenEnglishChip />{/if}
+				<span>{meta}</span>
+			</div>
+		</div>
+		<div class="flex shrink-0 flex-wrap items-center gap-2 sm:gap-3 lg:mt-1.5">
+			<Button
+				variant="secondary"
+				href={resolve('/dashboard/(recruiter)/jobs/[jobId]/edit', { jobId: data.job.id })}
+				class="max-[356px]:px-3">{COPY.editJob}</Button
+			>
+			{#if data.job.status === 'open'}
 				<CopyButton
 					value={data.job.apply_url}
 					label={COPY.copyLink}
 					variant="primary"
 					announcement={COPY.copied}
-					class="max-sm:h-11 sm:order-2"
+					class="max-[356px]:px-3"
 				/>
-				<Button
-					href={resolve('/dashboard/(recruiter)/jobs/[jobId]/edit', { jobId: data.job.id })}
-					class="max-sm:h-11 sm:order-1"
-				>
-					<Pencil size={16} aria-hidden="true" />{COPY.editJob}
-				</Button>
-			</div>
-		{/snippet}
-	</PageHeader>
-</div>
-
+			{/if}
+		</div>
+	</div>
+</header>
 {#if saved}
-	<p
-		role="status"
-		class="mb-6 flex items-center gap-2 rounded-card border border-success bg-card p-3 text-body-sm text-success-text"
-	>
+	<p role="status" class="mt-4 flex items-center gap-2 text-body-sm text-swiss-success-text">
 		<CircleCheck size={16} aria-hidden="true" />{saved}
 	</p>
 {/if}
-
-{#if data.total > 0}
-	<div class="-mx-1 mb-4 overflow-x-auto p-1">
-		<SegmentedControl
-			mode="radio"
-			label={COPY.filterLabel}
-			options={filters}
-			value={data.status ?? 'all'}
-			onchange={filter}
-			class="max-w-none"
-		/>
-	</div>
-{/if}
-
-{#if loading}
-	<TableSkeleton label={COPY.loading} />
-{:else}
-	<div class="overflow-x-auto rounded-panel border border-line bg-card shadow-card max-lg:hidden">
-		<table class="w-full text-left text-body-sm">
-			<thead class="bg-subtle text-caption text-muted">
-				<tr>
-					<th scope="col" class="px-4 py-3 font-semibold">Applicant</th>
-					<th scope="col" class="px-4 py-3 font-semibold">Status</th>
-					<th
-						scope="col"
-						aria-sort={order === 'score' ? 'descending' : 'none'}
-						class="px-4 py-1.5 text-right font-semibold"
-					>
-						<button
-							type="button"
-							onclick={toggleOrder}
-							class="ml-auto inline-flex h-9 cursor-pointer items-center gap-1 rounded-sm px-1 font-semibold outline-hidden hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
-						>
-							{COPY.score}
-							{#if order === 'score'}
-								<ArrowDown size={14} aria-hidden="true" />
-							{:else}
-								<ArrowUpDown size={14} aria-hidden="true" />
-							{/if}
-						</button>
-					</th>
-					<th
-						scope="col"
-						aria-sort={order === 'applied' ? 'descending' : 'none'}
-						class="px-4 py-3 font-semibold">Applied</th
-					>
-				</tr>
-			</thead>
-			<tbody>
-				{#each rows as application (application.id)}
-					<!-- The name link's overlay covers the row, minus a 4px strip at top and bottom. -->
-					<tr class="relative border-t border-line hover:bg-wash">
-						<td class="min-w-56 px-4 py-3">
-							<a
-								href={applicationHref(application.id)}
-								class="rounded-sm font-bold [overflow-wrap:anywhere] text-ink after:absolute after:inset-x-0 after:inset-y-1 hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden"
-							>
-								{application.name}
-							</a>
-							<span class="block text-caption [overflow-wrap:anywhere] text-muted"
-								>{application.email}</span
-							>
-						</td>
-						<td class="px-4 py-3">
-							<span class="flex flex-col items-start gap-1">
-								<StatusBadge status={application.status} />
-								{@render session(application)}
-							</span>
-						</td>
-						<td class="px-4 py-3 text-right">
-							<OverallScore score={application.overall_score} />
-						</td>
-						<td class="px-4 py-3 whitespace-nowrap text-muted">
-							{formatDate(application.created_at)}
-						</td>
-					</tr>
-				{:else}
-					<tr><td colspan="4">{@render empty()}</td></tr>
-				{/each}
-			</tbody>
-		</table>
-	</div>
-
-	<!-- Below 1024px the table becomes a list: each row is one link with a 44px touch target. -->
-	<div class="lg:hidden">
-		{#if rows.length > 1}
-			<div class="mb-2 flex items-center justify-between gap-3">
-				<p class="text-caption font-semibold text-muted">
-					{order === 'score' ? COPY.sortedByScore : COPY.sortedByApplied}
-				</p>
-				<Button variant="ghost" size="sm" onclick={toggleOrder}>
-					{order === 'score' ? COPY.sortByApplied : COPY.sortByScore}
-				</Button>
-			</div>
-		{/if}
-		<ul class="overflow-hidden rounded-panel border border-line bg-card shadow-card">
-			{#each rows as application (application.id)}
-				<li class="border-line not-first:border-t">
-					<a
-						href={applicationHref(application.id)}
-						class="flex min-h-11 items-start justify-between gap-3 px-4 py-3 hover:bg-wash focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden focus-visible:ring-inset"
-					>
-						<span class="flex min-w-0 flex-col gap-1">
-							<span class="font-bold [overflow-wrap:anywhere] text-ink">{application.name}</span>
-							<span class="text-caption [overflow-wrap:anywhere] text-muted"
-								>{application.email}</span
-							>
-							<span class="flex flex-wrap items-center gap-2">
-								<StatusBadge status={application.status} />
-								{@render session(application)}
-							</span>
-						</span>
-						<span class="shrink-0 text-right"
-							><OverallScore score={application.overall_score} /></span
-						>
-					</a>
-				</li>
-			{:else}
-				<li>{@render empty()}</li>
-			{/each}
-		</ul>
-	</div>
-{/if}
-
-<details class="group mt-6 rounded-panel border border-line bg-card shadow-card">
+<details class="mt-3">
 	<summary
-		class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-panel px-6 py-4 outline-hidden focus-visible:ring-2 focus-visible:ring-focus [&::-webkit-details-marker]:hidden"
+		class="min-h-11 cursor-pointer py-2.5 font-bold focus-visible:outline-2 focus-visible:outline-swiss-focus"
+		>{COPY.about} · {criteria}</summary
 	>
-		<span>
-			<span class="block text-base font-bold text-ink">{COPY.about}</span>
-			<span class="block text-caption text-muted">Description and rubric · {criteria}</span>
-		</span>
-		<ChevronDown
-			size={18}
-			aria-hidden="true"
-			class="shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"
-		/>
-	</summary>
-	<div class="grid gap-6 border-t border-line px-6 py-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+	<div
+		class="grid gap-6 border-t border-swiss-line py-5 [overflow-wrap:anywhere] lg:grid-cols-[minmax(0,1fr)_320px]"
+	>
 		<div class="min-w-0 text-body-sm"><Markdown source={data.job.description} /></div>
 		<section aria-labelledby="rubric-title">
-			<h2 id="rubric-title" class="text-base font-bold text-ink">{COPY.rubric}</h2>
+			<h2 id="rubric-title" class="text-base font-bold text-swiss-ink">{COPY.rubric}</h2>
 			<ul class="mt-2">
 				{#each data.job.rubric as criterion (criterion.key)}
 					<li
-						class="flex items-start justify-between gap-3 border-t border-line py-3 first:border-t-0"
+						class="flex items-start justify-between gap-3 border-t border-swiss-line py-3 first:border-t-0"
 					>
 						<div class="min-w-0">
-							<p class="text-body-sm font-semibold text-ink">{criterion.label}</p>
-							<p class="mt-0.5 text-caption text-muted">{criterion.description}</p>
+							<p class="text-body-sm font-semibold text-swiss-ink">{criterion.label}</p>
+							<p class="mt-0.5 text-caption text-swiss-muted">{criterion.description}</p>
 						</div>
-						<span class="shrink-0 text-caption text-muted">{WEIGHT[criterion.weight]}</span>
+						<span class="shrink-0 text-caption text-swiss-muted">{WEIGHT[criterion.weight]}</span>
 					</li>
 				{/each}
 			</ul>
 		</section>
 	</div>
 </details>
+
+{#if data.total > 0}
+	<SegmentedControl
+		mode="radio"
+		underline
+		label={COPY.filterLabel}
+		options={filters}
+		value={data.status ?? 'all'}
+		onchange={filter}
+		class="mt-4 text-[15px] max-lg:hidden"
+	/>
+	<div
+		class="mt-3 grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-2.5 text-body-sm font-semibold lg:hidden"
+	>
+		<label
+			>Status
+			<select
+				class="mt-1 min-h-11 w-full rounded-sm border border-swiss-line-strong bg-swiss-card px-1.5 text-base font-normal focus-visible:outline-2 focus-visible:outline-swiss-focus"
+				value={data.status ?? 'all'}
+				onchange={(event) => filter(event.currentTarget.value)}
+			>
+				{#each filters as option (option.value)}
+					<option value={option.value}>{option.label} ({option.count})</option>
+				{/each}
+			</select>
+		</label>
+		<label
+			>Sort by
+			<select
+				class="mt-1 min-h-11 w-full rounded-sm border border-swiss-line-strong bg-swiss-card px-1.5 text-base font-normal focus-visible:outline-2 focus-visible:outline-swiss-focus"
+				bind:value={order}
+			>
+				<option value="score">Top score</option><option value="applied">Latest</option>
+			</select>
+		</label>
+	</div>
+{/if}
+{#snippet column(key: SortOrder, label: string)}
+	<th scope="col" aria-sort={order === key ? 'descending' : 'none'}>
+		<button
+			type="button"
+			class="inline-flex min-h-11 cursor-pointer items-center gap-1 whitespace-nowrap text-swiss-ink hover:underline focus-visible:outline-2 focus-visible:outline-swiss-focus"
+			onclick={() => (order = key)}
+		>
+			{label}{#if order === key}<ArrowDown size={14} aria-hidden="true" />{/if}
+		</button>
+	</th>
+{/snippet}
+{#if loading}
+	<TableSkeleton label={COPY.loading} />
+{:else if !rows.length}
+	{@render empty()}
+{:else}
+	<div class="jobs-sheet max-lg:hidden">
+		<table>
+			<thead
+				><tr
+					><th scope="col">Applicant</th><th scope="col">Status</th>
+					{@render column('score', COPY.score)}
+					{@render column('applied', 'Applied')}
+					<th scope="col"><span class="sr-only">Actions</span></th>
+				</tr></thead
+			>
+			<tbody>
+				{#each rows as application (application.id)}
+					<tr>
+						<td class="max-w-[32vw]">
+							<a href={applicationHref(application.id)} class="jobs-link">{application.name}</a>
+							<span class="block text-body-sm [overflow-wrap:anywhere] text-swiss-muted"
+								>{application.email}</span
+							>
+						</td>
+						<td
+							><span class="flex flex-col items-start"
+								><StatusBadge status={application.status} />{@render session(application)}</span
+							></td
+						>
+						<td><OverallScore score={application.overall_score} /></td>
+						<td class="whitespace-nowrap">{formatJobDate(application.created_at)}</td>
+						<td class="text-right"
+							><span aria-hidden="true" class="inline-flex items-center gap-1 font-semibold"
+								>{application.overall_score === null ? 'View' : 'Review'}<ChevronRight
+									size={18}
+								/></span
+							></td
+						>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+	<div class="lg:hidden">
+		<ul class="jobs-sheet">
+			{#each rows as application (application.id)}
+				<li>
+					<a
+						href={applicationHref(application.id)}
+						class="block min-h-11 focus-visible:outline-2 focus-visible:outline-swiss-focus"
+					>
+						<span class="jobs-link"
+							>{application.name}<ChevronRight
+								size={18}
+								class="shrink-0"
+								aria-hidden="true"
+							/></span
+						>
+						<span class="block text-body-sm [overflow-wrap:anywhere] text-swiss-muted"
+							>{application.email}</span
+						>
+						<span class="my-2 flex flex-wrap items-center justify-between gap-2">
+							<StatusBadge status={application.status} /><strong class="text-[18px]"
+								><OverallScore score={application.overall_score} /></strong
+							>
+						</span>
+						<span
+							class="flex flex-wrap items-center justify-between gap-1 text-body-sm text-swiss-muted"
+							>Applied {formatJobDate(application.created_at)} {@render session(application)}</span
+						>
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</div>
+{/if}

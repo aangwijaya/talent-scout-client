@@ -32,3 +32,13 @@ export function sessionLabel(status: SessionStatus | null): string {
 export function withoutScheme(url: string): string {
 	return url.replace(/^[a-z][a-z\d+.-]*:\/\//i, '');
 }
+
+const jobDate = new Intl.DateTimeFormat('en-GB', {
+	day: 'numeric',
+	month: 'short',
+	year: 'numeric',
+	timeZone: 'UTC'
+});
+export function formatJobDate(iso: string): string {
+	return jobDate.format(new Date(iso));
+}

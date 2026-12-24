@@ -181,3 +181,37 @@
 		transform: scaleY(0.3);
 	}
 }
+
+@layer components {
+	.jobs-heading {
+		@apply text-[36px] leading-[1.08] font-extrabold tracking-[-0.04em] [overflow-wrap:anywhere] sm:text-[clamp(38px,3.6vw,60px)];
+	}
+	.jobs-sheet {
+		@apply mt-4 bg-swiss-card;
+		box-shadow: 0 8px 22px color-mix(in srgb, var(--color-swiss-ink) 8%, transparent);
+	}
+	.jobs-sheet table {
+		@apply w-full text-left text-base;
+	}
+	.jobs-sheet :is(th, td) {
+		@apply border-b border-swiss-line px-5 py-2.5;
+	}
+	.jobs-sheet th {
+		@apply text-body-sm font-semibold text-swiss-muted;
+	}
+	.jobs-sheet th:has(button) {
+		@apply py-1;
+	}
+	.jobs-sheet tbody tr {
+		@apply relative hover:bg-swiss-wash;
+	}
+	.jobs-sheet li {
+		@apply border-b border-swiss-line p-4;
+	}
+	.jobs-link {
+		@apply flex min-h-11 items-center justify-between gap-2 text-[18px] font-bold [overflow-wrap:anywhere] hover:underline focus-visible:outline-2 focus-visible:outline-swiss-focus;
+	}
+	td .jobs-link {
+		@apply inline min-h-0 text-base after:absolute after:inset-x-0 after:inset-y-1;
+	}
+}

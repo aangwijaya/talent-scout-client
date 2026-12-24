@@ -32,12 +32,36 @@
 	</div>
 {/snippet}
 
-{#if kind === 'table'}
-	<div class="mb-6 flex flex-col gap-2" aria-hidden="true">
-		<span class={[bar, 'h-7 w-48']}></span>
-		<span class={[bar, 'h-4 w-72 max-w-full']}></span>
+{#if kind === 'jobs' || kind === 'applicants'}
+	<div aria-hidden="true" class="mb-4 grid grid-cols-1 gap-5">
+		{#if kind === 'applicants'}<span class={[bar, 'h-11 w-52']}></span>{/if}
+		<div class="flex flex-wrap items-center justify-between gap-4">
+			<span class={[bar, kind === 'jobs' ? 'h-12 w-24' : 'h-12 w-96 max-w-full']}></span>
+			<span class={[bar, kind === 'jobs' ? 'h-11 w-28' : 'h-11 w-72 max-w-full']}></span>
+		</div>
+		{#if kind === 'applicants'}<span class={[bar, 'h-11 w-56']}></span>{/if}
+		{#if kind === 'applicants'}
+			<div class="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-2.5 lg:hidden">
+				{#each ['w-12', 'w-14'] as width (width)}
+					<div>
+						<span class={[bar, 'h-4', width]}></span>
+						<span
+							class="skeleton-select mt-1 block h-11 rounded-sm bg-subtle motion-safe:animate-pulse"
+						></span>
+					</div>
+				{/each}
+			</div>
+		{/if}
+		<div
+			class={[
+				'flex gap-4 border-b border-swiss-line pb-2',
+				kind === 'applicants' && 'max-lg:hidden'
+			]}
+		>
+			<span class={[bar, 'h-11 w-36']}></span><span class={[bar, 'h-11 w-28']}></span>
+		</div>
 	</div>
-	<TableSkeleton label="Loading" />
+	<TableSkeleton label={kind === 'jobs' ? 'Loading jobs' : 'Loading applicants'} />
 {:else}
 	<div aria-busy="true" class="flex flex-col gap-6">
 		<p role="status"><span class="sr-only">{LABELS[kind]}</span></p>

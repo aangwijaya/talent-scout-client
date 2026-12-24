@@ -1,12 +1,8 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
 	import Circle from '@lucide/svelte/icons/circle';
-	import Eye from '@lucide/svelte/icons/eye';
-	import Hourglass from '@lucide/svelte/icons/hourglass';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import Loader from '@lucide/svelte/icons/loader';
-	import Mail from '@lucide/svelte/icons/mail';
-	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Mic from '@lucide/svelte/icons/mic';
 	import Minus from '@lucide/svelte/icons/minus';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -14,7 +10,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import UserCheck from '@lucide/svelte/icons/user-check';
 	import X from '@lucide/svelte/icons/x';
-	import type { Component } from 'svelte';
+	import { getContext, type Component } from 'svelte';
 	import type { ApplicationStatus, JobStatus, NodeStatus } from '$lib/server/api/types';
 	import type { NodeVisual } from '$lib/stores/graph';
 
@@ -36,7 +32,7 @@
 
 	let { status, label }: Props = $props();
 
-	// DESIGN.md §2.2 and §3: role tint fill, role `-text` label and icon.
+	// Icon badges retain their existing tints. Job and application labels use a matching dot.
 	const variants = {
 		idle: 'bg-subtle text-muted',
 		brand: 'bg-wash text-brand-strong',
@@ -47,21 +43,21 @@
 		skipped: 'border border-dashed border-line-strong bg-card text-muted'
 	};
 
-	type Entry = { variant: keyof typeof variants; label: string; icon: Component };
+	type Entry = { variant: keyof typeof variants; label: string; icon?: Component };
 	const idle: Entry = { variant: 'idle', label: 'Idle', icon: Circle };
 	const passed: Entry = { variant: 'success', label: 'Passed', icon: Check };
 
 	const statuses: Record<Status, Entry> = {
-		applied: { variant: 'idle', label: 'Applied', icon: Circle },
-		invited: { variant: 'idle', label: 'Invited', icon: Mail },
-		in_session: { variant: 'brand', label: 'In interview', icon: MessageCircle },
-		scoring: { variant: 'warning', label: 'Scoring', icon: Hourglass },
-		review: { variant: 'brand', label: 'Ready to review', icon: Eye },
-		shortlisted: { variant: 'success', label: 'Shortlisted', icon: Check },
-		rejected: { variant: 'danger', label: 'Rejected', icon: X },
+		applied: { variant: 'idle', label: 'Applied' },
+		invited: { variant: 'idle', label: 'Invited' },
+		in_session: { variant: 'brand', label: 'In interview' },
+		scoring: { variant: 'warning', label: 'Scoring' },
+		review: { variant: 'brand', label: 'Ready to review' },
+		shortlisted: { variant: 'success', label: 'Shortlisted' },
+		rejected: { variant: 'danger', label: 'Rejected' },
 		failed: { variant: 'danger', label: 'Failed', icon: X },
-		open: { variant: 'success', label: 'Open', icon: Check },
-		closed: { variant: 'idle', label: 'Closed', icon: Circle },
+		open: { variant: 'success', label: 'Open' },
+		closed: { variant: 'idle', label: 'Closed' },
 		pending: idle,
 		idle,
 		running: { variant: 'brand', label: 'Running', icon: Loader },
@@ -76,19 +72,41 @@
 		spoken: { variant: 'ai', label: 'Spoken', icon: Mic }
 	};
 
+	const applicationBadge = getContext<() => boolean>('applicationBadge');
 	const entry = $derived(statuses[status]);
+	const Icon = $derived(status === 'failed' && applicationBadge?.() ? undefined : entry.icon);
+	const roles = {
+		idle: 'text-swiss-muted',
+		brand: 'text-swiss-brand',
+		success: 'text-swiss-success-text',
+		danger: 'text-swiss-danger-text',
+		warning: 'text-swiss-warning-text',
+		ai: 'text-swiss-ai-text',
+		skipped: 'text-swiss-muted'
+	};
 </script>
 
-<span
-	class={[
-		'inline-flex items-center gap-1 rounded-badge px-2.5 py-1 text-caption font-semibold whitespace-nowrap',
-		variants[entry.variant]
-	]}
->
-	<entry.icon
-		size={12}
-		aria-hidden="true"
-		class={['shrink-0', status === 'running' && 'motion-safe:animate-spin']}
-	/>
-	{label ?? entry.label}
-</span>
+{#if !Icon}
+	<span
+		class={[
+			'inline-flex max-w-full items-center gap-2 text-[15px] leading-snug font-semibold',
+			roles[entry.variant]
+		]}
+		><span aria-hidden="true" class="size-2 shrink-0 rounded-full bg-current"></span>{label ??
+			entry.label}</span
+	>
+{:else}
+	<span
+		class={[
+			'inline-flex items-center gap-1 rounded-badge px-2.5 py-1 text-caption font-semibold whitespace-nowrap',
+			variants[entry.variant]
+		]}
+	>
+		<Icon
+			size={12}
+			aria-hidden="true"
+			class={['shrink-0', status === 'running' && 'motion-safe:animate-spin']}
+		/>
+		{label ?? entry.label}
+	</span>
+{/if}
