@@ -458,6 +458,90 @@ for (const [width, height] of [
 	});
 }
 
+for (const [width, height] of [
+	[390, 844],
+	[320, 568],
+	[390, 400]
+]) {
+	test(`tabbing to an invalid field at ${width}x${height} shows its error above the bar`, async ({
+		page,
+		request
+	}) => {
+		await page.setViewportSize({ width, height });
+		await setup(page, request, { count: 1 });
+		const names = ['title', 'description', 'rubric-0-label', 'rubric-2-description'];
+		for (const path of ['new', `${SEED_JOB_ID}/edit`]) {
+			await page.goto(`/dashboard/jobs/${path}`);
+			for (const name of names) await page.locator(`#field-${name}`).fill('');
+			await page.getByRole('button', { name: /Create job|Save changes/ }).click();
+			await expect(page.locator('#field-title')).toBeFocused();
+			for (const name of names) {
+				const field = page.locator(`#field-${name}`);
+				await expect(field).toHaveAttribute('aria-invalid', 'true');
+				await field.focus();
+				await page.keyboard.press('Shift+Tab');
+				// The worst case: the field itself is in view, so the browser doesn't scroll, but the
+				// error under it is behind the bar.
+				await field.evaluate((el) =>
+					window.scrollBy(0, el.getBoundingClientRect().bottom - (window.innerHeight - 90))
+				);
+				await page.keyboard.press('Tab');
+				await expect(field).toBeFocused();
+				const at = await field.evaluate((el) => ({
+					top: el.getBoundingClientRect().top,
+					field: el.getBoundingClientRect().bottom,
+					error: document.getElementById(`${el.id}-error`)!.getBoundingClientRect().bottom,
+					bar: document.querySelector('.job-actions')!.getBoundingClientRect().top
+				}));
+				expect(at.top, `${path} ${name}`).toBeGreaterThanOrEqual(0);
+				expect(at.field, `${path} ${name}`).toBeLessThanOrEqual(at.bar);
+				expect(at.error, `${path} ${name}`).toBeLessThanOrEqual(at.bar);
+			}
+		}
+	});
+}
+
+test('job editor: 16px labels, a rounded Preview, readable errors on the pink sheet', async ({
+	page,
+	request
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await setup(page, request, { count: 1 });
+	await page.goto('/dashboard/jobs/new');
+	await page.getByRole('button', { name: 'Create job' }).click();
+	await expect(page.locator('#field-title-error')).toHaveCSS('color', 'rgb(184, 12, 56)');
+	const sizes = await page
+		.locator('.job-editor label[for^="field-"]')
+		.evaluateAll((labels) => labels.map((label) => getComputedStyle(label).fontSize));
+	expect(sizes.length).toBeGreaterThan(10);
+	expect([...new Set(sizes)]).toEqual(['16px']);
+	await page.getByRole('tab', { name: 'Preview' }).click();
+	await expect(page.locator('#description-panel-preview')).toHaveCSS('border-radius', '6px');
+});
+
+test('the signed-out Suggest error lines its icon up with the first line', async ({
+	page,
+	request
+}) => {
+	// Wide enough for the link to follow the message on one line, which used to push the text down.
+	await page.setViewportSize({ width: 1920, height: 900 });
+	await setup(page, request, { count: 1 });
+	await newJob(page);
+	await page.context().clearCookies();
+	await page.getByRole('button', { name: 'Suggest with AI' }).click();
+	const alert = page.locator('#suggest-error');
+	await expect(alert).toContainText('Your session ended.');
+	const offset = await alert.evaluate((el) => {
+		const range = document.createRange();
+		range.selectNodeContents(el.querySelector('p')!);
+		const line = range.getClientRects()[0];
+		const icon = el.querySelector('svg')!.getBoundingClientRect();
+		return Math.abs(line.y + line.height / 2 - (icon.y + icon.height / 2));
+	});
+	expect(offset).toBeLessThanOrEqual(2);
+	expect((await alert.getByRole('link').boundingBox())?.height).toBeGreaterThanOrEqual(44);
+});
+
 test('a failed suggestion and a racing job limit keep the entire draft', async ({
 	page,
 	request

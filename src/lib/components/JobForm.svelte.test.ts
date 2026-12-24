@@ -133,6 +133,20 @@ describe('JobForm rubric rows', () => {
 		expect(button('Add criterion')).toBeUndefined();
 		expect(form.textContent).toContain('Locked: 2 applicants were scored');
 	});
+
+	it('makes every field of a locked criterion read-only, the description too', () => {
+		const { form } = setup(values(), { mode: 'edit', locked: true, applicantCount: 2 });
+		for (const name of ['label', 'description', 'key']) {
+			const fields = form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+				`[name^="rubric["][name$=".${name}"]`
+			);
+			expect(
+				[...fields].map((field) => field.readOnly),
+				name
+			).toEqual([true, true, true]);
+		}
+		expect(form.querySelector('select[name$=".weight"]')).toBeNull();
+	});
 });
 
 describe('JobForm Suggest with AI over existing criteria', () => {
@@ -227,14 +241,29 @@ async function failWith(errors: Record<string, string>) {
 }
 
 describe('JobForm status error', () => {
-	it('focuses the Status select and describes it with the error', async () => {
+	const described = (el: Element) =>
+		(el.getAttribute('aria-describedby') ?? '')
+			.split(' ')
+			.map((id) => document.getElementById(id)?.textContent?.trim());
+
+	it('focuses the Status select and announces its hint and its error', async () => {
 		const { form } = setup(values());
-		await failWith({ status: 'Pick open or closed.' });
 		const selected = form.querySelector('select[name=status]')!;
+		const [hint] = described(selected);
+		expect(hint).toBeTruthy();
+		await failWith({ status: 'Pick open or closed.' });
 		expect(document.activeElement).toBe(selected);
 		expect(selected.getAttribute('aria-invalid')).toBe('true');
-		const error = document.getElementById(selected.getAttribute('aria-describedby') ?? '');
-		expect(error?.textContent).toContain('Pick open or closed.');
+		expect(described(selected)).toEqual([hint, 'Pick open or closed.']);
+	});
+
+	it('announces the Weight hint and its error together', async () => {
+		const { form } = setup(values());
+		const weight = form.querySelector('#field-rubric-1-weight')!;
+		const [hint] = described(weight);
+		expect(hint).toBeTruthy();
+		await failWith({ 'rubric[1].weight': 'Bad weight.' });
+		expect(described(weight)).toEqual([hint, 'Bad weight.']);
 	});
 });
 

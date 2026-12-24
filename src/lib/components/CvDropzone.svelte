@@ -19,13 +19,24 @@
 		remove: 'Remove',
 		removeLabel: (file: string) => `Remove ${file}`
 	};
+	const FIELD =
+		'flex min-h-[47px] items-center rounded-badge border pl-[13px] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-swiss-focus';
 
 	const uid = $props.id();
-	const ids = { input: `${uid}-input`, hint: `${uid}-hint`, error: 'cv-error' };
+	const ids = {
+		input: `${uid}-input`,
+		hint: `${uid}-hint`,
+		file: `${uid}-file`,
+		error: 'cv-error'
+	};
 
 	let input = $state<HTMLInputElement>();
 	let file = $state<File | null>(null);
 	let dragging = $state(false);
+
+	const describedBy = $derived(
+		[ids.hint, file && ids.file, error && ids.error].filter(Boolean).join(' ')
+	);
 
 	function formatSize(bytes: number): string {
 		if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -63,10 +74,14 @@
 </script>
 
 <div class="flex flex-col gap-1.5">
-	<span class="text-body-sm font-semibold text-ink" aria-hidden="true">{label}</span>
+	<div class="flex flex-wrap items-baseline justify-between gap-x-3">
+		<span class="text-base font-[650]" aria-hidden="true">{label}</span>
+		<span id={ids.hint} class="text-body-sm text-muted">{COPY.hint}</span>
+	</div>
 	<div
 		data-testid="cv-dropzone"
 		role="presentation"
+		class="relative"
 		ondragover={(event) => {
 			event.preventDefault();
 			dragging = true;
@@ -82,27 +97,24 @@
 			accept="application/pdf,.pdf"
 			required
 			aria-invalid={error ? true : undefined}
-			aria-describedby={error ? `${ids.hint} ${ids.error}` : ids.hint}
+			aria-describedby={describedBy}
 			onchange={(event) => choose(event.currentTarget.files?.[0] ?? null)}
 			class="peer sr-only"
 		/>
 		{#if file}
 			<div
 				class={[
-					'flex items-center gap-3 rounded-input border bg-card p-3 peer-focus-visible:ring-2 peer-focus-visible:ring-focus peer-focus-visible:ring-offset-2',
+					FIELD,
+					'gap-2.5',
+					dragging && 'bg-wash',
 					error ? 'border-danger' : 'border-line-strong'
 				]}
 			>
-				<span
-					class="flex size-9 shrink-0 items-center justify-center rounded-card bg-wash text-brand-strong"
-					aria-hidden="true"
-				>
-					<FileText size={18} />
-				</span>
-				<label for={ids.input} class="min-w-0 flex-1 cursor-pointer">
+				<FileText size={18} aria-hidden="true" class="shrink-0 text-brand-strong" />
+				<label for={ids.input} class="min-w-0 flex-1 cursor-pointer py-1.5">
 					<span class="sr-only">{label}:</span>
-					<span class="block truncate text-body-sm font-semibold text-ink">{file.name}</span>
-					<span id={ids.hint} class="block text-caption text-muted">
+					<span class="block truncate text-body-sm font-semibold">{file.name}</span>
+					<span id={ids.file} class="block text-caption text-muted">
 						{formatSize(file.size)} · {formatType(file)}
 					</span>
 				</label>
@@ -110,7 +122,7 @@
 					type="button"
 					onclick={remove}
 					aria-label={COPY.removeLabel(file.name)}
-					class="inline-flex h-11 shrink-0 cursor-pointer items-center rounded-full px-3 text-body-sm font-semibold whitespace-nowrap text-danger-text outline-hidden hover:bg-danger-tint focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+					class="inline-flex h-11 shrink-0 cursor-pointer items-center rounded-badge px-3 text-body-sm font-semibold whitespace-nowrap text-danger-text hover:underline"
 				>
 					{COPY.remove}
 				</button>
@@ -119,27 +131,24 @@
 			<label
 				for={ids.input}
 				class={[
-					'flex min-h-28 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-input border-[1.5px] border-dashed p-4 text-center transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-focus peer-focus-visible:ring-offset-2',
-					dragging
-						? 'border-brand-strong bg-wash'
-						: error
-							? 'border-danger bg-canvas'
-							: 'border-line-strong bg-canvas hover:bg-wash'
+					FIELD,
+					'cursor-pointer gap-2.5 py-2 pr-[13px] hover:bg-wash',
+					dragging && 'bg-wash',
+					dragging ? 'border-brand-strong' : error ? 'border-danger' : 'border-line-strong'
 				]}
 			>
-				<Upload size={24} aria-hidden="true" class="text-brand-strong" />
-				<span class="text-body-sm text-ink">
+				<Upload size={18} aria-hidden="true" class="shrink-0 text-brand-strong" />
+				<span>
 					<span class="sr-only">{label}:</span>
 					{COPY.drop}
 					<span class="font-semibold text-brand-strong underline underline-offset-2">
 						{COPY.choose}
 					</span>
 				</span>
-				<span id={ids.hint} class="text-caption text-muted">{COPY.hint}</span>
 			</label>
 		{/if}
 	</div>
 	{#if error}
-		<p id={ids.error} role="alert" class="text-caption text-danger-text">{error}</p>
+		<p id={ids.error} role="alert" class="text-body-sm text-danger-text">{error}</p>
 	{/if}
 </div>

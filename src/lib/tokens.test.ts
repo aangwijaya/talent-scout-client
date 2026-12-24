@@ -156,3 +156,15 @@ describe('Swiss Paper', () => {
 	});
 });
 it('uses the exact Swiss wash mix', () => expect(swiss.get('color-swiss-wash')).toBe('#f9edff'));
+
+describe('the pink offset sheet', () => {
+	it('is 55% Blush on Paper', () => expect(swiss.get('color-swiss-blush-sheet')).toBe('#fde0f8'));
+	it('keeps error text on it at 4.5:1', () => {
+		expect(contrast('swiss-danger-on-blush', 'swiss-blush-sheet')).toBeGreaterThanOrEqual(4.5);
+		// The plain error red is too light there, so the job editor must not go back to it.
+		expect(contrast('swiss-danger-text', 'swiss-blush-sheet')).toBeLessThan(4.5);
+		expect(css).toMatch(
+			/\.job-editor \{\s*--color-danger-text: var\(--color-swiss-danger-on-blush\);/
+		);
+	});
+});

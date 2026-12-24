@@ -234,11 +234,13 @@
 			!field.closest('.job-editor')
 		)
 			return;
-		if (
-			getComputedStyle(actionsBar).position === 'fixed' &&
-			field.getBoundingClientRect().bottom > actionsBar.getBoundingClientRect().top - 8
-		)
-			field.scrollIntoView({ block: 'center' });
+		if (getComputedStyle(actionsBar).position !== 'fixed') return;
+		const { top, bottom } = field.getBoundingClientRect();
+		// The error sits under its field, so both have to clear the bar.
+		const error = document.getElementById(`${field.id}-error`)?.getBoundingClientRect();
+		const hidden =
+			Math.max(bottom, error?.bottom ?? 0) - (actionsBar.getBoundingClientRect().top - 8);
+		if (hidden > 0) scrollBy({ top: Math.min(hidden, Math.max(0, top - 8)), behavior: 'instant' });
 	}
 
 	async function focusFirstError() {
@@ -436,7 +438,9 @@
 			</h2>
 
 			<div class="mt-4">
-				<label for={fieldId('title')} class="mb-1.5 block font-bold text-body">{COPY.title}</label>
+				<label for={fieldId('title')} class="mb-1.5 block text-base font-bold text-body"
+					>{COPY.title}</label
+				>
 				<input
 					id={fieldId('title')}
 					name="title"
@@ -451,8 +455,10 @@
 
 			<div class="mt-5">
 				<div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-					<label for={fieldId('description')} id="description-label" class="font-bold text-body"
-						>{COPY.description}</label
+					<label
+						for={fieldId('description')}
+						id="description-label"
+						class="text-base font-bold text-body">{COPY.description}</label
 					>
 					<SegmentedControl
 						mode="tabs"
@@ -492,7 +498,7 @@
 						role="tabpanel"
 						aria-labelledby="description-tab-preview"
 						hidden={tab !== 'preview'}
-						class="min-h-60 bg-card p-4"
+						class="min-h-60 rounded-badge bg-card p-4"
 					>
 						{#if tab === 'preview'}<Markdown source={description} />{/if}
 					</div>
@@ -510,13 +516,14 @@
 			</div>
 
 			<div class="mt-5">
-				<label for={fieldId('status')} class="mb-1.5 block font-bold">{COPY.status}</label>
+				<label for={fieldId('status')} class="mb-1.5 block text-base font-bold">{COPY.status}</label
+				>
 				<select
 					id={fieldId('status')}
 					name="status"
 					bind:value={status}
 					aria-invalid={errors.status ? true : undefined}
-					aria-describedby={describedBy('status') ?? 'status-hint'}
+					aria-describedby={['status-hint', describedBy('status')].filter(Boolean).join(' ')}
 					class={inputClass('status', 'h-11')}
 				>
 					{#each STATUSES as option (option.value)}<option value={option.value}
@@ -623,15 +630,22 @@
 					class="mt-4 flex items-start gap-2 rounded-input border border-danger bg-danger-tint p-3 text-body-sm text-danger-text"
 				>
 					<CircleAlert size={16} aria-hidden="true" class="mt-0.5 shrink-0" />
-					<p>
-						{#if suggestError.kind === 'rate_limited'}
-							Suggestions are used up for this hour.
-							{#if suggestError.minutes}Try again in <span class="font-mono"
-									>{suggestError.minutes} min</span
-								>,{:else}Try again later,{/if}
-							or write the criteria yourself.
-						{:else if suggestError.kind === 'signed_out'}
-							{COPY.signedOut}
+					<div>
+						<p>
+							{#if suggestError.kind === 'rate_limited'}
+								Suggestions are used up for this hour.
+								{#if suggestError.minutes}Try again in <span class="font-mono"
+										>{suggestError.minutes} min</span
+									>,{:else}Try again later,{/if}
+								or write the criteria yourself.
+							{:else if suggestError.kind === 'signed_out'}
+								{COPY.signedOut}
+							{:else}
+								{COPY.unavailable}
+							{/if}
+						</p>
+						{#if suggestError.kind === 'signed_out'}
+							<!-- On its own line: a 44px link inside the text would push the first line down. -->
 							<a
 								href="{resolve('/dashboard/login')}?{returnQuery}"
 								target="_blank"
@@ -639,10 +653,8 @@
 								class="inline-flex min-h-11 items-center rounded-sm font-medium underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-hidden"
 								>{COPY.signIn}</a
 							>
-						{:else}
-							{COPY.unavailable}
 						{/if}
-					</p>
+					</div>
 				</div>
 			{:else if suggested}
 				<Notice class="mt-4">
@@ -704,9 +716,8 @@
 
 						<div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_150px]">
 							<div>
-								<label
-									for={fieldId(`${at}.label`)}
-									class="mb-1 block text-body-sm font-bold text-body">{COPY.label}</label
+								<label for={fieldId(`${at}.label`)} class="mb-1 block text-base font-bold text-body"
+									>{COPY.label}</label
 								>
 								<input
 									id={fieldId(`${at}.label`)}
@@ -722,11 +733,11 @@
 							</div>
 							<div>
 								{#if locked}
-									<span class="block text-body-sm font-bold">{COPY.weight}</span>
+									<span class="block text-base font-bold">{COPY.weight}</span>
 									<input type="hidden" name="{at}.weight" value={row.weight} />
 									<p class="mt-3">{WEIGHTS[row.weight - 1]?.label ?? row.weight}</p>
 								{:else}
-									<label for={fieldId(weightField)} class="mb-1 block text-body-sm font-bold"
+									<label for={fieldId(weightField)} class="mb-1 block text-base font-bold"
 										>{COPY.weight}</label
 									>
 									<select
@@ -734,7 +745,9 @@
 										id={fieldId(weightField)}
 										bind:value={row.weight}
 										aria-invalid={errors[weightField] ? true : undefined}
-										aria-describedby={describedBy(weightField) ?? 'weight-hint'}
+										aria-describedby={['weight-hint', describedBy(weightField)]
+											.filter(Boolean)
+											.join(' ')}
 										class={inputClass(weightField, 'h-11')}
 									>
 										{#each WEIGHTS as option (option.value)}<option value={option.value}
@@ -747,7 +760,7 @@
 							<div class="sm:col-span-2">
 								<label
 									for={fieldId(`${at}.description`)}
-									class="mb-1 block text-body-sm font-bold text-body"
+									class="mb-1 block text-base font-bold text-body"
 								>
 									{COPY.criterionDescription}
 								</label>
@@ -778,9 +791,8 @@
 									<code class="min-w-0 font-mono text-caption">{row.key || '—'}</code>
 								</summary>
 								<div class="mt-2">
-									<label
-										for={fieldId(`${at}.key`)}
-										class="mb-1 block text-body-sm font-bold text-body">{COPY.key}</label
+									<label for={fieldId(`${at}.key`)} class="mb-1 block text-base font-bold text-body"
+										>{COPY.key}</label
 									>
 									<input
 										id={fieldId(`${at}.key`)}

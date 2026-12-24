@@ -597,7 +597,7 @@ test.describe('job description', () => {
 	const SHORT_JD = `http://localhost:${REAL_PORT}/apply/0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e02`;
 	const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 1024;
 	const toggle = (page: Page) => page.getByRole('button', { name: /Show (full description|less)/ });
-	const applyLink = (page: Page) => page.getByRole('link', { name: 'Apply', exact: true });
+	const applyLink = (page: Page) => page.getByRole('link', { name: 'Go to application' });
 
 	test('a long JD starts collapsed, expands, and stays expanded after a form error', async ({
 		page
@@ -638,31 +638,28 @@ test.describe('job description', () => {
 		await expect(page.getByRole('heading', { name: 'How to apply' })).toBeInViewport();
 	});
 
-	test('on a phone the sticky Apply button reaches the form', async ({ page }) => {
-		test.skip(!isPhone(page), 'the Apply bar is for screens below 1024px');
+	test('on a phone Go to application, under a long JD, reaches the form', async ({ page }) => {
+		test.skip(!isPhone(page), 'the link is for screens below 1024px');
 		await page.goto(LONG_JD);
-		await expect(applyLink(page)).toBeInViewport();
 		await applyLink(page).click();
 		await expect(page.getByLabel('Full name')).toBeInViewport();
 		await expect(page.getByLabel('Full name')).toBeFocused();
-		await expect(applyLink(page)).toBeHidden();
 		await expectNoHorizontalScroll(page);
 	});
 
-	test('on desktop the form sits beside the JD, without an Apply bar', async ({ page }) => {
+	test('on desktop the form sits beside the JD, without the link', async ({ page }) => {
 		test.skip(isPhone(page), 'two columns from 1024px');
 		await page.goto(LONG_JD);
 		await expect(page.getByLabel('Full name')).toBeInViewport();
 		await expect(applyLink(page)).toBeHidden();
 	});
 
-	test('a short JD has no toggle, table of contents or Apply bar', async ({ page }) => {
+	test('a short JD has no toggle or table of contents', async ({ page }) => {
 		await page.goto(SHORT_JD);
 		await expect(page.getByText('Own frontend quality.')).toBeVisible();
 		await expect(page.locator('.md br')).toHaveCount(1);
 		await expect(toggle(page)).toHaveCount(0);
 		await expect(page.getByRole('navigation', { name: 'On this page' })).toHaveCount(0);
-		await expect(applyLink(page)).toHaveCount(0);
 	});
 });
 
@@ -1039,7 +1036,7 @@ test.describe('whole-row links and apply alignment', () => {
 			await page.setViewportSize({ width, height: 900 });
 			await page.goto(`/apply/${JOB_ID}`);
 			const h1 = await page.getByRole('heading', { level: 1 }).boundingBox();
-			const container = await page.locator('main header > div').boundingBox();
+			const container = await page.locator('header > div').boundingBox();
 			const about = await page.getByRole('region', { name: 'About the role' }).boundingBox();
 			const form = await page.locator('#apply').boundingBox();
 			if (!h1 || !container || !about || !form) throw new Error('apply page is not laid out');
@@ -1050,15 +1047,263 @@ test.describe('whole-row links and apply alignment', () => {
 			await expectNoHorizontalScroll(page);
 		});
 	}
+});
 
-	test('apply at 390: the h1 and the first card start at 16px', async ({ page }) => {
-		await page.setViewportSize({ width: 390, height: 844 });
-		await page.goto(`/apply/${JOB_ID}`);
-		const h1 = await page.getByRole('heading', { level: 1 }).boundingBox();
-		const about = await page.getByRole('region', { name: 'About the role' }).boundingBox();
-		expect(h1?.x).toBe(16);
-		expect(about?.x).toBe(16);
+test.describe('Swiss Paper applicant', () => {
+	test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
+
+	// Jobs in `fake-api.ts`; its answer to an application depends on the email address.
+	const LONG_TITLE = `http://localhost:${REAL_PORT}/apply/0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e03`;
+	const SHORT_JD = `http://localhost:${REAL_PORT}/apply/0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e02`;
+	const CLOSED_JOB = '/apply/5ab27c91-6e34-4d18-a2f0-9d1c3e5b7a60';
+	const CV = {
+		name: `${'a-very-long-curriculum-vitae-'.repeat(5)}.pdf`,
+		mimeType: 'application/pdf',
+		buffer: Buffer.from('%PDF-1.4 e2e CV')
+	};
+	const goTo = (page: Page) => page.getByRole('link', { name: 'Go to application' });
+	const submit = (page: Page) => page.getByRole('button', { name: 'Submit application' });
+
+	async function box(locator: Locator) {
+		const rect = await locator.boundingBox();
+		if (!rect) throw new Error('not laid out');
+		return { ...rect, right: rect.x + rect.width, bottom: rect.y + rect.height };
+	}
+
+	/** Everything a finger can hit, except links inside the description's own text. */
+	async function expectTouchTargets(page: Page) {
+		const small = await page
+			.locator('body :is(a, button, input:not([type=file]), [data-testid=cv-dropzone]):visible')
+			.evaluateAll((nodes) =>
+				nodes
+					.filter((el) => !el.closest('.md'))
+					.filter((el) => {
+						const { width, height } = el.getBoundingClientRect();
+						return width < 44 || height < 44;
+					})
+					.map((el) => el.outerHTML)
+			);
+		expect(small).toEqual([]);
+	}
+
+	async function expectSwissPage(page: Page) {
+		await expect(page.getByRole('banner')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+		await expect(page.getByRole('main')).toHaveCSS('background-color', 'rgb(247, 247, 248)');
 		await expectNoHorizontalScroll(page);
+	}
+
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 568]
+	]) {
+		const desktop = width === 1440;
+
+		test(`apply at ${width}x${height} follows the reference`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await page.goto(SHORT_JD);
+			const h1 = page.getByRole('heading', { level: 1, name: 'Short JD Engineer' });
+			await expect(h1).toBeVisible();
+			await expectSwissPage(page);
+			const title = await box(h1);
+			const role = await box(page.getByRole('region', { name: 'About the role' }));
+			const steps = await box(page.getByRole('list', { name: 'What happens next' }));
+			const sheet = page.locator('.apply-sheet');
+			const form = await box(sheet);
+			const lead = page.locator('.md p').first();
+			await expect(sheet).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+			await expect(lead).toHaveCSS('color', 'rgb(18, 18, 23)');
+
+			expect(role.y).toBeGreaterThanOrEqual(title.bottom);
+			expect(steps.y).toBeGreaterThanOrEqual(role.bottom);
+			if (desktop) {
+				await expect(h1).toHaveCSS('font-size', '79.2px');
+				await expect(lead).toHaveCSS('font-size', '23.04px');
+				expect(title.x).toBeCloseTo(79.2, 0);
+				expect(form.right).toBeCloseTo(1360.8, 0);
+				expect(Math.abs(form.width - 480)).toBeLessThanOrEqual(2);
+				expect(form.x).toBeGreaterThan(steps.right);
+				expect(Math.abs(form.y - 134)).toBeLessThanOrEqual(2);
+				await expect(goTo(page)).toBeHidden();
+				// Painted behind the white sheet, on the wrapper, so it never tints the form.
+				const offset = await page
+					.locator('.apply-stack')
+					.evaluate((el) => getComputedStyle(el, '::before').backgroundColor);
+				expect(offset).toBe('rgb(253, 224, 248)');
+			} else {
+				await expect(h1).toHaveCSS('font-size', width === 390 ? '40.95px' : '34px');
+				await expect(lead).toHaveCSS('font-size', '18px');
+				const go = await box(goTo(page));
+				expect(go.y).toBeGreaterThanOrEqual(role.bottom);
+				expect(steps.y).toBeGreaterThanOrEqual(go.bottom);
+				expect(form.y).toBeGreaterThanOrEqual(steps.bottom);
+				expect(form.width).toBeCloseTo(width * 0.9, 0);
+			}
+			for (const text of [
+				'Name, email and a PDF.',
+				"Start whenever you're ready.",
+				'An AI interviewer asks about your experience.',
+				'The recruiter decides, not the AI.'
+			]) {
+				await expect(page.getByText(text)).toBeVisible();
+			}
+			for (const label of ['Full name', 'Email']) {
+				await expect(page.locator('label', { hasText: label })).toHaveCSS('font-size', '16px');
+			}
+			const fixed = await page
+				.locator('body *')
+				.evaluateAll(
+					(nodes) => nodes.filter((node) => getComputedStyle(node).position === 'fixed').length
+				);
+			expect(fixed, 'the old Apply bar is gone').toBe(0);
+			await expectTouchTargets(page);
+		});
+
+		test(`a long title, email and file name fit at ${width}x${height}`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await page.goto(LONG_TITLE);
+			await expect(page.getByText('The interview is spoken, in English.')).toBeVisible();
+			await expectNoHorizontalScroll(page);
+			await submit(page).click();
+			await expect(page.getByLabel('Full name')).toBeFocused();
+			await expectNoHorizontalScroll(page);
+			await page.getByLabel('Full name').fill('Wolfeschlegelsteinhausenbergerdorff');
+			await page.getByLabel('Email').fill(`${'long'.repeat(15)}@example.com`);
+			await page.locator('input[name="cv"]').setInputFiles(CV);
+			await expect(page.getByRole('button', { name: /^Remove / })).toBeVisible();
+			await expectTouchTargets(page);
+			await expectNoHorizontalScroll(page);
+			await submit(page).click();
+			await expect(page.getByRole('alert')).toHaveText(
+				'You have already applied for this job with this email address.'
+			);
+			await expectNoHorizontalScroll(page);
+			await page.getByLabel('Email').fill('accepted@example.com');
+			await submit(page).click();
+			await expect(page.getByRole('heading', { name: 'Application received' })).toBeFocused();
+			await expectNoHorizontalScroll(page);
+		});
+
+		test(`received at ${width}x${height} follows the reference`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await page.goto(SHORT_JD);
+			await page.getByLabel('Full name').fill('Rani Putri');
+			await page.getByLabel('Email').fill('accepted@example.com');
+			await page.locator('input[name="cv"]').setInputFiles(CV);
+			await submit(page).click();
+			const h1 = page.getByRole('heading', { level: 1, name: 'Application received' });
+			await expect(h1).toBeFocused();
+			await expect(h1).toBeInViewport({ ratio: 1 });
+			await expect(page.getByText('Short JD Engineer', { exact: true })).toBeVisible();
+			await expect(page.getByRole('status')).toHaveText(
+				'Thanks! Your application was received. The recruiter will send your screening link.'
+			);
+			await expect(page.getByRole('main').locator('a, button, form')).toHaveCount(0);
+			const title = await box(h1);
+			const sheet = await box(page.locator('.apply-sheet'));
+			if (desktop) expect(Math.abs(sheet.right - 1360.8)).toBeLessThanOrEqual(1);
+			else expect(sheet.y).toBeGreaterThan(title.bottom);
+			await expectSwissPage(page);
+		});
+
+		test(`closed and missing jobs at ${width}x${height}`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await page.goto(CLOSED_JOB);
+			await expect(page.getByRole('main').getByRole('status')).toContainText(
+				'This job is no longer accepting applications.'
+			);
+			await expect(page.locator('form')).toHaveCount(0);
+			await expect(goTo(page)).toHaveCount(0);
+			await expectSwissPage(page);
+
+			await page.goto('/apply/00000000-0000-4000-8000-000000000000');
+			await expect(page.getByRole('alert')).toHaveText(
+				'This job could not be found. Please check the link you were given.'
+			);
+			await expectSwissPage(page);
+		});
+	}
+
+	test('Go to application moves to the form and focuses the first field', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(SHORT_JD);
+		await goTo(page).press('Enter');
+		await expect(page.getByLabel('Full name')).toBeFocused();
+		await expect(page.getByLabel('Full name')).toBeInViewport();
+		await expect(page.getByRole('heading', { name: 'Your details' })).toBeInViewport();
+	});
+
+	test('errors keep the typed values and move focus', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(SHORT_JD);
+		await page.getByLabel('Full name').fill('Rani Putri');
+		await page.getByLabel('Email').fill('nope');
+		await submit(page).click();
+		await expect(page.getByLabel('Email')).toBeFocused();
+		await expect(page.getByRole('alert')).toHaveCount(2);
+		await page.locator('input[name="cv"]').setInputFiles(CV);
+		for (const [email, message] of [
+			[
+				'limited@example.com',
+				'We have received too many applications from your network. Please try again later.'
+			],
+			['closed@example.com', 'This job is no longer accepting applications.'],
+			['taken@example.com', 'You have already applied for this job with this email address.']
+		]) {
+			await page.getByLabel('Email').fill(email);
+			await submit(page).click();
+			await expect(page.getByRole('alert')).toHaveText(message);
+			await expect(page.getByRole('alert')).toBeInViewport();
+			await expect(page.getByLabel('Full name')).toHaveValue('Rani Putri');
+			await expect(page.getByLabel('Email')).toHaveValue(email);
+			await expect(page.getByRole('button', { name: /^Remove / })).toBeVisible();
+		}
+	});
+
+	test('without JavaScript a refused application keeps the typed values', async ({ browser }) => {
+		const context = await browser.newContext({ javaScriptEnabled: false });
+		const page = await context.newPage();
+		await page.goto(SHORT_JD);
+		await page.getByLabel('Full name').fill('Rani Putri');
+		await page.getByLabel('Email').fill('taken@example.com');
+		await page.locator('input[name="cv"]').setInputFiles(CV);
+		await submit(page).click();
+		await expect(page.getByRole('alert')).toContainText('You have already applied');
+		await expect(page.getByLabel('Full name')).toHaveValue('Rani Putri');
+		await expect(page.getByLabel('Email')).toHaveValue('taken@example.com');
+		await context.close();
+	});
+
+	test('the form works with the keyboard alone, with a 2px Swiss outline', async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto(SHORT_JD);
+		const outlined = async (locator: Locator) => {
+			await expect(locator).toHaveCSS('outline-style', 'solid');
+			await expect(locator).toHaveCSS('outline-width', '2px');
+			await expect(locator).toHaveCSS('outline-color', 'rgb(84, 35, 231)');
+		};
+		await page.keyboard.press('Tab');
+		await expect(page.getByLabel('Full name')).toBeFocused();
+		await outlined(page.getByLabel('Full name'));
+		await page.keyboard.type('Rani Putri');
+		await page.keyboard.press('Tab');
+		await outlined(page.getByLabel('Email'));
+		await page.keyboard.type('accepted@example.com');
+		await page.keyboard.press('Tab');
+		const cv = page.locator('input[name="cv"]');
+		await expect(cv).toBeFocused();
+		await outlined(page.locator('input[name="cv"] + *'));
+		const chooser = page.waitForEvent('filechooser');
+		await page.keyboard.press('Enter');
+		await (await chooser).setFiles(CV);
+		await expect(cv).toBeFocused();
+		await outlined(page.locator('input[name="cv"] + *'));
+		await page.keyboard.press('Tab');
+		await outlined(page.getByRole('button', { name: /^Remove / }));
+		await page.keyboard.press('Tab');
+		await outlined(submit(page));
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('heading', { name: 'Application received' })).toBeFocused();
 	});
 });
 

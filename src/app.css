@@ -116,6 +116,9 @@
 	--color-swiss-helper: var(--color-swiss-muted);
 	--color-swiss-success-text: #1c7544;
 	--color-swiss-warning-text: #9f2c08;
+	/* The offset sheet (55% Blush on Paper) and error text on it (85% Crimson with Obsidian). */
+	--color-swiss-blush-sheet: #fde0f8;
+	--color-swiss-danger-on-blush: #b80c38;
 }
 
 @layer base {
@@ -217,6 +220,7 @@
 }
 
 .job-editor,
+.applicant,
 .swiss-markdown {
 	--color-ink: var(--color-swiss-ink);
 	--color-body: var(--color-swiss-body);
@@ -236,7 +240,11 @@
 	--color-danger-tint: var(--color-swiss-card);
 	overflow-wrap: anywhere;
 }
-.job-editor :focus-visible {
+/* Its Job details sheet is pink on desktop, where the plain error red is only 4.36:1. */
+.job-editor {
+	--color-danger-text: var(--color-swiss-danger-on-blush);
+}
+:is(.job-editor, .applicant) :focus-visible {
 	outline: 2px solid var(--color-swiss-focus);
 	outline-offset: 2px;
 	box-shadow: none;
@@ -244,18 +252,32 @@
 .job-columns {
 	@apply grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-[4vw];
 }
-.job-details {
-	@apply isolate min-w-0 border border-swiss-line bg-swiss-card p-[18px] lg:p-[clamp(26px,2.6vw,44px)];
+.job-details,
+.apply-sheet {
+	@apply min-w-0 border border-swiss-line bg-swiss-card p-[18px] lg:p-[clamp(26px,2.6vw,44px)];
 	box-shadow: 0 8px 22px color-mix(in srgb, var(--color-swiss-ink) 8%, transparent);
 }
+/* `::before` is painted over the background of the box that isolates it: `.job-details` turns
+   pink, while the white `.apply-sheet` inside `.apply-stack` covers it. */
+.job-details,
+.apply-stack {
+	isolation: isolate;
+}
+.apply-hero {
+	@apply text-[clamp(34px,10.5vw,50px)] leading-[1.08] font-extrabold tracking-[-0.04em] text-balance lg:max-w-[14ch] lg:text-[clamp(50px,5.5vw,86px)];
+}
+.apply-lead {
+	@apply text-[18px] leading-[1.44] tracking-[-0.018em] lg:text-[clamp(19px,1.6vw,24px)] lg:leading-[1.48];
+}
 @media (width >=64rem) {
-	.job-details::before {
+	.job-details::before,
+	.apply-stack::before {
 		content: '';
 		position: absolute;
 		z-index: -1;
 		inset: 6px 5px -7px -4px;
 		transform: rotate(-0.6deg);
-		background: color-mix(in srgb, var(--color-blush) 55%, var(--color-swiss-card));
+		background: var(--color-swiss-blush-sheet);
 	}
 }
 @layer components {
