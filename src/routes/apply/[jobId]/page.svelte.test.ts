@@ -1,19 +1,24 @@
 import { createRequire } from 'node:module';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PublicJob } from '$lib/server/api/types';
 
-vi.mock('$app/forms', () => ({ enhance: () => ({}) }));
+const captured = vi.hoisted(() => ({ submit: undefined as unknown }));
+vi.mock('$app/forms', () => ({
+	enhance: (_form: HTMLFormElement, submit: unknown) => {
+		captured.submit = submit;
+		return {};
+	}
+}));
 
 const { default: Page } = await import('./+page.svelte');
 
 beforeAll(() => {
-	// jsdom has neither observer; the page and the description only need them to exist.
+	// jsdom has no ResizeObserver; the description only needs it to exist.
 	class Observer {
 		observe() {}
 		disconnect() {}
 	}
-	vi.stubGlobal('IntersectionObserver', Observer);
 	vi.stubGlobal('ResizeObserver', Observer);
 	vi.stubGlobal('matchMedia', () => ({ matches: false }));
 	vi.stubGlobal('DataTransfer', FakeDataTransfer);
@@ -27,7 +32,21 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
-function setup(status: PublicJob['status'] = 'open') {
+type After = (opts: { update: () => Promise<void> }) => Promise<void>;
+
+/** Runs the form's `use:enhance` callback, as a press on Submit does. */
+async function submitForm(formData: FormData, cancel: () => void) {
+	const submit = captured.submit as unknown as (input: {
+		formData: FormData;
+		cancel: () => void;
+	}) => After | void | Promise<After | void>;
+	const after = await submit({ formData, cancel });
+	await tick();
+	return after;
+}
+
+function setup(status: PublicJob['status'] = 'open', form: object | null = null) {
+	if (instance) unmount(instance);
 	const job: PublicJob = {
 		id: 'job-1',
 		title: 'Support Lead',
@@ -37,7 +56,7 @@ function setup(status: PublicJob['status'] = 'open') {
 	};
 	instance = mount(Page, {
 		target: document.body,
-		props: { data: { job, demo: true }, form: null, params: { jobId: 'job-1' } } as never
+		props: { data: { job, demo: true }, form, params: { jobId: 'job-1' } } as never
 	});
 	flushSync();
 	return document.body;
@@ -79,15 +98,77 @@ class FakeDataTransfer {
 }
 
 describe('apply page', () => {
-	it('lists the four next steps', () => {
+	it('numbers the four next steps, each with its description at every width', () => {
 		const body = setup();
-		const steps = body.querySelector('ol[aria-label="What happens next"]');
-		expect([...steps!.querySelectorAll('li')].map((li) => li.textContent?.trim())).toEqual([
-			expect.stringContaining('Apply with your CV'),
-			expect.stringContaining('Get your interview link'),
-			expect.stringContaining('Talk for about 15 minutes'),
-			expect.stringContaining('A person reviews it')
+		const steps = body.querySelector('ol[aria-label="What happens next"]')!;
+		expect(
+			[...steps.querySelectorAll('li')].map((li) => li.textContent?.trim().replace(/\s+/g, ' '))
+		).toEqual([
+			'01 Apply with your CV Name, email and a PDF.',
+			"02 Get your interview link Start whenever you're ready.",
+			'03 Talk for about 15 minutes An AI interviewer asks about your experience.',
+			'04 A person reviews it The recruiter decides, not the AI.'
 		]);
+		expect(steps.querySelector('.hidden')).toBeNull();
+	});
+
+	const goTo = (body: HTMLElement) => body.querySelector('a[href="#apply"]');
+
+	it('links to the form only while the job is open and not applied for', () => {
+		expect(goTo(setup())?.textContent).toContain('Go to application');
+		expect(goTo(setup('closed'))).toBeNull();
+		expect(goTo(setup('open', { message: 'Thanks!' }))).toBeNull();
+	});
+
+	it('keeps the public demo warning above the fields', () => {
+		const form = setup().querySelector('form')!;
+		const warning = form.querySelector('[role="status"]')!;
+		expect(warning.textContent?.trim()).toBe(
+			'This is a public demo: anyone can read what you submit. Use a sample CV, not your real one.'
+		);
+		expect(
+			warning.compareDocumentPosition(form.querySelector('input')!) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
+	});
+
+	it('focuses the first invalid field and cancels the request', async () => {
+		const body = setup('open', null);
+		const cancel = vi.fn();
+		const formData = new FormData();
+		formData.set('name', 'Rani Putri');
+		formData.set('email', 'nope');
+		await submitForm(formData, cancel);
+		expect(cancel).toHaveBeenCalledOnce();
+		expect(document.activeElement).toBe(body.querySelector('input[name="email"]'));
+	});
+
+	it('focuses the first field the server refused', async () => {
+		const body = setup('open', {
+			errors: { cv: 'Your CV must be a PDF file.' },
+			values: { name: 'Rani Putri', email: 'rani@example.com' }
+		});
+		const formData = new FormData();
+		formData.set('name', 'Rani Putri');
+		formData.set('email', 'rani@example.com');
+		formData.set('cv', pdf('cv.pdf', 10));
+		const after = await submitForm(formData, vi.fn());
+		expect(after).toBeTypeOf('function');
+		await after!({ update: vi.fn(async () => {}) });
+		expect(document.activeElement).toBe(fileInput(body));
+		expect(body.querySelector<HTMLInputElement>('input[name="name"]')!.value).toBe('Rani Putri');
+	});
+
+	it('shows what the API said after applying, focuses the heading and offers no link', () => {
+		const body = setup('open', { message: 'Thanks! The recruiter will send your link.' });
+		const heading = body.querySelector('h1')!;
+		expect(heading.textContent?.trim()).toBe('Application received');
+		expect(document.activeElement).toBe(heading);
+		expect(body.textContent).toContain('Support Lead');
+		expect(body.querySelector('[role="status"]')?.textContent).toContain(
+			'Thanks! The recruiter will send your link.'
+		);
+		expect(body.querySelector('main :is(a, button, form)')).toBeNull();
 	});
 
 	it('has a labelled file input inside the dropzone', () => {
@@ -134,13 +215,13 @@ describe('apply page', () => {
 		expect(body.textContent).not.toContain('rani-cv.pdf');
 	});
 
-	it('shows a focus ring on the chosen-file row when the input has keyboard focus', () => {
+	it('shows a focus outline on the chosen-file row when the input has keyboard focus', () => {
 		const body = setup();
 		drop(zone(body), pdf('rani-cv.pdf', 48 * 1024));
 		const row = fileInput(body).nextElementSibling!;
 		expect(row.textContent).toContain('rani-cv.pdf');
-		expect(row.className).toContain('peer-focus-visible:ring-2');
-		expect(row.className).toContain('peer-focus-visible:ring-focus');
+		expect(row.className).toContain('peer-focus-visible:outline-2');
+		expect(row.className).toContain('peer-focus-visible:outline-swiss-focus');
 	});
 
 	it('still rejects a non-PDF file', () => {

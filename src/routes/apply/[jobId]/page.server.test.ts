@@ -101,7 +101,11 @@ describe('apply action', () => {
 		api.apply.mockRejectedValue(new ApiError(status, code, 'raw server text'));
 		const result = await runAction(event(validForm()));
 		expect(isActionFailure(result)).toBe(true);
-		expect(result).toMatchObject({ status, data: { error: expect.any(String) } });
+		// The typed values come back too: without JavaScript the page is rendered again from them.
+		expect(result).toMatchObject({
+			status,
+			data: { error: expect.any(String), values: { name: 'Budi Santoso' } }
+		});
 		expect(JSON.stringify(result)).not.toContain('raw server text');
 		expect(JSON.stringify(result)).not.toContain('Something went wrong');
 	});

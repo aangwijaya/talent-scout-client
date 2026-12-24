@@ -1,7 +1,6 @@
 <script lang="ts">
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
-	import Hash from '@lucide/svelte/icons/hash';
 	import { onMount, tick } from 'svelte';
 	import Markdown from '$lib/markdown/Markdown.svelte';
 	import { renderMarkdown } from '$lib/markdown/render';
@@ -10,26 +9,20 @@
 
 	type Props = {
 		source: string;
-		/** `lg` on the apply page, `sm` on the recruiter job page. */
-		size?: 'lg' | 'sm';
 		/** Height of the collapsed body in px; the body collapses only when it is taller. */
 		collapsedHeight?: number;
 		fade?: number;
 		toc?: boolean;
-		/** True when the description is long enough to collapse. */
-		collapsible?: boolean;
-		/** The card heading; the apply page says "About the role". */
+		/** Names the section for screen readers; the text itself starts right under the job title. */
 		title?: string;
 		class?: string;
 	};
 
 	let {
 		source,
-		size = 'lg',
 		collapsedHeight = 300,
 		fade = 72,
 		toc = false,
-		collapsible = $bindable(false),
 		title = 'Job description',
 		class: className
 	}: Props = $props();
@@ -39,11 +32,17 @@
 		more: 'Show full description',
 		less: 'Show less'
 	};
+	/** A plain description up to this many characters is set as the large lead paragraph. */
+	const LEAD_MAX = 400;
 
 	const uid = $props.id();
 	const ids = { title: `${uid}-title`, toc: `${uid}-toc`, body: `${uid}-body` };
 
-	const headings = $derived(toc ? renderMarkdown(source).headings : []);
+	const allHeadings = $derived(renderMarkdown(source).headings);
+	const headings = $derived(toc ? allHeadings : []);
+	// From the source, never the measured height: the type size would change the height back.
+	const lead = $derived(allHeadings.length === 0 && source.length <= LEAD_MAX);
+
 	/** About 24px per line, so the server render guesses right before the browser can measure. */
 	function estimateLong(text: string): boolean {
 		const lines = text
@@ -58,10 +57,6 @@
 
 	const long = $derived(measured ?? estimateLong(source));
 	const collapsed = $derived(long && !expanded);
-
-	$effect(() => {
-		collapsible = long;
-	});
 
 	onMount(() => {
 		if (!content) return;
@@ -89,33 +84,23 @@
 <section
 	aria-labelledby={ids.title}
 	class={[
-		'flex flex-col gap-4 rounded-panel border border-line bg-card',
-		size === 'lg' ? 'p-4 sm:p-6' : 'px-6 py-5',
+		'swiss-markdown description flex max-w-[680px] flex-col gap-4',
+		lead && 'lead',
 		className
 	]}
 >
-	<h2
-		id={ids.title}
-		class={['font-semibold text-ink', size === 'lg' ? 'text-subheading' : 'text-base']}
-	>
-		{title}
-	</h2>
+	<h2 id={ids.title} class="sr-only">{title}</h2>
 
 	{#if headings.length >= 3}
-		<nav aria-labelledby={ids.toc} class="rounded-input border border-line bg-subtle p-3">
-			<p
-				id={ids.toc}
-				class="flex items-center gap-1.5 text-caption font-semibold text-helper uppercase"
-			>
-				<Hash size={14} aria-hidden="true" />{COPY.toc}
-			</p>
-			<ul class="mt-2 flex flex-col lg:flex-row lg:flex-wrap lg:gap-2">
+		<nav aria-labelledby={ids.toc} class="border-y border-line py-2">
+			<p id={ids.toc} class="pt-1 text-body-sm font-bold">{COPY.toc}</p>
+			<ul class="flex flex-col sm:flex-row sm:flex-wrap sm:gap-x-5">
 				{#each headings as heading (heading.id)}
 					<li>
 						<a
 							href="#{heading.id}"
 							onclick={(event) => jump(event, heading.id)}
-							class="flex min-h-11 items-center rounded-input px-2 text-body-sm font-medium text-brand-strong hover:bg-card focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-hidden lg:h-8 lg:min-h-0 lg:rounded-full lg:border lg:border-line lg:bg-card lg:px-3 lg:hover:bg-wash"
+							class="flex min-h-11 min-w-11 items-center text-base font-semibold text-brand-strong underline-offset-2 hover:underline"
 						>
 							{heading.text}
 						</a>
@@ -138,7 +123,7 @@
 		{#if collapsed}
 			<div
 				aria-hidden="true"
-				class="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-b from-transparent to-card"
+				class="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-b from-transparent to-swiss-canvas"
 				style:height="{fade}px"
 			></div>
 		{/if}
@@ -146,7 +131,7 @@
 
 	{#if long}
 		<Button
-			size="lg"
+			variant="secondary"
 			aria-expanded={expanded}
 			aria-controls={ids.body}
 			onclick={() => (expanded = !expanded)}
@@ -160,3 +145,32 @@
 		</Button>
 	{/if}
 </section>
+
+<style>
+	.description :global(.md :is(p, ul, ol)) {
+		font-size: var(--text-base);
+		color: var(--color-ink);
+	}
+	.description :global(.md h2) {
+		font-size: 21px;
+		font-weight: 800;
+		line-height: 1.2;
+		letter-spacing: -0.025em;
+	}
+	.description :global(.md h3) {
+		font-size: 18px;
+		font-weight: 800;
+		line-height: 1.2;
+	}
+	.lead :global(.md :is(p, ul, ol)) {
+		font-size: 18px;
+		line-height: 1.44;
+		letter-spacing: -0.018em;
+	}
+	@media (width >= 64rem) {
+		.lead :global(.md :is(p, ul, ol)) {
+			font-size: clamp(19px, 1.6vw, 24px);
+			line-height: 1.48;
+		}
+	}
+</style>

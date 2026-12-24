@@ -9,7 +9,10 @@ const paragraph = (topic: string) =>
 	`You will ${topic} with a small team. `.repeat(6) + 'We value **clear writing** and `svelte`.';
 
 /** Ids are repeated in `smoke.e2e.ts`. */
-const JD_JOBS: Record<string, { title: string; description: string }> = {
+const JD_JOBS: Record<
+	string,
+	{ title: string; description: string; spoken_english_required?: boolean }
+> = {
 	'0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e01': {
 		title: 'Long JD Engineer',
 		description: [
@@ -28,8 +31,27 @@ const JD_JOBS: Record<string, { title: string; description: string }> = {
 	'0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e02': {
 		title: 'Short JD Engineer',
 		description: 'Build the dashboard.\nOwn frontend quality.'
+	},
+	'0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e03': {
+		title: `Principal ${'Developerexperience'.repeat(4)} Engineer, Platform and Infrastructure`,
+		description: `## ${'Longheading'.repeat(6)}\n\n${paragraph('own the platform')}`,
+		spoken_english_required: true
 	}
 };
+
+/** The answer to an application depends on the email address; any other one has applied before. */
+function applyAnswer(body: string): [number, unknown] {
+	const refuse = (status: number, code: string): [number, unknown] => [
+		status,
+		{ error: { code, message: 'Raw server text' } }
+	];
+	if (body.includes('limited@example.com')) return refuse(429, 'rate_limited');
+	if (body.includes('closed@example.com')) return refuse(409, 'invalid_state');
+	if (!body.includes('accepted@example.com')) return refuse(409, 'already_applied');
+	const message =
+		'Thanks! Your application was received. The recruiter will send your screening link.';
+	return [201, { application_id: crypto.randomUUID(), status: 'invited', message }];
+}
 
 const seen: { method: string; path: string; headers: IncomingHttpHeaders }[] = [];
 
@@ -482,7 +504,9 @@ createServer(async (req, res) => {
 	const jd = path.match(/^\/api\/v1\/jobs\/([^/]+)\/(public|applications)$/);
 	if (jd && jd[1] in JD_JOBS) {
 		if (req.method === 'POST') {
-			return json(res, 409, { error: { code: 'already_applied', message: 'Already applied' } });
+			let body = '';
+			for await (const chunk of req) body += chunk;
+			return json(res, ...applyAnswer(body));
 		}
 		return json(res, 200, { id: jd[1], ...JD_JOBS[jd[1]], status: 'open' });
 	}
