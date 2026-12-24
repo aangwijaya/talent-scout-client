@@ -16,6 +16,14 @@
 			(!skeleton && page.route.id === '/dashboard/(recruiter)/runs/[runId]' && !page.error)
 	);
 
+	const editor = $derived(
+		skeleton === 'form' ||
+			(!skeleton &&
+				!page.error &&
+				(page.route.id === '/dashboard/(recruiter)/jobs/new' ||
+					page.route.id === '/dashboard/(recruiter)/jobs/[jobId]/edit'))
+	);
+
 	const listing = $derived(
 		skeleton === 'jobs' ||
 			skeleton === 'applicants' ||
@@ -32,12 +40,12 @@
 	);
 </script>
 
-<div class={['min-h-dvh', listing ? 'bg-swiss-canvas text-swiss-ink' : 'bg-canvas']}>
+<div class={['min-h-dvh', listing || editor ? 'bg-swiss-canvas text-swiss-ink' : 'bg-canvas']}>
 	<RecruiterNav compact={fullWidth} />
 	<main
 		class={fullWidth
 			? ''
-			: listing
+			: listing || editor
 				? 'mx-auto w-[90%] max-w-[1200px] pt-[26px] pb-16 min-[1350px]:max-w-[1320px] sm:w-[89%]'
 				: 'mx-auto max-w-[1200px] p-4 sm:p-6'}
 	>

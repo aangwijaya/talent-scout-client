@@ -9,11 +9,13 @@
 		form: 'Loading job form',
 		run: 'Loading graph run'
 	} as const;
-
-	// DESIGN.md §3 loading state: `subtle` bars (fully round) and boxes (12px), pulsing only when
-	// motion is allowed. Each shape matches the loaded page so nothing jumps when data lands.
-	const bar = 'block rounded-full bg-subtle motion-safe:animate-pulse';
-	const box = 'block rounded-input bg-subtle motion-safe:animate-pulse';
+	const fill = $derived(kind === 'run' || kind === 'review' ? 'bg-subtle' : 'bg-swiss-line');
+	const bar = $derived(['block rounded-full motion-safe:animate-pulse', fill]);
+	const box = $derived([
+		'block motion-safe:animate-pulse',
+		fill,
+		kind === 'form' ? 'rounded-badge' : 'rounded-input'
+	]);
 </script>
 
 {#snippet header(pills: boolean)}
@@ -46,7 +48,7 @@
 					<div>
 						<span class={[bar, 'h-4', width]}></span>
 						<span
-							class="skeleton-select mt-1 block h-11 rounded-sm bg-subtle motion-safe:animate-pulse"
+							class="skeleton-select mt-1 block h-11 rounded-sm bg-swiss-line motion-safe:animate-pulse"
 						></span>
 					</div>
 				{/each}
@@ -98,22 +100,31 @@
 				</div>
 			</div>
 		{:else if kind === 'form'}
-			<div class="mx-auto flex w-full max-w-[880px] flex-col gap-6">
-				<div class="flex flex-col gap-2">
-					<span class={[bar, 'h-4 w-32']}></span>
-					<span class={[bar, 'h-7 w-40']}></span>
+			<div class="flex items-end justify-between">
+				<div class="grid gap-5">
+					<span class={[bar, 'h-4 w-32']}></span><span class={[bar, 'h-12 w-44']}></span>
 				</div>
-				<div class="flex flex-col gap-4 rounded-card border border-line bg-card p-4 sm:p-6">
-					<span class={[bar, 'h-4 w-16']}></span>
-					<span class={[box, 'h-11']}></span>
-					<span class={[bar, 'h-4 w-24']}></span>
+				<span class={[bar, 'h-11 w-56 max-lg:hidden']}></span>
+			</div>
+			<div class="job-columns">
+				<div class="job-details relative grid gap-5">
+					<span class={[bar, 'h-7 w-32']}></span>
+					<span class={[box, 'h-12']}></span>
 					<span class={[box, 'h-40']}></span>
+					<span class={[box, 'h-12']}></span>
+					<span class={[bar, 'h-6 w-3/4']}></span>
 				</div>
-				<div class="flex flex-col gap-4 rounded-card border border-line bg-card p-4 sm:p-6">
-					<span class={[bar, 'h-5 w-20']}></span>
-					<span class={[box, 'h-16']}></span>
-					<span class={[box, 'h-16']}></span>
+				<div class="grid gap-5">
+					<span class={[bar, 'h-7 w-28']}></span>
+					{#each [1, 2, 3] as row (row)}
+						<div class="grid gap-3 border-t border-swiss-line pt-5">
+							<span class={[box, 'h-12']}></span><span class={[box, 'h-20']}></span>
+						</div>
+					{/each}
 				</div>
+			</div>
+			<div class="job-actions lg:hidden">
+				<span class={[bar, 'h-11 flex-1']}></span><span class={[bar, 'h-11 flex-[2]']}></span>
 			</div>
 		{:else}
 			{@render header(false)}

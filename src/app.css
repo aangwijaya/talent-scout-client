@@ -215,3 +215,63 @@
 		@apply inline min-h-0 text-base after:absolute after:inset-x-0 after:inset-y-1;
 	}
 }
+
+.job-editor,
+.swiss-markdown {
+	--color-ink: var(--color-swiss-ink);
+	--color-body: var(--color-swiss-body);
+	--color-muted: var(--color-swiss-muted);
+	--color-helper: var(--color-swiss-helper);
+	--color-brand-strong: var(--color-swiss-brand);
+	--color-focus: var(--color-swiss-focus);
+	--color-wash: var(--color-swiss-wash);
+	--color-ai-tint: var(--color-swiss-wash);
+	--color-ai-text: var(--color-swiss-ai-text);
+	--color-line: var(--color-swiss-line);
+	--color-line-strong: var(--color-swiss-line-strong);
+	--color-subtle: var(--color-swiss-subtle);
+	--color-warning-text: var(--color-swiss-warning-text);
+	--color-danger: var(--color-swiss-danger);
+	--color-danger-text: var(--color-swiss-danger-text);
+	--color-danger-tint: var(--color-swiss-card);
+	overflow-wrap: anywhere;
+}
+.job-editor :focus-visible {
+	outline: 2px solid var(--color-swiss-focus);
+	outline-offset: 2px;
+	box-shadow: none;
+}
+.job-columns {
+	@apply grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-[4vw];
+}
+.job-details {
+	@apply isolate min-w-0 border border-swiss-line bg-swiss-card p-[18px] lg:p-[clamp(26px,2.6vw,44px)];
+	box-shadow: 0 8px 22px color-mix(in srgb, var(--color-swiss-ink) 8%, transparent);
+}
+@media (width >=64rem) {
+	.job-details::before {
+		content: '';
+		position: absolute;
+		z-index: -1;
+		inset: 6px 5px -7px -4px;
+		transform: rotate(-0.6deg);
+		background: color-mix(in srgb, var(--color-blush) 55%, var(--color-swiss-card));
+	}
+}
+@layer components {
+	.job-actions {
+		@apply flex gap-3 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-10 max-lg:border-t max-lg:border-swiss-line max-lg:bg-swiss-card max-lg:px-[5%] max-lg:pt-3 max-lg:pb-[calc(12px+env(safe-area-inset-bottom))];
+	}
+}
+@media (width <64rem) {
+	.job-editor {
+		padding-bottom: calc(48px + env(safe-area-inset-bottom));
+	}
+	.job-editor :is(button, a, summary) {
+		min-height: 44px;
+		min-width: 44px;
+	}
+	.job-editor :is(input, textarea, select, button, a, summary, [tabindex]) {
+		scroll-margin-bottom: calc(86px + env(safe-area-inset-bottom));
+	}
+}

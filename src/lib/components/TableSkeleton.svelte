@@ -9,7 +9,7 @@
 <!-- Sized like the real cells: name over email, a badge, a score (DESIGN.md §3 loading state). -->
 <div aria-busy="true" class="overflow-hidden bg-swiss-card">
 	<p role="status"><span class="sr-only">{label}</span></p>
-	<div class="h-12 bg-swiss-subtle max-lg:hidden"></div>
+	<div class="h-12 bg-swiss-line motion-safe:animate-pulse max-lg:hidden"></div>
 	{#each { length: rows }, row (row)}
 		<div
 			class="flex min-h-16 items-center gap-6 border-b border-swiss-line px-4 py-3 max-lg:min-h-40 max-lg:flex-col max-lg:items-start max-lg:gap-3"

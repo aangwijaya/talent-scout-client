@@ -44,19 +44,14 @@ describe('JobForm spoken English switch', () => {
 		expect(html).toContain(CAPTION);
 	});
 
-	it('puts Write | Preview and Open | Closed in SegmentedControls', () => {
+	it('keeps Write and Preview tabs and submits native selects', () => {
 		const html = body({ initial: values(false) });
 		expect(html).toMatch(/role="tablist" aria-label="Description"/);
-		expect(html).toMatch(/role="radiogroup" aria-label="Status"/);
-		expect(html).toMatch(/<input type="hidden" name="status" value="open"/);
+		expect(html).toMatch(/<select[^>]*name="status"/);
+		expect(html.match(/<select[^>]*name="rubric\[\d\].weight"/g)).toHaveLength(3);
+		for (const text of ['Low ×1', 'Normal ×2', 'High ×3', 'Job details', 'Suggest with AI'])
+			expect(html).toContain(text);
 	});
-
-	it('uses the ai button for Suggest and a sticky bottom bar', () => {
-		const html = body({ initial: values(false) });
-		expect(html).toMatch(/<button[^>]*bg-ai-tint[^>]*>[\s\S]*?Suggest with AI/);
-		expect(html).toMatch(/sticky bottom-0[^"]*border-t border-line bg-card|bg-card[^"]*sticky/);
-	});
-
 	it('shows the sessions note on edit only when the job has applications', () => {
 		const edit = { mode: 'edit' as const, initial: values(false) };
 		expect(body({ ...edit, applicantCount: 2, locked: true })).toContain(
