@@ -101,7 +101,7 @@ test('apply, screen, review, shortlist and watch the run against the real API', 
 
 		const answer = applicant.getByLabel('Your answer');
 		const send = applicant.getByRole('button', { name: 'Send answer', exact: true });
-		const done = applicant.getByRole('heading', { name: 'Thank you' });
+		const done = applicant.getByRole('heading', { name: 'Interview complete' });
 		const ready = done.or(answer.and(applicant.locator(':enabled')));
 		for (let sent = 0; sent < MAX_ANSWERS; sent++) {
 			await expect(ready).toBeVisible({ timeout: 30_000 });
