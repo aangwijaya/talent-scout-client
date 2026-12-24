@@ -487,8 +487,86 @@ function authenticityRoute(method: string, path: string): Handler | null {
 	return null;
 }
 
+// Interview sessions for the Swiss Paper tests in `smoke.e2e.ts`. The token is
+// `e2e-iv-<kind>-<anything unique>`, so parallel tests never share one. The stream says nothing
+// by itself: `POST /__push/<token>` sends the event the test wants next.
+const streams = new Map<string, Set<import('node:http').ServerResponse>>();
+const LONG_TITLE = `Principal ${'Developerexperience'.repeat(4)} Engineer, Platform and Infrastructure`;
+const LONG_TEXT = `Why ${'unbroken'.repeat(20)}? ${'Tell me what you did and why. '.repeat(20)}`;
+
+function interviewMessages(kind: string) {
+	if (kind.startsWith('invited')) return [];
+	const turns = kind === 'many' ? 8 : 1;
+	return Array.from({ length: turns * 2 - 1 }, (_, i) => {
+		const asked = i % 2 === 0;
+		const text = asked ? `Question ${i / 2 + 1}: what did you do?` : 'I measured it. '.repeat(12);
+		return {
+			...question,
+			id: `e2e00000-0000-4000-8000-0000000f00${String(i).padStart(2, '0')}`,
+			role: asked ? 'assistant' : 'applicant',
+			kind: asked ? 'question' : 'answer',
+			content: kind === 'long' ? LONG_TEXT : text
+		};
+	});
+}
+
+function interviewRoute(method: string, path: string): Handler | null {
+	const pushed = path.match(/^\/__push\/(e2e-iv-[\w-]+)$/)?.[1];
+	if (method === 'POST' && pushed) {
+		return async (req, res) => {
+			const { event, data } = await readJson(req);
+			const envelope = { run_id: 'e2e', seq: 1, ts: '2026-11-05T14:00:00Z', node_id: null, data };
+			const open = [...(streams.get(pushed) ?? [])];
+			for (const stream of open) {
+				stream.write(`event: ${event}\ndata: ${JSON.stringify(envelope)}\n\n`);
+			}
+			json(res, 200, { open: open.length });
+		};
+	}
+	const match = path.match(/^\/api\/v1\/sessions\/(e2e-iv-(\w+)-[\w-]+?)(\/\w+)?$/);
+	if (!match) return null;
+	const [, token, kind, rest] = match;
+	if (method === 'GET' && !rest) {
+		const session = entrySession(!kind.startsWith('invited'));
+		return (_, res) =>
+			json(res, 200, {
+				...session,
+				job_title: /long/i.test(kind) ? LONG_TITLE : session.job_title,
+				deadline_at:
+					kind === 'low' ? new Date(Date.now() + 100_000).toISOString() : session.deadline_at,
+				voice: /voice/i.test(kind)
+					? {
+							max_answer_seconds: 120,
+							max_total_seconds: 1200,
+							used_seconds: 0,
+							recording_consent: kind.startsWith('invited') ? null : true
+						}
+					: null
+			});
+	}
+	if (method === 'GET' && rest === '/messages') {
+		return (_, res) => json(res, 200, { items: interviewMessages(kind) });
+	}
+	if (method === 'GET' && rest === '/events') {
+		return (req, res) => {
+			res.writeHead(200, {
+				'content-type': 'text/event-stream',
+				'cache-control': 'no-cache',
+				'access-control-allow-origin': '*'
+			});
+			res.write(': connected\n\n');
+			const open = streams.get(token) ?? new Set();
+			streams.set(token, open.add(res));
+			req.on('close', () => open.delete(res));
+		};
+	}
+	return null;
+}
+
 createServer(async (req, res) => {
 	const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+	const interview = interviewRoute(req.method ?? 'GET', path);
+	if (interview) return interview(req, res);
 	if (path === '/__seen') return json(res, 200, { token: FAKE_ACCESS_TOKEN, requests: seen });
 	if (path === '/__reset') {
 		seen.length = 0;

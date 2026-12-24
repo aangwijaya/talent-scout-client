@@ -1,29 +1,46 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
+import type { FinishReason } from '$lib/server/api/types';
 import SessionEnd from './SessionEnd.svelte';
 
-const end = (failed: boolean) =>
-	render(SessionEnd, { props: { failed } }).body.replaceAll('&#39;', "'");
+const end = (reason: FinishReason) =>
+	render(SessionEnd, { props: { reason, jobTitle: 'Backend Engineer' } }).body.replaceAll(
+		'&#39;',
+		"'"
+	);
+const items = (body: string) =>
+	[...body.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1].replace(/<[^>]*>/g, '').trim());
+const NEXT = [
+	"A person reads your answers. The AI doesn't make the decision.",
+	'The recruiter contacts you about the next step.',
+	'You can close this page now.'
+];
 
 describe('SessionEnd', () => {
-	it('thanks the applicant and lists the three next steps', () => {
-		const body = end(false);
-		expect(body).toMatch(/<h2[^>]*>\s*Thank you\s*<\/h2>/);
-		expect(body).toContain('bg-success-tint');
-		const items = [...body.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) =>
-			m[1].replace(/<[^>]*>/g, '').trim()
-		);
-		expect(items).toEqual([
-			"A person reads your answers. The AI doesn't make the decision.",
-			'The recruiter contacts you about the next step.',
-			'You can close this page now.'
-		]);
+	it.each(['completed', 'question_limit', 'abandoned'] as const)(
+		'%s: says the interview is complete, with the job title and the three next steps',
+		(reason) => {
+			const body = end(reason);
+			expect(body).toMatch(/<h1[^>]*>\s*Interview complete\s*<\/h1>/);
+			expect(body).toContain('Backend Engineer');
+			expect(body).toContain('Your screening is complete.');
+			expect(body).toMatch(/<h2[^>]*>What happens next<\/h2>/);
+			expect(items(body)).toEqual(NEXT);
+		}
+	);
+
+	it('says that time ran out and the answers so far were sent', () => {
+		const body = end('time_limit');
+		expect(body).toMatch(/<h1[^>]*>\s*Time's up\s*<\/h1>/);
+		expect(body).toContain('The answers you gave so far were sent.');
+		expect(body).not.toContain('Your screening is complete');
+		expect(items(body)).toEqual(NEXT);
 	});
 
-	it('shows the failed copy with a danger-tint icon and no next steps', () => {
-		const body = end(true);
-		expect(body).toContain('We could not finish your screening');
-		expect(body).toContain('bg-danger-tint');
+	it('keeps its own text for a failed session, without next steps', () => {
+		const body = end('failed');
+		expect(body).toMatch(/<h1[^>]*>\s*We could not finish your screening\s*<\/h1>/);
+		expect(body).toContain('Something went wrong on our side, not yours.');
 		expect(body).not.toContain('<li');
 	});
 });

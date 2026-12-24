@@ -3,6 +3,7 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Mic from '@lucide/svelte/icons/mic';
 	import { tick } from 'svelte';
+	import ApplyShell from '$lib/components/ApplyShell.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import CvDropzone from '$lib/components/CvDropzone.svelte';
 	import InlineError from '$lib/components/InlineError.svelte';
@@ -10,7 +11,6 @@
 	import JobDescription from '$lib/components/JobDescription.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import { scrollToElement } from '$lib/scroll';
-	import ApplyShell from './ApplyShell.svelte';
 	import { validateApplication, validateCv, type ApplicationErrors } from './validate';
 	import type { PageProps } from './$types';
 
@@ -91,9 +91,7 @@
 </svelte:head>
 
 <ApplyShell>
-	<div
-		class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:gap-[4vw]"
-	>
+	<div class="apply-columns">
 		{#if success}
 			<div class="min-w-0">
 				<!-- The scroll margin brings the top of the page back into view with the focus. -->
@@ -168,11 +166,7 @@
 							use:enhance={submit}
 							class="flex flex-col gap-[18px] lg:gap-[22px]"
 						>
-							<h2
-								class="text-[24px] leading-[1.08] font-extrabold tracking-[-0.04em] lg:text-[27px]"
-							>
-								{COPY.formHeading}
-							</h2>
+							<h2 class="apply-subhead">{COPY.formHeading}</h2>
 
 							{#if data.demo}
 								<Notice variant="info">{COPY.demo}</Notice>

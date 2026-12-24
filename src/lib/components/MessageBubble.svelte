@@ -1,24 +1,22 @@
 <script lang="ts">
-	import InterviewerAvatar from './InterviewerAvatar.svelte';
-
 	type Props = { role: 'assistant' | 'applicant'; content: string; streaming?: boolean };
 
 	let { role, content, streaming = false }: Props = $props();
+
+	const COPY = { assistant: 'AI interviewer', applicant: 'You' };
 </script>
 
 <!-- A streaming reply stays hidden from the live region until message.completed replaces it. -->
 <div
-	class={['flex items-end gap-2', role === 'applicant' ? 'justify-end' : 'justify-start']}
+	class="flex min-w-0 flex-col gap-2.5 border-t border-line pt-5"
 	aria-hidden={streaming || undefined}
 >
-	{#if role === 'assistant'}<InterviewerAvatar />{/if}
+	<b class={['leading-[1.2]', role === 'assistant' ? 'text-brand-strong' : 'text-ink']}>
+		{COPY[role]}
+	</b>
 	<p
-		class={[
-			'max-w-[85%] rounded-panel px-4 py-3 text-base whitespace-pre-line',
-			role === 'applicant'
-				? 'rounded-tr-[6px] bg-wash text-ink'
-				: 'rounded-tl-[6px] border border-line bg-card text-body shadow-card'
-		]}
+		data-message
+		class={['whitespace-pre-line text-ink', role === 'assistant' ? 'apply-lead' : 'text-base']}
 	>
 		{content}{#if streaming}<span
 				class="ml-0.5 inline-block h-4 w-1.5 bg-helper align-middle motion-safe:animate-pulse"

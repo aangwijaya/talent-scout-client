@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import ApplyShell from '$lib/components/ApplyShell.svelte';
 	import Button from '$lib/components/Button.svelte';
-	import ApplyShell from './ApplyShell.svelte';
 
 	const COPY = {
 		heading: "We can't show this job",

@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, type Snippet } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import CloudOff from '@lucide/svelte/icons/cloud-off';
 	import Ear from '@lucide/svelte/icons/ear';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
@@ -33,8 +34,7 @@
 	import AnswerBox from './AnswerBox.svelte';
 	import Button from './Button.svelte';
 	import type { EntryCounter } from './entry-counter';
-	import InterviewerAvatar from './InterviewerAvatar.svelte';
-	import Notice from './Notice.svelte';
+	import MessageBubble from './MessageBubble.svelte';
 	import TypingIndicator from './TypingIndicator.svelte';
 
 	type Props = {
@@ -54,6 +54,8 @@
 		form?: HTMLFormElement;
 		/** The session ended under an upload (410): the page reloads its data. */
 		onended: () => void;
+		/** The page's errors and time-up line, shown between the question and the controls. */
+		alerts?: Snippet;
 	};
 
 	let {
@@ -67,11 +69,11 @@
 		uploadUrl,
 		submit,
 		form = $bindable(),
-		onended
+		onended,
+		alerts
 	}: Props = $props();
 
 	const COPY = {
-		interviewer: 'Interviewer',
 		reading: 'Reading aloud…',
 		stopReading: 'Reading aloud. Tap to stop.',
 		replay: 'Replay question',
@@ -79,6 +81,7 @@
 		tapToStop: 'Tap to stop',
 		startLabel: 'Start recording your answer',
 		stopLabel: 'Stop recording',
+		recording: 'Recording',
 		uploadingLabel: 'Transcribing your answer',
 		autoStop: (limit: string) => `Stops by itself at ${limit}.`,
 		budget: (left: string, total: string) => `Recording time left: ${left} of ${total}`,
@@ -293,7 +296,7 @@
 	<div
 		role="alert"
 		class={[
-			'flex items-start gap-3 rounded-card border p-3 text-body-sm',
+			'flex items-start gap-3 border p-3 text-body-sm',
 			failure.kind === 'no_speech' || failure.kind === 'too_long' || failure.kind === 'other'
 				? 'border-warning bg-warning-tint text-warning-text'
 				: failure.kind === 'transcription'
@@ -320,230 +323,191 @@
 	{#if question?.complete}{#key question.id}{question.text}{/key}{/if}
 </p>
 
-<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6">
-	<div class="mx-auto flex max-w-[640px] flex-col gap-3">
-		{#if question}
-			<div class="flex flex-col gap-3 rounded-panel border border-line bg-card p-4 shadow-card">
-				<div class="flex items-center gap-2">
-					<InterviewerAvatar />
-					<p class="text-body-sm font-semibold text-muted">{COPY.interviewer}</p>
-				</div>
-				<p class="text-[19px] leading-snug font-semibold whitespace-pre-wrap text-ink">
-					{question.text}
-				</p>
-				{#if question.complete && canRead}
-					<button
-						type="button"
-						onclick={() => (reading ? reader?.stop() : reader?.speak(question.text))}
-						aria-label={reading ? COPY.stopReading : COPY.replay}
-						class="inline-flex h-10 items-center gap-2 self-start rounded-full border border-line bg-card px-4 text-body-sm font-semibold whitespace-nowrap text-ink outline-hidden hover:bg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 touch:h-11"
-					>
-						<Volume2 size={16} aria-hidden="true" class="shrink-0 text-brand-strong" />
-						{reading ? COPY.reading : COPY.replay}
-					</button>
-				{/if}
-			</div>
+{#if question}
+	<div class="flex flex-col gap-4">
+		<MessageBubble role="assistant" content={question.text} streaming={!question.complete} />
+		{#if question.complete && canRead}
+			<Button
+				variant="secondary"
+				class="self-start"
+				onclick={() => (reading ? reader?.stop() : reader?.speak(question.text))}
+				aria-label={reading ? COPY.stopReading : COPY.replay}
+			>
+				<Volume2 size={16} aria-hidden="true" />
+				{reading ? COPY.reading : COPY.replay}
+			</Button>
 		{/if}
-		{#if typing}
-			<TypingIndicator first={typing === 'first'} />
-		{:else if locked && !question?.complete}
-			<p class="text-caption text-helper">{COPY.waiting}</p>
-		{/if}
+	</div>
+{/if}
+{#if typing}
+	<TypingIndicator first={typing === 'first'} />
+{:else if locked && !question?.complete}
+	<p class="text-body-sm text-helper">{COPY.waiting}</p>
+{/if}
+{@render alerts?.()}
 
-		{#if rec.kind === 'review' && !inText}
-			{@const played = playLength ? Math.min(1, position / playLength) : 0}
-			<div class="flex flex-col gap-3 rounded-panel border border-line bg-card p-4">
-				<p class="flex items-center gap-1.5 text-body-sm font-semibold text-success-text">
-					<Check size={16} aria-hidden="true" class="shrink-0" />{COPY.reviewStatus}
-				</p>
-				<div class="flex items-center gap-3">
-					<button
-						type="button"
-						onclick={togglePlay}
-						aria-label={playing ? COPY.pause : COPY.play}
-						class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-wash text-brand-strong outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
-					>
-						{#if playing}<Pause size={18} aria-hidden="true" />{:else}<Play
-								size={18}
-								aria-hidden="true"
-							/>{/if}
-					</button>
-					<div class="flex h-6 min-w-0 flex-1 items-center gap-[3px]" aria-hidden="true">
-						{#each WAVE as height, i (i)}
+{#if rec.kind === 'review' && !inText}
+	{@const played = playLength ? Math.min(1, position / playLength) : 0}
+	<div class="flex flex-col gap-3 border-t border-line pt-5">
+		<p class="flex items-center gap-1.5 text-body-sm font-semibold text-success-text">
+			<Check size={16} aria-hidden="true" class="shrink-0" />{COPY.reviewStatus}
+		</p>
+		<div class="flex items-center gap-3">
+			<button
+				type="button"
+				onclick={togglePlay}
+				aria-label={playing ? COPY.pause : COPY.play}
+				class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line-strong bg-card text-ink hover:bg-wash"
+			>
+				{#if playing}<Pause size={18} aria-hidden="true" />{:else}<Play
+						size={18}
+						aria-hidden="true"
+					/>{/if}
+			</button>
+			<div class="flex h-6 min-w-0 flex-1 items-center gap-[3px]" aria-hidden="true">
+				{#each WAVE as height, i (i)}
+					<span
+						class={['min-w-0 flex-1', i / WAVE.length < played ? 'bg-brand-strong' : 'bg-line']}
+						style:height="{height}px"
+					></span>
+				{/each}
+			</div>
+			<span class="shrink-0 text-body-sm text-muted tabular-nums">
+				{formatClock(position)} / {formatClock(playLength)}
+			</span>
+		</div>
+		<audio
+			bind:this={audio}
+			src={audioUrl}
+			onplay={() => (playing = true)}
+			onpause={() => (playing = false)}
+			onended={() => (playing = false)}
+			ontimeupdate={() => (position = (audio?.currentTime ?? 0) * 1000)}
+			preload="metadata"
+		></audio>
+		<div class="flex flex-col gap-1 border-t border-line pt-3">
+			<p class="text-body-sm font-semibold text-muted">{COPY.heard}</p>
+			<p class="text-base text-ink" data-testid="transcript">{rec.upload.transcript}</p>
+		</div>
+	</div>
+{/if}
+
+<div class="flex flex-col gap-3">
+	{#if inText}
+		{#if notice}{@render failureBox(notice)}{/if}
+		<p role="status" class="flex items-start gap-2 text-body-sm text-muted">
+			<Keyboard size={16} aria-hidden="true" class="mt-0.5 shrink-0" />{COPY.textNote}
+		</p>
+		<form bind:this={typedForm} method="POST" action="?/message" use:enhance={typedSubmit}>
+			<AnswerBox bind:value={draft} {locked} {reconnecting} {entry} alwaysCount />
+		</form>
+		{#if showByVoice}
+			<Button variant="secondary" class="self-start" onclick={toVoice}>
+				<Mic size={16} aria-hidden="true" />{COPY.byVoice}
+			</Button>
+		{/if}
+	{:else if rec.kind === 'review'}
+		<form bind:this={spokenForm} method="POST" action="?/message" use:enhance={spokenSubmit}>
+			<input type="hidden" name="audio_id" value={rec.upload.audio_id} />
+			<Button type="submit" variant="primary" class="w-full" disabled={locked || reconnecting}>
+				{COPY.send}<ArrowRight size={18} aria-hidden="true" />
+			</Button>
+		</form>
+		<div class="flex flex-wrap gap-2 *:flex-1">
+			<Button
+				variant="secondary"
+				disabled={locked || budgetSpent}
+				onclick={() => recorder?.rerecord()}
+			>
+				<RefreshCw size={16} aria-hidden="true" />{COPY.rerecord}
+			</Button>
+			<Button variant="secondary" onclick={() => toText('chose_text')}>
+				<Keyboard size={16} aria-hidden="true" />{COPY.typeInstead}
+			</Button>
+		</div>
+	{:else}
+		{#if rec.kind === 'error'}
+			{@render failureBox(rec.failure)}
+			{#if rec.failure.next === 'retry'}
+				<Button variant="primary" class="w-full" onclick={() => recorder?.retry()}>
+					{COPY.tryAgain}
+				</Button>
+				<Button
+					variant="secondary"
+					class="w-full"
+					onclick={() =>
+						toText(rec.kind === 'error' ? (rec.failure.fallback ?? 'chose_text') : 'chose_text')}
+				>
+					{COPY.typeInstead}
+				</Button>
+			{/if}
+		{/if}
+		{#if rec.kind !== 'error' || rec.failure.next === 'record'}
+			<div class="flex flex-col items-center gap-2 border-t border-line pt-5">
+				{#if rec.kind === 'recording'}
+					<div class="flex h-5 items-end gap-1" aria-hidden="true">
+						{#each { length: BARS }, i (i)}
 							<span
-								class={[
-									'min-w-0 flex-1 rounded-full',
-									i / WAVE.length < played ? 'bg-brand' : 'bg-line'
-								]}
-								style:height="{height}px"
+								class="w-1 bg-danger transition-[height] motion-reduce:transition-none"
+								style:height="{Math.max(
+									4,
+									Math.min(20, level * 20 * (1 - Math.abs(i - 2) * 0.2))
+								)}px"
 							></span>
 						{/each}
 					</div>
-					<span class="shrink-0 font-mono text-caption text-muted tabular-nums">
-						{formatClock(position)} / {formatClock(playLength)}
-					</span>
-				</div>
-				<audio
-					bind:this={audio}
-					src={audioUrl}
-					onplay={() => (playing = true)}
-					onpause={() => (playing = false)}
-					onended={() => (playing = false)}
-					ontimeupdate={() => (position = (audio?.currentTime ?? 0) * 1000)}
-					preload="metadata"
-				></audio>
-				<div class="flex flex-col gap-1 border-t border-line pt-3">
-					<p class="text-body-sm font-semibold text-muted">{COPY.heard}</p>
-					<p class="text-base text-ink" data-testid="transcript">{rec.upload.transcript}</p>
-				</div>
-			</div>
-		{/if}
-	</div>
-</div>
-
-<div class="border-t border-line bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-	<div class="mx-auto flex max-w-[640px] flex-col gap-2">
-		{#if inText}
-			{#if notice}{@render failureBox(notice)}{/if}
-			<Notice variant="neutral" icon={Keyboard}>{COPY.textNote}</Notice>
-			<form
-				bind:this={typedForm}
-				method="POST"
-				action="?/message"
-				use:enhance={typedSubmit}
-				class="flex flex-col gap-2"
-			>
-				<AnswerBox bind:value={draft} {locked} {reconnecting} {entry} stacked />
-				<Button
-					type="submit"
-					variant="primary"
-					size="lg"
-					class="w-full whitespace-nowrap"
-					disabled={locked || reconnecting || draft.trim().length === 0}
-				>
-					{COPY.send}
-				</Button>
-			</form>
-			{#if showByVoice}
-				<Button variant="ghost" class="self-center" onclick={toVoice}>
-					<Mic size={16} aria-hidden="true" />{COPY.byVoice}
-				</Button>
-			{/if}
-		{:else if rec.kind === 'review'}
-			<form bind:this={spokenForm} method="POST" action="?/message" use:enhance={spokenSubmit}>
-				<input type="hidden" name="audio_id" value={rec.upload.audio_id} />
-				<Button
-					type="submit"
-					variant="primary"
-					size="lg"
-					class="w-full whitespace-nowrap"
-					disabled={locked || reconnecting}
-				>
-					{COPY.send}
-				</Button>
-			</form>
-			<div class="grid grid-cols-2 gap-2">
-				<Button
-					variant="neutral"
-					class="h-11"
-					disabled={locked || budgetSpent}
-					onclick={() => recorder?.rerecord()}
-				>
-					<RefreshCw size={16} aria-hidden="true" />{COPY.rerecord}
-				</Button>
-				<Button variant="ghost" class="h-11" onclick={() => toText('chose_text')}>
-					<Keyboard size={16} aria-hidden="true" />{COPY.typeInstead}
-				</Button>
-			</div>
-		{:else}
-			{#if rec.kind === 'error'}
-				{@render failureBox(rec.failure)}
-				{#if rec.failure.next === 'retry'}
-					<Button
-						variant="primary"
-						size="lg"
-						class="w-full whitespace-nowrap"
-						onclick={() => recorder?.retry()}
-					>
-						{COPY.tryAgain}
-					</Button>
-					<Button
-						variant="secondary"
-						size="lg"
-						class="w-full whitespace-nowrap"
-						onclick={() =>
-							toText(rec.kind === 'error' ? (rec.failure.fallback ?? 'chose_text') : 'chose_text')}
-					>
-						{COPY.typeInstead}
-					</Button>
+					<div class="flex flex-wrap items-center justify-center gap-x-2 text-ink">
+						<span class="text-danger-text" aria-hidden="true">●</span>
+						<b>{COPY.recording}</b>
+						<span class="tabular-nums"
+							>{formatClock(rec.elapsedMs)} / {formatClock(rec.limitMs)}</span
+						>
+					</div>
 				{/if}
-			{/if}
-			{#if rec.kind !== 'error' || rec.failure.next === 'record'}
-				<div class="flex flex-col items-center gap-2 py-2">
+				<button
+					type="button"
+					onclick={onRecordButton}
+					disabled={rec.kind === 'uploading' ||
+						(locked && rec.kind !== 'recording') ||
+						!hasRecorder}
+					aria-label={rec.kind === 'recording'
+						? COPY.stopLabel
+						: rec.kind === 'uploading'
+							? COPY.uploadingLabel
+							: COPY.startLabel}
+					class={[
+						'flex size-16 cursor-pointer items-center justify-center rounded-full text-card hover:shadow-hover disabled:cursor-not-allowed disabled:bg-line disabled:text-helper disabled:shadow-none',
+						rec.kind === 'recording' ? 'bg-danger' : 'bg-swiss-brand-strong'
+					]}
+				>
 					{#if rec.kind === 'recording'}
-						<div class="flex h-5 items-end gap-1" aria-hidden="true">
-							{#each { length: BARS }, i (i)}
-								<span
-									class="w-1 rounded-full bg-danger transition-[height]"
-									style:height="{Math.max(
-										4,
-										Math.min(20, level * 20 * (1 - Math.abs(i - 2) * 0.2))
-									)}px"
-								></span>
-							{/each}
-						</div>
-						<p class="font-mono text-body-sm text-ink tabular-nums">
-							<span class="text-danger-text" aria-hidden="true">●</span>
-							{formatClock(rec.elapsedMs)} / {formatClock(rec.limitMs)}
+						<Square size={22} aria-hidden="true" fill="currentColor" />
+					{:else}
+						<Mic size={24} aria-hidden="true" />
+					{/if}
+				</button>
+				<p class="font-semibold text-ink">
+					{rec.kind === 'recording'
+						? COPY.tapToStop
+						: rec.kind === 'uploading'
+							? COPY.transcribing
+							: COPY.tapToAnswer}
+				</p>
+				{#if rec.kind === 'recording'}
+					<p class="text-body-sm text-helper">{COPY.autoStop(formatClock(rec.limitMs))}</p>
+				{:else}
+					{#if budgetShown}
+						<p class="text-body-sm text-helper">
+							{COPY.budget(formatClock(leftMs), formatClock(voice.max_total_seconds * 1000))}
 						</p>
 					{/if}
-					<button
-						type="button"
-						onclick={onRecordButton}
-						disabled={rec.kind === 'uploading' ||
-							(locked && rec.kind !== 'recording') ||
-							!hasRecorder}
-						aria-label={rec.kind === 'recording'
-							? COPY.stopLabel
-							: rec.kind === 'uploading'
-								? COPY.uploadingLabel
-								: COPY.startLabel}
-						class={[
-							'flex size-16 items-center justify-center rounded-full text-card outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-line disabled:text-helper',
-							rec.kind === 'recording'
-								? 'bg-danger-text hover:shadow-hover'
-								: 'bg-brand-strong hover:shadow-hover'
-						]}
-					>
-						{#if rec.kind === 'recording'}
-							<Square size={22} aria-hidden="true" fill="currentColor" />
-						{:else}
-							<Mic size={24} aria-hidden="true" />
-						{/if}
-					</button>
-					<p class="text-body-sm font-medium text-ink">
-						{rec.kind === 'recording'
-							? COPY.tapToStop
-							: rec.kind === 'uploading'
-								? COPY.transcribing
-								: COPY.tapToAnswer}
-					</p>
-					{#if rec.kind === 'recording'}
-						<p class="text-caption text-helper">{COPY.autoStop(formatClock(rec.limitMs))}</p>
-					{:else}
-						{#if budgetShown}
-							<p class="text-caption text-helper">
-								{COPY.budget(formatClock(leftMs), formatClock(voice.max_total_seconds * 1000))}
-							</p>
-						{/if}
-						{#if rec.kind !== 'uploading'}
-							<Button variant="ghost" onclick={() => toText('chose_text')}>
-								<Keyboard size={16} aria-hidden="true" />{COPY.typeInstead}
-							</Button>
-						{/if}
+					{#if rec.kind !== 'uploading'}
+						<Button variant="secondary" onclick={() => toText('chose_text')}>
+							<Keyboard size={16} aria-hidden="true" />{COPY.typeInstead}
+						</Button>
 					{/if}
-				</div>
-			{/if}
+				{/if}
+			</div>
 		{/if}
-	</div>
+	{/if}
 </div>

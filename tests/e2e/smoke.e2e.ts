@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { expect, request, test, type Locator, type Page } from '@playwright/test';
-import { DEMO_PORT, REAL_PORT } from './ports';
+import { DEMO_PORT, FAKE_API_PORT, REAL_PORT } from './ports';
 
 // Fixture values from src/lib/server/api/fixtures (that module imports `$lib`, which only Vite
 // resolves, so the ids are repeated here).
@@ -69,16 +69,16 @@ test('apply, finish the screening chat, then review the application', async ({ p
 		const log = page.getByRole('log');
 		await expect(typing).toBeVisible();
 		await expect(page.getByText('Preparing your first question…')).toBeVisible();
-		await expect(log.locator('p.shadow-card')).toHaveCount(0);
+		await expect(log.locator('[data-message]')).toHaveCount(0);
 
 		await page.clock.resume();
-		await expect(log.locator('p.shadow-card').first()).not.toBeEmpty();
+		await expect(log.locator('[data-message]').first()).not.toBeEmpty();
 		await expect(typing).toBeHidden();
 	});
 
 	const answer = page.getByLabel('Your answer');
 	const send = page.getByRole('button', { name: 'Send answer' });
-	const done = page.getByRole('heading', { name: 'Thank you' });
+	const done = page.getByRole('heading', { name: 'Interview complete' });
 
 	await test.step('the composer stays usable on a small screen', async () => {
 		await expectNoZoomOnFocus(answer);
@@ -857,7 +857,12 @@ test.describe('voice interview (mock)', () => {
 		await expect(status).toHaveAttribute('aria-live', 'polite');
 		await page.getByRole('button', { name: 'Start recording your answer' }).click();
 		await expect(status).toHaveText('Recording. Tap to stop.');
-		await expect(page.getByText('●')).toHaveClass(/\btext-danger-text\b/);
+		await expect(page.getByText('●')).toHaveCSS('color', 'rgb(213, 11, 62)');
+		await expect(page.getByText('Recording', { exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Stop recording' })).toHaveCSS(
+			'background-color',
+			'rgb(213, 11, 62)'
+		);
 		await expect(page.getByText('0:01 / 2:00')).toBeVisible();
 		await expect(page.getByText('0:02 / 2:00')).toBeVisible();
 		expect(
@@ -924,7 +929,7 @@ test.describe('applicant pages at 390px', () => {
 		await expect(page.getByText('PDF, up to 2 MB')).toBeVisible();
 	});
 
-	test('session: the intro and the composer fit, and Send answer is a 48px target', async ({
+	test('session: the intro and the composer fit, and Send answer is a 44px target', async ({
 		page
 	}) => {
 		await page.goto(`/s/${INVITED_TOKEN}`);
@@ -934,7 +939,7 @@ test.describe('applicant pages at 390px', () => {
 		const send = page.getByRole('button', { name: 'Send answer' });
 		await expect(send).toBeVisible();
 		await expect(page.getByText('Your answer', { exact: true })).toBeVisible();
-		expect((await send.boundingBox())?.height).toBe(48);
+		expect((await send.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 		await expectNoHorizontalScroll(page);
 	});
 });
@@ -1304,6 +1309,279 @@ test.describe('Swiss Paper applicant', () => {
 		await outlined(submit(page));
 		await page.keyboard.press('Enter');
 		await expect(page.getByRole('heading', { name: 'Application received' })).toBeFocused();
+	});
+
+	// The interview: sessions and pushed events come from `interviewRoute` in `fake-api.ts`.
+	const FAKE_API = `http://localhost:${FAKE_API_PORT}`;
+	const interview = (kind: string) => `e2e-iv-${kind}-${crypto.randomUUID()}`;
+	const sessionUrl = (token: string) => `http://localhost:${REAL_PORT}/s/${token}`;
+	const timer = (page: Page) => page.getByTestId('time-left');
+	const answer = (page: Page) => page.getByLabel('Your answer');
+	const sendButton = (page: Page) => page.getByRole('button', { name: 'Send answer' });
+	const push = (page: Page, token: string, event: string, data: object) =>
+		expect(async () => {
+			const sent = await page.request.post(`${FAKE_API}/__push/${token}`, {
+				data: { event, data }
+			});
+			expect((await sent.json()).open).toBeGreaterThan(0);
+		}).toPass();
+	const newQuestion = (page: Page, token: string, content: string) =>
+		push(page, token, 'message.completed', {
+			message: {
+				id: crypto.randomUUID(),
+				role: 'assistant',
+				kind: 'question',
+				topic_id: null,
+				content,
+				created_at: '2026-11-05T14:05:00Z'
+			}
+		});
+
+	test('the header shadow is painted over the page', async ({ page }) => {
+		for (const url of [SHORT_JD, sessionUrl(interview('invited'))]) {
+			await page.goto(url);
+			const header = page.getByRole('banner');
+			await expect(header).toHaveCSS('position', 'relative');
+			await expect(header).not.toHaveCSS('box-shadow', 'none');
+			// Only a page without the shadow would have one flat colour under the header.
+			const { height } = await box(header);
+			const clip = { x: 600, y: height, width: 1, height: 6 };
+			const shown = await page.screenshot({ clip });
+			await header.evaluate((el) => (el.style.boxShadow = 'none'));
+			expect(shown.equals(await page.screenshot({ clip }))).toBe(false);
+		}
+	});
+
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 568]
+	]) {
+		const desktop = width === 1440;
+
+		test(`interview intro at ${width}x${height} follows the reference`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			for (const kind of ['invited', 'invitedVoice']) {
+				await page.goto(sessionUrl(interview(kind)));
+				const h1 = page.getByRole('heading', { level: 1, name: 'Before you start' });
+				const sheet = page.locator('.apply-sheet');
+				await expect(page.getByText('Seeded Engineer', { exact: true })).toBeVisible();
+				await expect(page.getByText('Hi Paste Tester,')).toBeVisible();
+				await expect(page.locator('[data-rule]')).toHaveCount(4);
+				await expect(h1).toHaveCSS(
+					'font-size',
+					desktop ? '79.2px' : width === 390 ? '40.95px' : '34px'
+				);
+				const buttons = sheet.getByRole('button');
+				await expect(buttons).toHaveText(
+					kind === 'invited' ? ['Start screening'] : ['Start with voice', 'Answer in text instead']
+				);
+				const note = await box(sheet.getByText(/^We note .* A person reviews this\.$/));
+				expect(note.bottom).toBeLessThanOrEqual((await box(buttons.first())).y);
+				if (desktop) {
+					expect(Math.abs((await box(sheet)).y - 134)).toBeLessThanOrEqual(2);
+					expect((await box(sheet)).right).toBeCloseTo(1360.8, 0);
+				}
+				await expectTouchTargets(page);
+				await expectSwissPage(page);
+			}
+		});
+
+		test(`text interview at ${width}x${height} follows the reference`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			const token = interview('short');
+			await page.goto(sessionUrl(token));
+			const sheet = page.locator('.apply-sheet');
+			await expect(sheet.getByRole('heading', { level: 2, name: 'Interview' })).toBeVisible();
+			await expect(page.getByRole('heading', { level: 1, name: 'Seeded Engineer' })).toBeAttached();
+			await expect(page.getByText('Topic 1 of 2')).toBeVisible();
+			await expect(timer(page)).toHaveCSS('background-color', 'rgb(18, 18, 23)');
+			await expect(timer(page)).toHaveText(/^Time left\s*1[34]:\d\d$/);
+			// Not a live region, or a screen reader would read every second.
+			expect(
+				await timer(page).evaluate((el) => el.closest('[aria-live], [role=status]'))
+			).toBeNull();
+			await expect(sheet.getByText('AI interviewer', { exact: true })).toBeVisible();
+			await expect(sendButton(page)).toHaveText('Send answer');
+			await answer(page).fill('A draft');
+			await expect(sendButton(page)).toBeEnabled();
+			await expectTouchTargets(page);
+			await expectSwissPage(page);
+			if (desktop) {
+				const left = await box(timer(page));
+				const right = await box(sheet);
+				expect(right.x).toBeGreaterThan(left.right);
+				expect(Math.abs(right.width - 655)).toBeLessThanOrEqual(3);
+				expect(Math.abs(right.y - 100)).toBeLessThanOrEqual(3);
+			}
+		});
+
+		test(`interview ends at ${width}x${height}`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			for (const [reason, heading] of [
+				['completed', 'Interview complete'],
+				['question_limit', 'Interview complete'],
+				['time_limit', "Time's up"],
+				['failed', 'We could not finish your screening']
+			]) {
+				const token = interview('many');
+				await page.goto(sessionUrl(token));
+				await expect(answer(page)).toBeEnabled();
+				await push(page, token, 'session.ended', { finish_reason: reason });
+				const h1 = page.getByRole('heading', { level: 1, name: heading });
+				await expect(h1).toBeInViewport({ ratio: 1 });
+				await expect(page.getByText('Seeded Engineer', { exact: true })).toBeVisible();
+				const next = page.locator('.apply-sheet').getByRole('heading', {
+					name: 'What happens next'
+				});
+				await expect(next).toHaveCount(reason === 'failed' ? 0 : 1);
+				if (reason === 'time_limit') {
+					await expect(page.getByRole('status')).toContainText('answers you gave so far were sent');
+				}
+				await expect(answer(page)).toHaveCount(0);
+				await expectSwissPage(page);
+			}
+		});
+
+		test(`long titles, questions and answers wrap at ${width}x${height}`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			for (const kind of ['invitedLong', 'invitedVoiceLong', 'long', 'voiceLong']) {
+				const token = interview(kind);
+				await page.goto(sessionUrl(token));
+				await expect(page.locator('.apply-sheet')).toBeVisible();
+				await expectNoHorizontalScroll(page);
+				if (kind.startsWith('invited')) continue;
+				await expect(timer(page)).toBeInViewport({ ratio: 1 });
+				if (kind !== 'long') continue;
+				await answer(page).fill('x'.repeat(2000));
+				await expectNoHorizontalScroll(page);
+				await push(page, token, 'session.ended', { finish_reason: 'time_limit' });
+				await expect(page.getByRole('heading', { name: "Time's up" })).toBeVisible();
+				await expectNoHorizontalScroll(page);
+			}
+		});
+
+		test(`session error page at ${width}x${height}`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			for (const token of ['mock-expired', 'mock-completed', 'not-a-session']) {
+				const response = await page.goto(`/s/${token}`);
+				expect([404, 410]).toContain(response?.status());
+				await expect(
+					page.getByRole('heading', { level: 1, name: "We can't open this session" })
+				).toBeVisible();
+				await expect(page.getByRole('alert')).toBeVisible();
+				await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+				await expectSwissPage(page);
+			}
+		});
+
+		test(`voice interview at ${width}x${height} uses the sheet`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await page.goto(sessionUrl(interview('voice')));
+			const sheet = page.locator('.apply-sheet');
+			const record = sheet.getByRole('button', { name: 'Start recording your answer' });
+			await expect(record).toBeInViewport({ ratio: 1 });
+			await expect(sheet.getByRole('heading', { level: 2, name: 'Interview' })).toBeAttached();
+			await expect(timer(page)).toBeInViewport({ ratio: 1 });
+			await expect(sheet.getByRole('button', { name: 'Type instead' })).toBeVisible();
+			await expectTouchTargets(page);
+			await expectSwissPage(page);
+		});
+	}
+
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[390, 400],
+		[320, 568]
+	]) {
+		test(`each new question, the answer field and Send stay in view at ${width}x${height}`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height });
+			const token = interview('many');
+			await page.goto(sessionUrl(token));
+			await answer(page).focus();
+			for (const text of ['Question 9: what broke next?', 'Question 10: and after that?']) {
+				await newQuestion(page, token, text);
+				const shown = page.getByText(text);
+				for (const part of [shown, answer(page), sendButton(page), timer(page)]) {
+					await expect(part).toBeInViewport({ ratio: 1 });
+				}
+				// In the viewport is not enough: the sticky timer must not cover the question.
+				if (width < 1024) {
+					expect((await box(shown)).y).toBeGreaterThanOrEqual((await box(timer(page))).bottom);
+				}
+				await expect(answer(page)).toBeFocused();
+			}
+		});
+	}
+
+	test('reading older messages is not interrupted by a new question', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const token = interview('many');
+		await page.goto(sessionUrl(token));
+		await expect(sendButton(page)).toBeInViewport();
+		await page.mouse.move(200, 500);
+		await page.mouse.wheel(0, -900);
+		const older = page.getByText('Question 5: what did you do?');
+		await expect(older).toBeInViewport();
+		await expect(sendButton(page)).not.toBeInViewport();
+		const before = (await box(older)).y;
+		await newQuestion(page, token, 'Question 9: what broke next?');
+		await expect(page.getByText('Question 9: what broke next?')).toBeAttached();
+		await page.waitForTimeout(200);
+		expect(Math.abs((await box(older)).y - before)).toBeLessThanOrEqual(1);
+		await expect(timer(page)).toBeInViewport({ ratio: 1 });
+	});
+
+	test('the keyboard opening keeps the question and Send in view', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(sessionUrl(interview('many')));
+		await answer(page).focus();
+		await expect(sendButton(page)).toBeInViewport({ ratio: 1 });
+		await page.setViewportSize({ width: 390, height: 400 });
+		for (const part of [answer(page), sendButton(page), timer(page)]) {
+			await expect(part).toBeInViewport({ ratio: 1 });
+		}
+	});
+
+	test('low time, errors and a lost connection keep their text', async ({ page, context }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const token = interview('low');
+		await page.goto(sessionUrl(token));
+		await expect(timer(page)).toHaveCSS('background-color', 'rgb(255, 194, 51)');
+		await push(page, token, 'error', { code: 'llm', message: 'x', retryable: true });
+		await expect(page.getByText('The interviewer ran into a temporary problem.')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+		await push(page, token, 'error', { code: 'llm', message: 'x', retryable: false });
+		await expect(page.getByText('The interviewer ran into a problem.')).toBeVisible();
+		await context.route('**/events*', (route) => route.abort());
+		await page.reload();
+		await expect(page.getByText('Reconnecting… your draft is kept.')).toBeInViewport();
+		await expectNoHorizontalScroll(page);
+	});
+
+	test('the text interview works with the keyboard alone', async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto('/s/mock-invited');
+		const start = page.getByRole('button', { name: 'Start screening' });
+		await expect(start).toBeEnabled();
+		await page.keyboard.press('Tab');
+		await expect(start).toBeFocused();
+		await expect(start).toHaveCSS('outline-width', '2px');
+		await page.keyboard.press('Enter');
+		await expect(answer(page)).toBeEnabled();
+		await answer(page).focus();
+		await expect(answer(page)).toHaveCSS('outline-width', '2px');
+		await expect(answer(page)).toHaveCSS('outline-color', 'rgb(84, 35, 231)');
+		await page.keyboard.type('A typed answer');
+		await page.keyboard.press('Tab');
+		await expect(sendButton(page)).toBeFocused();
+		await expect(sendButton(page)).toHaveCSS('outline-width', '2px');
+		await page.keyboard.press('Shift+Tab');
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('log').getByText('A typed answer')).toBeVisible();
 	});
 });
 
