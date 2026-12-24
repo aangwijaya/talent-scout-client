@@ -21,11 +21,10 @@ const ADVISORY =
 const card = (props: { fluency: Fluency | null }) => render(SpokenEnglishCard, { props }).body;
 
 describe('SpokenEnglishCard', () => {
-	it('renders the advisory chip, the summary as text, four metrics and the counts', () => {
+	it('renders the summary as text, four metrics and the counts', () => {
 		const body = card({ fluency });
 		expect(body).toMatch(/<section[^>]*aria-labelledby="fluency-heading"/);
 		expect(body).toContain('Spoken English');
-		expect(body).toContain('Advisory');
 		expect(body).toContain('Clear and steady. &lt;b>not html&lt;/b>');
 		expect(body).not.toContain('<b>not html</b>');
 		for (const [label, value] of [
@@ -49,9 +48,10 @@ describe('SpokenEnglishCard', () => {
 		expect(body).not.toContain('wpm');
 	});
 
-	it('opens with the ai-tint advisory strip as a <details> summary', () => {
-		const body = card({ fluency });
-		expect(body).toMatch(/<summary[^>]*bg-ai-tint/);
-		expect(body).toContain('Advisory · doesn’t change the score');
+	it('is open, without a colour that suggests a warning or a score', () => {
+		for (const body of [card({ fluency }), card({ fluency: null })]) {
+			expect(body).toMatch(/<details[^>]* open/);
+			expect(body).not.toMatch(/danger|warning|highlight/);
+		}
 	});
 });

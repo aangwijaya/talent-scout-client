@@ -9,7 +9,7 @@
 		form: 'Loading job form',
 		run: 'Loading graph run'
 	} as const;
-	const fill = $derived(kind === 'run' || kind === 'review' ? 'bg-subtle' : 'bg-swiss-line');
+	const fill = $derived(kind === 'run' ? 'bg-subtle' : 'bg-swiss-line');
 	const bar = $derived(['block rounded-full motion-safe:animate-pulse', fill]);
 	const box = $derived([
 		'block motion-safe:animate-pulse',
@@ -17,22 +17,6 @@
 		kind === 'form' ? 'rounded-badge' : 'rounded-input'
 	]);
 </script>
-
-{#snippet header(pills: boolean)}
-	<div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-		<div class="flex flex-col gap-2">
-			<span class={[bar, 'h-4 w-40']}></span>
-			<span class={[bar, 'h-7 w-56 max-w-full']}></span>
-			<span class={[bar, 'h-4 w-72 max-w-full']}></span>
-		</div>
-		{#if pills}
-			<div class="grid grid-cols-2 gap-2 lg:flex">
-				<span class={[bar, 'h-11 lg:h-9 lg:w-28']}></span>
-				<span class={[bar, 'h-11 lg:h-9 lg:w-28']}></span>
-			</div>
-		{/if}
-	</div>
-{/snippet}
 
 {#if kind === 'jobs' || kind === 'applicants'}
 	<div aria-hidden="true" class="mb-4 grid grid-cols-1 gap-5">
@@ -68,35 +52,36 @@
 	<div aria-busy="true" class="flex flex-col gap-6">
 		<p role="status"><span class="sr-only">{LABELS[kind]}</span></p>
 		{#if kind === 'review'}
-			{@render header(true)}
-			<!-- Below 1024px the two columns stack under the Transcript/Scores tab bar. -->
-			<span class={[bar, 'h-12 lg:hidden']}></span>
-			<div class="flex flex-col gap-6 lg:grid lg:grid-cols-12 lg:items-start">
-				<div class="flex flex-col gap-4 rounded-panel border border-line bg-card p-4 lg:col-span-7">
-					{#each ['w-2/3', 'ml-auto w-1/2', 'w-3/4', 'ml-auto w-2/5'] as width, index (index)}
-						<span class={[box, 'h-16', width]}></span>
+			<div class="flex flex-col gap-4">
+				<span class={[bar, 'h-4 w-64 max-w-full']}></span>
+				<div class="flex items-center justify-between">
+					<span class={[bar, 'h-11 w-80 max-w-full']}></span>
+					<div class="job-actions">
+						<span class={[bar, 'h-11 max-lg:flex-1 lg:w-28']}></span>
+						<span class={[bar, 'h-11 max-lg:flex-1 lg:w-28']}></span>
+					</div>
+				</div>
+				<span class={[bar, 'h-4 w-[560px] max-w-full']}></span>
+				<span class={[bar, 'h-4 w-72 max-w-full']}></span>
+			</div>
+			<!-- Below 1024px: the score bar, the tabs, then the transcript alone. -->
+			<div class="review-columns">
+				<div class="flex h-[86px] items-center bg-swiss-ink px-5 lg:col-start-2">
+					<span class="h-5 w-28 bg-swiss-muted motion-safe:animate-pulse"></span>
+				</div>
+				<span class={[bar, 'my-4 h-9 lg:hidden']}></span>
+				<div class="flex flex-col gap-5 lg:col-start-1 lg:row-span-3 lg:row-start-1">
+					{#each ['w-4/5', 'ml-auto w-3/4', 'w-4/5', 'ml-auto w-3/4'] as width, index (index)}
+						<span class={[box, 'h-24', width]}></span>
 					{/each}
 				</div>
-				<div class="flex flex-col gap-4 lg:col-span-5">
-					<div class="flex flex-col gap-3 rounded-panel border border-line bg-card p-4">
-						<span class={[bar, 'h-3 w-24']}></span>
-						<span class={[bar, 'h-7 w-20']}></span>
-					</div>
-					<div class="flex flex-col gap-3 rounded-panel border border-line bg-card p-4">
-						<span class={[bar, 'h-3 w-28']}></span>
-						<span class={[bar, 'h-4 w-3/4']}></span>
-					</div>
-					<div class="flex flex-col gap-4 rounded-panel border border-line bg-card p-4">
-						{#each [1, 2, 3] as row (row)}
-							<div class="flex flex-col gap-2">
-								<div class="flex items-center justify-between gap-4">
-									<span class={[bar, 'h-4 w-32']}></span>
-									<span class={[bar, 'h-5 w-12']}></span>
-								</div>
-								<span class={[bar, 'h-1.5']}></span>
-							</div>
-						{/each}
-					</div>
+				<div class="review-paper pt-4 max-lg:hidden lg:col-start-2">
+					{#each [1, 2, 3, 4] as row (row)}
+						<div class="flex items-center justify-between gap-6 py-5">
+							<span class={[bar, 'h-4 w-1/2']}></span>
+							<span class={[bar, 'h-4 w-12']}></span>
+						</div>
+					{/each}
 				</div>
 			</div>
 		{:else if kind === 'form'}
@@ -127,7 +112,11 @@
 				<span class={[bar, 'h-11 flex-1']}></span><span class={[bar, 'h-11 flex-[2]']}></span>
 			</div>
 		{:else}
-			{@render header(false)}
+			<div class="flex flex-col gap-2">
+				<span class={[bar, 'h-4 w-40']}></span>
+				<span class={[bar, 'h-7 w-56 max-w-full']}></span>
+				<span class={[bar, 'h-4 w-72 max-w-full']}></span>
+			</div>
 			<div class="flex flex-col gap-4 lg:flex-row">
 				<span class={[box, 'h-[480px] flex-1']}></span>
 				<div class="flex flex-col gap-3 lg:w-80">

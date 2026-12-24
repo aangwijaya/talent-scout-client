@@ -122,7 +122,7 @@ test('apply, screen, review, shortlist and watch the run against the real API', 
 		}).toPass({ timeout: SCORING_TIMEOUT });
 
 		await expect(recruiter.locator('#panel-transcript').getByText(firstAnswer)).toBeVisible();
-		await expect(recruiter.locator('#panel-scores').getByRole('article').first()).toBeVisible();
+		await expect(recruiter.locator('#panel-scores').locator('details').first()).toBeVisible();
 
 		await recruiter.getByRole('button', { name: 'Shortlist', exact: true }).click();
 		await recruiter.getByRole('button', { name: 'Confirm shortlist' }).click();

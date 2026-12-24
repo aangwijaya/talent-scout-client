@@ -361,7 +361,8 @@ for (const [width, height] of [
 		await page.setViewportSize({ width, height });
 		await setup(page, request, { count: 1 });
 		for (const edit of [false, true]) {
-			await page.goto('/dashboard/jobs');
+			// Hydrated first: an earlier Enter is a full page load, which never shows the skeleton.
+			await page.goto('/dashboard/jobs', { waitUntil: 'networkidle' });
 			const gate = Promise.withResolvers<void>();
 			await page.route('**/' + (edit ? 'edit' : 'new') + '/__data.json*', async (route) => {
 				await gate.promise;

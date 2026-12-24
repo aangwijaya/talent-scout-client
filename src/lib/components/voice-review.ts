@@ -1,5 +1,4 @@
 // Copy and display rules for how each answer was given and the advisory Spoken English card.
-import { formatClock } from '$lib/voice/answer';
 import type {
 	ApplicationDetail,
 	FallbackReason,
@@ -27,14 +26,11 @@ export const FLUENCY_UNAVAILABLE =
 
 export type AnswerMode = { kind: 'spoken' | 'typed'; caption: string };
 
-/** The mode chip of an applicant answer; `null` in a text session, where answers have no mode. */
+/** How an applicant answered; `null` in a text session, where answers have no mode. */
 export function answerMode({ role, entry, audio }: RecruiterMessage): AnswerMode | null {
 	if (role !== 'applicant' || !entry?.mode) return null;
 	if (entry.mode === 'spoken') {
-		return {
-			kind: 'spoken',
-			caption: audio ? `${formatClock(audio.duration_ms)} · ${audio.language}` : ''
-		};
+		return { kind: 'spoken', caption: audio ? languageName(audio.language) : '' };
 	}
 	return {
 		kind: 'typed',

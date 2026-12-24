@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Message, Score, SessionSummary, Topic } from '$lib/server/api/types';
+import { applications } from '$lib/server/api/fixtures';
+import type { Message, RubricCriterion, Score, SessionSummary, Topic } from '$lib/server/api/types';
 import {
 	attemptsText,
 	canDecide,
@@ -10,10 +11,9 @@ import {
 	groupByTopic,
 	highlight,
 	isLive,
-	manualReviewNotice,
 	relativeTime,
-	reviewCount,
-	sessionMeta,
+	scoreCalculation,
+	sessionFacts,
 	speakerLabel,
 	weightLabel
 } from './review';
@@ -91,14 +91,14 @@ describe('attemptsText', () => {
 });
 
 describe('speakerLabel', () => {
-	it('labels AI messages by kind and applicant messages by first name', () => {
+	it('names the speaker and keeps the real kind of each AI message', () => {
 		const ai = (kind: Message['kind']) =>
 			speakerLabel(message('m', { role: 'assistant', kind }), 'Rani Putri');
-		expect(ai('opening')).toBe('AI interviewer · Opening');
-		expect(ai('question')).toBe('AI interviewer · Question');
-		expect(ai('follow_up')).toBe('AI interviewer · Follow-up');
-		expect(ai('closing')).toBe('AI interviewer · Closing');
-		expect(speakerLabel(message('m'), 'Rani Putri')).toBe('Rani');
+		expect(ai('opening')).toEqual({ name: 'AI interviewer', kind: 'Opening' });
+		expect(ai('question').kind).toBe('Question');
+		expect(ai('follow_up').kind).toBe('Follow-up');
+		expect(ai('closing').kind).toBe('Closing');
+		expect(speakerLabel(message('m'), 'Rani Putri')).toEqual({ name: 'Rani Putri', kind: null });
 	});
 });
 
@@ -142,7 +142,7 @@ describe('groupByTopic', () => {
 	});
 });
 
-describe('sessionMeta', () => {
+describe('sessionFacts', () => {
 	const base: SessionSummary = {
 		id: 's',
 		status: 'completed',
@@ -153,18 +153,22 @@ describe('sessionMeta', () => {
 		question_count: 2
 	};
 
-	it('joins status, questions and minutes, leaving out what is null', () => {
-		expect(sessionMeta(base)).toBe('Session completed · 2 questions · 15 min');
-		expect(sessionMeta({ ...base, question_count: 1, ended_at: null })).toBe(
-			'Session completed · 1 question'
-		);
-		expect(sessionMeta(null)).toBeNull();
+	it('gives status, questions and minutes, leaving out what is unknown', () => {
+		expect(sessionFacts(base)).toEqual({
+			status: 'Completed',
+			questions: '2 questions',
+			minutes: '15 min'
+		});
+		expect(sessionFacts({ ...base, question_count: 1, ended_at: null })).toEqual({
+			status: 'Completed',
+			questions: '1 question',
+			minutes: null
+		});
+		expect(sessionFacts(null)).toBeNull();
 	});
 
 	it('names a screening that ended with a system error as failed', () => {
-		expect(sessionMeta({ ...base, finish_reason: 'failed' })).toBe(
-			'Session failed · 2 questions · 15 min'
-		);
+		expect(sessionFacts({ ...base, finish_reason: 'failed' })?.status).toBe('Failed');
 	});
 });
 
@@ -210,40 +214,52 @@ describe('action rules', () => {
 	});
 });
 
-describe('manualReviewNotice', () => {
-	it('is null when nothing needs review', () => {
-		expect(manualReviewNotice([])).toBeNull();
+describe('scoreCalculation', () => {
+	const criterion = (key: string, weight: number): RubricCriterion => ({
+		key,
+		label: key.toUpperCase(),
+		description: '',
+		weight
+	});
+	const rubric = [criterion('a', 2), criterion('b', 1), criterion('c', 2)];
+	const rate = (key: string, value: number | null) =>
+		score({ rubric_key: key, score: value, status: value === null ? 'needs_manual' : 'valid' });
+
+	it('writes out the real scores and weights', () => {
+		const result = scoreCalculation(rubric, [rate('a', 4), rate('b', 3), rate('c', 3)], 3.4);
+		expect(result?.formula).toBe('(4 × 2 + 3 × 1 + 3 × 2) ÷ 5 = 3.40');
+		expect(result?.excluded).toEqual([]);
 	});
 
-	it('uses the singular for one criterion', () => {
-		expect(manualReviewNotice(['Ownership'])).toEqual({
-			lead: '1 criterion needs your review.',
-			detail:
-				'The scorer couldn’t rate “Ownership” from the interview, so it is left out of the overall score. Read the transcript and decide.'
-		});
+	it('names the criteria left out and says when the result is rounded', () => {
+		const result = scoreCalculation(rubric, [rate('a', 4), rate('b', 3), rate('c', null)], 3.67);
+		expect(result?.formula).toBe('(4 × 2 + 3 × 1) ÷ 3 ≈ 3.667, rounded to 3.67');
+		expect(result?.excluded).toEqual(['C']);
 	});
 
-	it('uses the plural and joins the names for more than one', () => {
-		expect(manualReviewNotice(['Ownership', 'Testing'])).toEqual({
-			lead: '2 criteria need your review.',
-			detail:
-				'The scorer couldn’t rate “Ownership” and “Testing” from the interview, so they are left out of the overall score. Read the transcript and decide.'
-		});
-		expect(manualReviewNotice(['A', 'B', 'C'])?.detail).toContain('“A”, “B” and “C”');
+	it('is null without an overall score, or when it would not explain the server’s', () => {
+		expect(scoreCalculation(rubric, [rate('a', 4)], null)).toBeNull();
+		expect(scoreCalculation(rubric, [], 3)).toBeNull();
+		expect(scoreCalculation(rubric, [rate('a', 4)], 2)).toBeNull();
 	});
-});
 
-describe('reviewCount', () => {
-	it('words the Scores tab note for 1 and for 2', () => {
-		expect(reviewCount(0)).toBeNull();
-		expect(reviewCount(1)).toBe('1 needs review');
-		expect(reviewCount(2)).toBe('2 need review');
+	it('equals the server’s overall_score in every scored fixture', () => {
+		const scored = applications.filter(({ application }) => application.overall_score !== null);
+		expect(scored.length).toBeGreaterThan(2);
+		for (const { application, job, scores } of scored) {
+			const result = scoreCalculation(job.rubric, scores, application.overall_score);
+			expect(result?.value.toFixed(2)).toBe(application.overall_score?.toFixed(2));
+		}
 	});
 });
 
 describe('weightLabel', () => {
 	it('matches the job editor’s Low / Normal / High', () => {
-		expect([1, 2, 3].map(weightLabel)).toEqual(['Low weight', 'Normal weight', 'High weight']);
+		expect([1, 2, 3].map(weightLabel)).toEqual([
+			'Low weight ×1',
+			'Normal weight ×2',
+			'High weight ×3'
+		]);
 	});
 });
 

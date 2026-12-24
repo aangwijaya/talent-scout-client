@@ -20,7 +20,8 @@
 	class="flex flex-wrap items-center gap-3 rounded-card border border-danger bg-card p-3 text-danger-text"
 >
 	<TriangleAlert size={16} aria-hidden="true" class="shrink-0 self-start sm:self-center" />
-	<div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+	<!-- `basis-48`: on a narrow phone the button goes below the message instead of squeezing it. -->
+	<div class={['min-w-0 flex-1 [overflow-wrap:anywhere]', onretry && !title && 'basis-48']}>
 		{#if title}
 			{#if level === 1}
 				<h1 class="text-body-sm font-medium">{title}</h1>

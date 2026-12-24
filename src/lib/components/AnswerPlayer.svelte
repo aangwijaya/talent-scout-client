@@ -16,6 +16,9 @@
 
 	let { src, audio, number }: Props = $props();
 
+	// It sits at the top of the dark answer bubble, with a hairline above the words.
+	const STRIP = 'mb-3 border-b border-swiss-card/32 pb-3 leading-normal';
+
 	let element = $state<HTMLAudioElement>();
 	let playing = $state(false);
 	let position = $state(0);
@@ -61,21 +64,21 @@
 </script>
 
 {#if gone || audio.status === 'not_stored'}
-	<p class="flex items-center gap-1.5 text-caption text-helper">
+	<p class={[STRIP, 'flex items-center gap-2 text-body-sm']}>
 		{#if gone}
-			<TimerOff size={13} aria-hidden="true" class="shrink-0" />{RECORDING_NOTES.deleted}
+			<TimerOff size={16} aria-hidden="true" class="shrink-0" />{RECORDING_NOTES.deleted}
 		{:else}
 			{RECORDING_NOTES.not_stored}
 		{/if}
 	</p>
 {:else}
-	<div class="flex w-full flex-col gap-1">
-		<div class="flex items-center gap-2 rounded-full border border-line bg-card py-1 pr-4 pl-1">
+	<div class={STRIP}>
+		<div class="flex items-center gap-3">
 			<button
 				type="button"
 				onclick={toggle}
 				aria-label="{playing ? 'Pause' : 'Play'} answer{spokenLength ? `, ${spokenLength}` : ''}"
-				class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-wash text-brand-strong outline-hidden hover:bg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+				class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-swiss-card text-swiss-ink hover:bg-swiss-highlight"
 			>
 				{#if playing}<Pause size={18} aria-hidden="true" />{:else}<Play
 						size={18}
@@ -91,9 +94,9 @@
 				oninput={seek}
 				aria-label="Answer {number} position"
 				aria-valuetext="{formatClock(position)} of {formatClock(total)}"
-				class="h-1 min-w-0 flex-1 cursor-pointer accent-brand-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
+				class="h-11 min-w-0 flex-1 cursor-pointer accent-swiss-highlight"
 			/>
-			<span class="shrink-0 font-mono text-caption text-helper tabular-nums">{clock}</span>
+			<span class="shrink-0 text-body-sm tabular-nums">{clock}</span>
 			<audio
 				bind:this={element}
 				{src}
@@ -109,7 +112,7 @@
 			></audio>
 		</div>
 		{#if failure === 'error'}
-			<p role="status" class="text-caption text-helper">{RECORDING_NOTES.error}</p>
+			<p role="status" class="mt-2 text-body-sm">{RECORDING_NOTES.error}</p>
 		{/if}
 	</div>
 {/if}
