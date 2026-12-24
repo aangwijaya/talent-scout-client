@@ -89,9 +89,9 @@ test('apply, screen, review, shortlist and watch the run against the real API', 
 		await recruiter.getByRole('button', { name: 'Get invite link' }).click();
 		const notice = recruiter.getByRole('status').filter({ hasText: 'New invite link' });
 		await expect(notice).toBeVisible();
-		const url = (await notice.locator('p.font-mono').textContent())?.trim() ?? '';
-		expect(url).toMatch(/^https?:\/\/[^/]+\/s\/[^/\s]+$/);
-		return url;
+		// By its text, not a style class: `smoke.e2e.ts` reads the link the same way.
+		const link = notice.getByText(/^\s*https?:\/\/[^/\s]+\/s\/[^/\s]+\s*$/);
+		return ((await link.textContent()) ?? '').trim();
 	});
 
 	await test.step('the applicant finishes the screening and sees no scores', async () => {

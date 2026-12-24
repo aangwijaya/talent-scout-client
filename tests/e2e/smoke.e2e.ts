@@ -1777,6 +1777,16 @@ test.describe('Swiss Paper review', () => {
 		}
 	});
 
+	// The same locators as `integration.int.ts`, which only runs in CI.
+	test('a new invite link shows as text the recruiter can copy', async ({ page }) => {
+		await open(page, INVITED_ID, 1440, 900);
+		await page.getByRole('button', { name: 'Get invite link' }).click();
+		const notice = page.getByRole('status').filter({ hasText: 'New invite link' });
+		const link = notice.getByText(/^\s*https?:\/\/[^/\s]+\/s\/[^/\s]+\s*$/);
+		await expect(link).toBeVisible();
+		await expect(notice.getByRole('button', { name: 'Copy' })).toBeVisible();
+	});
+
 	test('the decision dialog closes on Escape and Cancel, and an error keeps the note', async ({
 		page
 	}, testInfo) => {
