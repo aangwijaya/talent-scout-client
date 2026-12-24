@@ -144,6 +144,9 @@ describe('Swiss Paper', () => {
 		...on('ink', ['card', 'canvas', 'highlight', 'wash']),
 		['card', 'brand-strong'],
 		['card', 'brand'],
+		// The interview timer, the record button while recording.
+		['highlight', 'brand-strong'],
+		['card', 'danger'],
 		...['muted', 'helper', ...roles.map((r) => r + '-text')].flatMap((r) =>
 			on(r, ['card', 'canvas', 'wash'])
 		)

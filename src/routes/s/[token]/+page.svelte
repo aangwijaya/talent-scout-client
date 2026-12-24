@@ -4,10 +4,9 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import Clock from '@lucide/svelte/icons/clock';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-	import UserCheck from '@lucide/svelte/icons/user-check';
 	import AnswerBox from '$lib/components/AnswerBox.svelte';
+	import ApplyShell from '$lib/components/ApplyShell.svelte';
 	import { canSend } from '$lib/components/composer';
 	import InlineError from '$lib/components/InlineError.svelte';
 	import MessageBubble from '$lib/components/MessageBubble.svelte';
@@ -18,6 +17,7 @@
 	import { keepSessionStream, replayEvents, type SessionEvent } from '$lib/events';
 	import { mockSessionTurns } from '$lib/mock';
 	import { createEntryCounter } from '$lib/components/entry-counter';
+	import { followEnd } from '$lib/scroll';
 	import type { Message, MessageEntry, SessionInfo } from '$lib/server/api/types';
 	import {
 		answerHeld,
@@ -32,7 +32,7 @@
 	import type { PageProps } from './$types';
 
 	const COPY = {
-		headerCaption: 'Talent Scout interview',
+		heading: 'Interview',
 		topic: (position: number, total: number) => `Topic ${position} of ${total}`,
 		timeLeft: 'Time left',
 		reconnecting: 'Reconnecting… your draft is kept.',
@@ -41,7 +41,9 @@
 		fatalError: 'The interviewer ran into a problem. Please wait a moment.'
 	};
 	const STREAM_RETRY_MS = 5000;
-	const FOLLOW_SLACK_PX = 80;
+	const LOW_TIME_MS = 2 * 60_000;
+	/** A longer title takes a smaller size, so the timer under it stays on the screen. */
+	const LONG_TITLE = 60;
 	// After `message.completed` the server can still be closing its turn and answer 409
 	// `invalid_state`; the held draft is resent on this schedule, then the box unlocks.
 	const RESEND_MS = [500, 1000, 2000, 4000];
@@ -61,7 +63,6 @@
 	let resendTimer: ReturnType<typeof setTimeout> | undefined;
 	onDestroy(() => clearTimeout(resendTimer));
 	let now = $state(Date.now());
-	let list = $state<HTMLElement>();
 	let answerForm = $state<HTMLFormElement>();
 	let retryForm = $state<HTMLFormElement>();
 
@@ -74,6 +75,7 @@
 		chat.deadline_at ? Math.max(0, Date.parse(chat.deadline_at) - now) : null
 	);
 	const timeUp = $derived(remainingMs === 0);
+	const lowTime = $derived(remainingMs !== null && remainingMs < LOW_TIME_MS);
 	const inputLocked = $derived(isChatLocked(chat) || timeUp || submitting);
 	const typing = $derived(timeUp ? null : typingIndicator(chat));
 	const countdown = $derived.by(() => {
@@ -136,18 +138,9 @@
 		};
 	});
 
-	// Follow the newest message unless the applicant scrolled up to reread.
-	let followLatest = true;
-	function onLogScroll() {
-		if (!list) return;
-		followLatest = list.scrollHeight - list.scrollTop - list.clientHeight < FOLLOW_SLACK_PX;
-	}
+	// The end screen replaces a long, scrolled page: show it from its heading.
 	$effect(() => {
-		void chat.messages.length;
-		void chat.streaming?.text;
-		void typing;
-		if (!followLatest) return;
-		tick().then(() => list?.scrollTo({ top: list.scrollHeight }));
+		if (ended) window.scrollTo({ top: 0, behavior: 'instant' });
 	});
 
 	const startSubmit: SubmitFunction = () => {
@@ -235,181 +228,136 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<main class="flex h-dvh flex-col bg-canvas text-body">
-	<header class="sticky top-0 z-10 border-b border-line bg-card px-4 py-2.5">
-		<div
-			class="mx-auto flex min-h-10 max-w-[720px] flex-wrap items-center justify-between gap-x-4 gap-y-2"
-		>
-			<div class="flex min-w-0 flex-1 items-center gap-2.5">
-				<span
-					aria-hidden="true"
-					class="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-card"
-				>
-					<UserCheck size={16} strokeWidth={2.5} />
-				</span>
-				<div class="min-w-0">
-					<p class="text-caption text-muted">{COPY.headerCaption}</p>
-					<h1 class="truncate text-[15px] leading-snug font-bold text-ink">
-						{data.session.job_title}
-					</h1>
-				</div>
-			</div>
-			{#if chat.status === 'active' && !ended}
-				{#if chat.current_topic}
-					{@const topic = chat.current_topic}
-					<div
-						class="order-last flex w-full items-center gap-3 sm:order-none sm:w-auto sm:flex-col-reverse sm:items-end sm:gap-1"
-					>
-						<div class="flex flex-1 gap-1 sm:flex-none" aria-hidden="true">
-							{#each { length: topic.total }, i (i)}
-								<span
-									class={[
-										'h-1.5 flex-1 rounded-full sm:w-6 sm:flex-none',
-										i + 1 < topic.position
-											? 'bg-brand-strong'
-											: i + 1 === topic.position
-												? 'bg-brand'
-												: 'bg-line'
-									]}
-								></span>
-							{/each}
-						</div>
-						<p class="shrink-0 text-caption font-medium text-muted">
-							{COPY.topic(topic.position, topic.total)}
-						</p>
-					</div>
-				{/if}
-				{#if countdown}
-					<span
-						class={[
-							'flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 font-mono text-body-sm font-medium tabular-nums',
-							remainingMs !== null && remainingMs < 120_000
-								? 'bg-warning-tint text-warning-text'
-								: 'bg-subtle text-ink'
-						]}
-						aria-label="{COPY.timeLeft}: {countdown}"
-					>
-						<Clock size={16} aria-hidden="true" />{countdown}
-					</span>
-				{/if}
-			{/if}
-		</div>
-	</header>
-
-	{#if ended}
-		<div class="flex flex-1 items-center overflow-y-auto px-4 py-8">
-			<SessionEnd failed={chat.finish_reason === 'failed'} />
-		</div>
-	{:else if chat.status === 'invited'}
-		<div class="flex-1 overflow-y-auto px-4 py-8">
-			<SessionIntro
-				{voice}
-				applicantName={data.session.applicant_name}
-				maxMinutes={data.session.max_minutes}
-				{streamReady}
-				{submitting}
-				{formError}
-				submit={startSubmit}
-			/>
-		</div>
-	{:else}
-		{#if reconnecting}
-			<div role="status" class="bg-wash px-4 py-2">
-				<p class="mx-auto flex max-w-[720px] items-center gap-2 text-body-sm text-muted">
-					<LoaderCircle
-						size={16}
-						aria-hidden="true"
-						class="text-brand-strong motion-safe:animate-spin"
-					/>
-					{COPY.reconnecting}
-				</p>
-			</div>
-		{/if}
-		{#if voice}
-			{#if chat.error?.retryable || chat.error || formError}
-				<div class="mx-auto flex w-full max-w-[640px] flex-col gap-2 px-4 pt-3">
-					{#if chat.error?.retryable}
-						<InlineError message={COPY.retryError} onretry={() => retryForm?.requestSubmit()} />
-					{:else if chat.error}
-						<InlineError message={COPY.fatalError} />
-					{/if}
-					{#if formError}<InlineError message={formError} />{/if}
-				</div>
-			{/if}
-			<form
-				bind:this={retryForm}
-				method="POST"
-				action="?/retry"
-				use:enhance={retrySubmit}
-				hidden
-			></form>
-			<p
-				class="mx-auto w-full max-w-[640px] px-4 pt-3 text-caption text-helper empty:hidden"
-				aria-live="polite"
-			>
-				{#if timeUp}{COPY.timeUp}{/if}
-			</p>
-			<VoiceTurn
-				{voice}
-				{question}
-				locked={inputLocked}
-				{reconnecting}
-				{typing}
-				bind:draft={chat.draft}
-				{entry}
-				{uploadUrl}
-				submit={messageSubmit}
-				bind:form={answerForm}
-				onended={() => invalidateAll()}
-			/>
-		{:else}
-			<section
-				bind:this={list}
-				onscroll={onLogScroll}
-				role="log"
-				aria-live="polite"
-				aria-label="Conversation"
-				class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6"
-			>
-				<div class="mx-auto flex min-h-full max-w-[720px] flex-col justify-end gap-3">
-					{#each chat.messages as message (message.id)}
-						{#if message.role !== 'system'}
-							<MessageBubble role={message.role} content={message.content} />
-						{/if}
-					{/each}
-					{#if chat.streaming}
-						<MessageBubble role="assistant" content={chat.streaming.text} streaming />
-					{:else if typing}
-						<TypingIndicator first={typing === 'first'} />
-					{/if}
-				</div>
-			</section>
-
-			<div
-				class="border-t border-line bg-card px-1.5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4"
-			>
-				<div class="mx-auto flex max-w-[720px] flex-col gap-2">
-					{#if chat.error?.retryable}
-						<InlineError message={COPY.retryError} onretry={() => retryForm?.requestSubmit()} />
-					{:else if chat.error}
-						<InlineError message={COPY.fatalError} />
-					{/if}
-					{#if formError}<InlineError message={formError} />{/if}
-					<form
-						bind:this={retryForm}
-						method="POST"
-						action="?/retry"
-						use:enhance={retrySubmit}
-						hidden
-					></form>
-					<p class="text-caption text-helper empty:hidden" aria-live="polite">
-						{#if timeUp}{COPY.timeUp}{/if}
-					</p>
-					<form bind:this={answerForm} method="POST" action="?/message" use:enhance={messageSubmit}>
-						<AnswerBox bind:value={chat.draft} locked={inputLocked} {reconnecting} {entry} />
-					</form>
-				</div>
-			</div>
-		{/if}
+{#snippet alerts()}
+	{#if chat.error?.retryable}
+		<InlineError message={COPY.retryError} onretry={() => retryForm?.requestSubmit()} />
+	{:else if chat.error}
+		<InlineError message={COPY.fatalError} />
 	{/if}
-</main>
+	{#if formError}<InlineError message={formError} />{/if}
+	<form
+		bind:this={retryForm}
+		method="POST"
+		action="?/retry"
+		use:enhance={retrySubmit}
+		hidden
+	></form>
+	<p class="text-body-sm text-helper empty:hidden" aria-live="polite">
+		{#if timeUp}{COPY.timeUp}{/if}
+	</p>
+{/snippet}
+
+<ApplyShell space={!ended && chat.status !== 'invited' ? 'chat' : 'interview'}>
+	{#if ended}
+		<SessionEnd reason={chat.finish_reason ?? 'completed'} jobTitle={data.session.job_title} />
+	{:else if chat.status === 'invited'}
+		<SessionIntro
+			{voice}
+			jobTitle={data.session.job_title}
+			applicantName={data.session.applicant_name}
+			maxMinutes={data.session.max_minutes}
+			{streamReady}
+			{submitting}
+			{formError}
+			submit={startSubmit}
+		/>
+	{:else}
+		<div class="interview-columns">
+			<!-- On a phone only the timer sticks, so its box must be the whole page. -->
+			<div class="min-w-0 max-lg:contents lg:sticky lg:top-[26px]">
+				<h1
+					class={[
+						'text-[18px] leading-[1.2] font-extrabold text-ink lg:leading-[1.08] lg:tracking-[-0.04em]',
+						data.session.job_title.length > LONG_TITLE
+							? 'lg:text-[27px]'
+							: 'lg:text-[clamp(38px,3.6vw,60px)]'
+					]}
+				>
+					{data.session.job_title}
+				</h1>
+				<div
+					class="flex flex-col gap-1 bg-swiss-canvas py-2 max-lg:sticky max-lg:top-0 max-lg:z-10 lg:mt-[22px] lg:gap-[22px] lg:py-0"
+				>
+					{#if countdown}
+						<div
+							data-testid="time-left"
+							class={[
+								'flex items-center justify-between gap-4 px-3.5 py-[9px] leading-none font-bold lg:px-6 lg:py-5',
+								lowTime ? 'bg-swiss-highlight text-ink' : 'bg-swiss-brand-strong text-swiss-card'
+							]}
+						>
+							<span class={lowTime ? undefined : 'text-swiss-highlight'}>{COPY.timeLeft}</span>
+							<span class="text-[24px] tracking-[-0.04em] tabular-nums lg:text-[48px]">
+								{countdown}
+							</span>
+						</div>
+					{/if}
+					{#if chat.current_topic}
+						<p class="text-body-sm lg:text-base">
+							{COPY.topic(chat.current_topic.position, chat.current_topic.total)}
+						</p>
+					{/if}
+					{#if reconnecting}
+						<p role="status" class="flex items-center gap-2 text-body-sm text-muted">
+							<LoaderCircle
+								size={16}
+								aria-hidden="true"
+								class="shrink-0 text-brand-strong motion-safe:animate-spin"
+							/>
+							{COPY.reconnecting}
+						</p>
+					{/if}
+				</div>
+			</div>
+
+			<div class="apply-stack relative min-w-0" {@attach followEnd}>
+				<div class="apply-sheet interview-sheet">
+					<h2 class="apply-subhead">{COPY.heading}</h2>
+					{#if voice}
+						<VoiceTurn
+							{voice}
+							{question}
+							locked={inputLocked}
+							{reconnecting}
+							{typing}
+							bind:draft={chat.draft}
+							{entry}
+							{uploadUrl}
+							submit={messageSubmit}
+							bind:form={answerForm}
+							onended={() => invalidateAll()}
+							{alerts}
+						/>
+					{:else}
+						<div
+							role="log"
+							aria-live="polite"
+							aria-label="Conversation"
+							class="flex flex-col gap-[18px] lg:gap-[22px]"
+						>
+							{#each chat.messages as message (message.id)}
+								{#if message.role !== 'system'}
+									<MessageBubble role={message.role} content={message.content} />
+								{/if}
+							{/each}
+							{#if chat.streaming}
+								<MessageBubble role="assistant" content={chat.streaming.text} streaming />
+							{:else if typing}
+								<TypingIndicator first={typing === 'first'} />
+							{/if}
+						</div>
+						{@render alerts()}
+						<form
+							bind:this={answerForm}
+							method="POST"
+							action="?/message"
+							use:enhance={messageSubmit}
+						>
+							<AnswerBox bind:value={chat.draft} locked={inputLocked} {reconnecting} {entry} />
+						</form>
+					{/if}
+				</div>
+			</div>
+		</div>
+	{/if}
+</ApplyShell>

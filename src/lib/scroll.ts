@@ -58,6 +58,44 @@ export function followHashLink(event: MouseEvent, options: ScrollOptions = {}): 
 	return true;
 }
 
+/**
+ * How far past the bottom edge the end may be and still count as "reading the newest". More than the
+ * Send row: focusing the answer field scrolls just that field into view, with Send still below it.
+ */
+const FOLLOW_SLACK_PX = 120;
+const FOLLOW_MARGIN_PX = 12;
+
+/**
+ * `{@attach followEnd}` on an element that grows, such as a conversation: keeps its end in view
+ * whenever it or the window (an opening keyboard) changes size, unless the reader scrolled up.
+ */
+export const followEnd: Attachment<HTMLElement> = (el) => {
+	let following = true;
+	const viewport = window.visualViewport;
+	const past = () => {
+		// The visual viewport is what the keyboard leaves free; when zoomed in it is just a detail.
+		const bottom =
+			viewport && viewport.scale === 1 ? viewport.offsetTop + viewport.height : window.innerHeight;
+		return el.getBoundingClientRect().bottom + FOLLOW_MARGIN_PX - bottom;
+	};
+	const onscroll = () => (following = past() < FOLLOW_SLACK_PX);
+	const follow = () => {
+		const top = past();
+		if (following && top > 0) window.scrollBy({ top, behavior: 'instant' });
+	};
+	const resized = new ResizeObserver(follow);
+	resized.observe(el);
+	window.addEventListener('scroll', onscroll, { passive: true });
+	window.addEventListener('resize', follow);
+	viewport?.addEventListener('resize', follow);
+	return () => {
+		resized.disconnect();
+		window.removeEventListener('scroll', onscroll);
+		window.removeEventListener('resize', follow);
+		viewport?.removeEventListener('resize', follow);
+	};
+};
+
 /** `{@attach hashLink({ focus: true, hash: true })}` on a same-page `#id` link. */
 export function hashLink(options: ScrollOptions = {}): Attachment<HTMLAnchorElement> {
 	return (link) => {

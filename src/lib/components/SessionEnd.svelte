@@ -1,60 +1,55 @@
 <script lang="ts">
-	import Check from '@lucide/svelte/icons/check';
 	import Mail from '@lucide/svelte/icons/mail';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import UserCheck from '@lucide/svelte/icons/user-check';
 	import X from '@lucide/svelte/icons/x';
+	import type { FinishReason } from '$lib/server/api/types';
 
-	type Props = { failed: boolean };
+	type Props = { reason: FinishReason; jobTitle: string };
 
-	let { failed }: Props = $props();
+	let { reason, jobTitle }: Props = $props();
 
 	const COPY = {
-		doneHeading: 'Thank you',
-		done: 'Your screening is complete. The recruiter will review it and get back to you.',
+		done: {
+			heading: 'Interview complete',
+			text: 'Your screening is complete. The recruiter will review it and get back to you.'
+		},
+		time_limit: {
+			heading: "Time's up",
+			text: 'The answers you gave so far were sent. The recruiter will review them and get back to you.'
+		},
+		failed: {
+			heading: 'We could not finish your screening',
+			text: 'Something went wrong on our side, not yours. The recruiter has been notified and will send you a new link.'
+		},
 		nextHeading: 'What happens next',
 		next: [
 			{ icon: UserCheck, text: "A person reads your answers. The AI doesn't make the decision." },
 			{ icon: Mail, text: 'The recruiter contacts you about the next step.' },
 			{ icon: X, text: 'You can close this page now.' }
-		],
-		failedHeading: 'We could not finish your screening',
-		failed:
-			'Something went wrong on our side, not yours. The recruiter has been notified and will send you a new link.'
+		]
 	};
+	const copy = $derived(reason === 'failed' || reason === 'time_limit' ? COPY[reason] : COPY.done);
 </script>
 
-<div
-	class="mx-auto flex w-full max-w-[480px] flex-col gap-4 rounded-panel border border-line bg-card p-6 shadow-panel sm:p-8"
->
-	{#if failed}
-		<span
-			aria-hidden="true"
-			class="flex size-8 items-center justify-center rounded-full bg-danger-tint text-danger-text"
-		>
-			<TriangleAlert size={18} />
-		</span>
-		<h2 class="text-heading-sm font-extrabold text-ink">{COPY.failedHeading}</h2>
-		<p role="status" class="text-base text-body">{COPY.failed}</p>
-	{:else}
-		<span
-			aria-hidden="true"
-			class="flex size-13 items-center justify-center rounded-full bg-success-tint text-success-text"
-		>
-			<Check size={26} strokeWidth={2.5} />
-		</span>
-		<h2 class="text-heading font-extrabold text-ink">{COPY.doneHeading}</h2>
-		<p role="status" class="text-base text-body">{COPY.done}</p>
-		<div class="flex flex-col gap-3 border-t border-line pt-4">
-			<h3 class="text-base font-bold text-ink">{COPY.nextHeading}</h3>
-			<ul class="flex flex-col gap-3">
-				{#each COPY.next as item (item.text)}
-					<li class="flex items-start gap-3 text-body-sm text-body">
-						<item.icon size={18} aria-hidden="true" class="mt-px shrink-0 text-brand-strong" />
-						{item.text}
-					</li>
-				{/each}
-			</ul>
+<div class="apply-columns">
+	<div class="min-w-0">
+		<h1 class="apply-hero">{copy.heading}</h1>
+		<p class="apply-lead mt-[18px] lg:mt-[22px]">{jobTitle}</p>
+		<p role="status" class="mt-[18px] max-w-[680px] leading-[1.45] lg:mt-[22px]">{copy.text}</p>
+	</div>
+	{#if reason !== 'failed'}
+		<div class="apply-stack relative min-w-0">
+			<div class="apply-sheet">
+				<h2 class="apply-subhead">{COPY.nextHeading}</h2>
+				<ul class="mt-[18px] list-none lg:mt-[22px]">
+					{#each COPY.next as item (item.text)}
+						<li class="flex items-start gap-3 border-t border-line py-3 leading-[1.45] last:pb-0">
+							<item.icon size={18} aria-hidden="true" class="mt-0.5 shrink-0 text-brand-strong" />
+							{item.text}
+						</li>
+					{/each}
+				</ul>
+			</div>
 		</div>
 	{/if}
 </div>
