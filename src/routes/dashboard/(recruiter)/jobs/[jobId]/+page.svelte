@@ -101,7 +101,7 @@
 			description={COPY.noMatchDescription}
 		>
 			{#snippet action()}
-				<Button href={allHref}>{COPY.showAll}</Button>
+				<Button variant="secondary" href={allHref}>{COPY.showAll}</Button>
 			{/snippet}
 		</EmptyState>
 	{:else}
@@ -165,13 +165,15 @@
 {/if}
 <details class="mt-3">
 	<summary
-		class="min-h-11 cursor-pointer py-2.5 font-bold focus-visible:outline-2 focus-visible:outline-swiss-focus"
+		class="min-h-11 cursor-pointer py-2.5 text-base font-bold focus-visible:outline-2 focus-visible:outline-swiss-focus"
 		>{COPY.about} · {criteria}</summary
 	>
 	<div
 		class="grid gap-6 border-t border-swiss-line py-5 [overflow-wrap:anywhere] lg:grid-cols-[minmax(0,1fr)_320px]"
 	>
-		<div class="min-w-0 text-body-sm"><Markdown source={data.job.description} /></div>
+		<div class="min-w-0 text-body-sm">
+			<Markdown class="swiss-markdown" source={data.job.description} />
+		</div>
 		<section aria-labelledby="rubric-title">
 			<h2 id="rubric-title" class="text-base font-bold text-swiss-ink">{COPY.rubric}</h2>
 			<ul class="mt-2">

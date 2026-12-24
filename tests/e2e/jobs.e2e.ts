@@ -65,10 +65,7 @@ test('create a job with an edited AI suggestion, then see it listed and on its a
 
 	await page.locator('#field-rubric-0-label').fill('Product thinking');
 	await expect(page.locator('#field-rubric-0-key')).toHaveValue('product_sense');
-	await page
-		.getByRole('radiogroup', { name: 'Weight for Product thinking' })
-		.getByRole('radio', { name: 'High' })
-		.click();
+	await page.locator('#field-rubric-0-weight').selectOption('3');
 	await page.getByRole('button', { name: 'Create job' }).click();
 
 	await expect(page).toHaveURL(/\/dashboard\/jobs\/[^/]+\?saved=created$/);
@@ -211,15 +208,13 @@ test('edit a job with applicants: the rubric is locked and the title change save
 });
 
 // The same selectors as the edit step in `integration.int.ts`, which only runs against Go in CI.
-test('closing a job through the Status radio shows Closed in the header', async ({
+test('closing a job through the Status select shows Closed in the header', async ({
 	page,
 	request
 }) => {
 	await setup(page, request, { count: 1 });
 	await page.goto(`/dashboard/jobs/${SEED_JOB_ID}/edit`);
-	const closed = page.getByRole('radio', { name: 'Closed' });
-	await closed.click();
-	await expect(closed).toBeChecked();
+	await page.getByRole('combobox', { name: 'Status' }).selectOption('closed');
 	await page.getByRole('button', { name: 'Save changes' }).click();
 
 	await expect(page).toHaveURL(`/dashboard/jobs/${SEED_JOB_ID}?saved=updated`);
@@ -338,4 +333,168 @@ test('the recruiter list pages do not overflow sideways at 390px', async ({ page
 	await page.context().clearCookies();
 	await page.goto('/dashboard/login');
 	expect(await overflow(), 'login').toBeLessThanOrEqual(0);
+});
+
+test('Swiss job details and filtered empty state colours', async ({ page, request }) => {
+	await setup(page, request, { count: 1 });
+	await page.goto(`/dashboard/jobs/${SEED_JOB_ID}?status=invited`);
+	const show = page.getByRole('link', { name: 'Show all applicants' });
+	await expect(show).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+	await expect(show).toHaveCSS('color', 'rgb(18, 18, 23)');
+	await expect(show).toHaveCSS('border-color', 'rgb(108, 108, 137)');
+	await expect(page.getByText('Try another status, or show everyone who applied.')).toHaveCSS(
+		'color',
+		'rgb(96, 96, 122)'
+	);
+	await expect(page.locator('summary')).toHaveCSS('font-size', '16px');
+	await page.locator('summary').click();
+	await expect(page.locator('.md p').first()).toHaveCSS('color', 'rgb(96, 96, 122)');
+});
+
+for (const [width, height] of [
+	[1440, 900],
+	[390, 844],
+	[320, 568],
+	[390, 400]
+]) {
+	test(`Swiss editor at ${width}x${height}`, async ({ page, request }) => {
+		await page.setViewportSize({ width, height });
+		await setup(page, request, { count: 1 });
+		for (const edit of [false, true]) {
+			await page.goto('/dashboard/jobs');
+			const gate = Promise.withResolvers<void>();
+			await page.route('**/' + (edit ? 'edit' : 'new') + '/__data.json*', async (route) => {
+				await gate.promise;
+				await route.continue();
+			});
+			const fits = async () =>
+				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+			try {
+				await page
+					.getByRole('link', { name: edit ? 'Edit Seeded Engineer' : 'Create', exact: true })
+					.press('Enter');
+				await expect(page.getByText('Loading job form')).toBeAttached();
+				await fits();
+				await expect(page.locator('main [class*="animate-pulse"]').first()).toHaveCSS(
+					'background-color',
+					'rgb(209, 209, 219)'
+				);
+			} finally {
+				gate.resolve();
+			}
+			const sheet = page.getByRole('region', { name: 'Job details' });
+			await expect(sheet).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+			expect(
+				await sheet.evaluate((el) => getComputedStyle(el, '::before').content !== 'none')
+			).toBe(width === 1440);
+			const save = page.getByRole('button', { name: edit ? 'Save changes' : 'Create job' });
+			const rect = async (selector: string) =>
+				page.locator(selector).evaluate((el) => el.getBoundingClientRect());
+			if (width === 1440) {
+				expect((await rect('#rubric-title')).left).toBeGreaterThan(
+					(await rect('#field-title')).right
+				);
+				expect((await rect('main button[type=submit]')).top).toBeLessThan(
+					(await rect('h1')).bottom
+				);
+				await expect(sheet).toHaveCSS('position', 'sticky');
+				await page.setViewportSize({ width, height: 400 });
+				await expect(sheet).not.toHaveCSS('position', 'sticky');
+				await page.setViewportSize({ width, height });
+			} else {
+				expect((await rect('main button[type=submit]')).bottom).toBeGreaterThan(height - 32);
+			}
+			const weights = page.locator('select[name$=".weight"]');
+			await expect(weights).toHaveCount(3);
+			expect(
+				await weights.evaluateAll((nodes) => nodes.map((node) => (node as HTMLSelectElement).value))
+			).toEqual(edit ? ['2', '3', '1'] : ['2', '2', '2']);
+			await expect(weights.first().locator('option')).toHaveText([
+				'Low ×1',
+				'Normal ×2',
+				'High ×3'
+			]);
+			expect((await rect('#field-rubric-0-weight')).width).toBeGreaterThanOrEqual(140);
+			await page.getByRole('button', { name: 'Add criterion' }).click();
+			await expect(weights.last()).toHaveValue('2');
+			await page.locator('#field-rubric-0-label').fill('W'.repeat(60));
+			await page.locator('#field-rubric-0-description').fill('W'.repeat(300));
+			await expect
+				.poll(() =>
+					page
+						.locator('#field-rubric-0-description')
+						.evaluate((el) => el.scrollHeight - el.clientHeight)
+				)
+				.toBeLessThanOrEqual(1);
+			await fits();
+			if (width < 600) {
+				const small = await page
+					.locator(
+						'main form :is(button,a,select,summary,input:not([type=checkbox]),textarea):visible'
+					)
+					.evaluateAll((nodes) =>
+						nodes
+							.filter(
+								(el) =>
+									el.getBoundingClientRect().height < 44 || el.getBoundingClientRect().width < 44
+							)
+							.map((el) => el.outerHTML)
+					);
+				expect(small).toEqual([]);
+				await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+				const bar = (await rect('main button[type=submit]')).top - 12;
+				expect((await rect('main ol + div button')).bottom).toBeLessThanOrEqual(bar);
+				await page.locator('#field-description').fill('');
+				await page.locator('#field-title').fill('A good title');
+				await page.getByRole('tab', { name: 'Preview' }).click();
+				await save.click();
+				await expect(page.locator('#field-description')).toBeFocused();
+				expect((await rect('#field-description-error')).bottom).toBeLessThanOrEqual(bar);
+				await page.keyboard.press('Tab');
+				await expect(page.locator('select[name=status]')).toHaveCSS('outline-width', '2px');
+				expect((await rect('select[name=status]')).bottom).toBeLessThanOrEqual(bar);
+			}
+		}
+	});
+}
+
+test('a failed suggestion and a racing job limit keep the entire draft', async ({
+	page,
+	request
+}) => {
+	await page.setViewportSize({ width: 390, height: 400 });
+	await setup(page, request, { count: 1 });
+	await newJob(page);
+	const suggest = page.getByRole('button', { name: 'Suggest with AI' });
+	await suggest.click();
+	await expect(page.locator('#field-rubric-0-label')).toHaveValue('Product sense');
+	await page.locator('#field-rubric-0-label').fill('My criterion');
+	await page.locator('#field-rubric-1-weight').selectOption('1');
+	await page.locator('#field-status').selectOption('closed');
+	await page.getByRole('checkbox').check();
+	const draft = () =>
+		page
+			.locator('main form')
+			.evaluate((el) => Array.from(new FormData(el as HTMLFormElement).entries()));
+	const before = await draft();
+	const gate = Promise.withResolvers<void>();
+	await page.route('**/jobs/rubric-suggestion', async (route) => {
+		await gate.promise;
+		await route.abort();
+	});
+	try {
+		await suggest.click();
+		await page.getByRole('button', { name: 'Replace', exact: true }).click();
+		await expect(page.getByRole('button', { name: 'Suggesting…' })).toBeDisabled();
+	} finally {
+		gate.resolve();
+	}
+	await expect(page.getByRole('alert')).toContainText("The suggestion didn't come through");
+	await expect(page.getByRole('alert')).toBeFocused();
+	expect(await draft()).toEqual(before);
+	await request.post(`${FAKE_API}/__jobs`, { data: { count: 20 } });
+	await page.getByRole('button', { name: 'Create job' }).click();
+	await expect(page.locator('#form-error')).toContainText('limit of 20 jobs');
+	await expect(page.locator('#form-error')).toBeFocused();
+	expect(await draft()).toEqual(before);
 });

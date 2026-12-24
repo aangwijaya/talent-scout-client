@@ -40,5 +40,5 @@ const jobDate = new Intl.DateTimeFormat('en-GB', {
 	timeZone: 'UTC'
 });
 export function formatJobDate(iso: string): string {
-	return jobDate.format(new Date(iso));
+	return jobDate.format(new Date(iso)).replace('Sept ', 'Sep ');
 }

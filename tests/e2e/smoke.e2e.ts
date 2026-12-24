@@ -1138,6 +1138,13 @@ test.describe('Swiss Paper recruiter', () => {
 				await job.press('Enter');
 				await expect(page.getByText('Loading applicants')).toBeAttached();
 				await capture('loading');
+				expect(
+					await page
+						.locator('main [class*="animate-pulse"]')
+						.evaluateAll((nodes) => [
+							...new Set(nodes.map((el) => getComputedStyle(el).backgroundColor))
+						])
+				).toEqual(['rgb(209, 209, 219)']);
 				await expectNoHorizontalScroll(page);
 				const placeholders = page.locator('main .skeleton-select:visible');
 				await expect(placeholders).toHaveCount(phone ? 2 : 0);

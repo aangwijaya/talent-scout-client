@@ -222,10 +222,8 @@ test('the recruiter creates a job, then edits its title and status', async ({ pa
 		await page.goto(`/dashboard/jobs/${jobId}/edit`);
 		await expect(page.locator('#field-title')).toHaveValue(title);
 		await page.locator('#field-title').fill(editedTitle);
-		// Status is a radio SegmentedControl (`button role="radio"`), mirrored into a hidden input.
-		const closed = page.getByRole('radio', { name: 'Closed' });
-		await closed.click();
-		await expect(closed).toBeChecked();
+
+		await page.getByRole('combobox', { name: 'Status' }).selectOption('closed');
 		await page.getByRole('button', { name: 'Save changes' }).click();
 
 		await expect(page).toHaveURL(`/dashboard/jobs/${jobId}?saved=updated`);

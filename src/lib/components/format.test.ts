@@ -19,6 +19,7 @@ describe('formatScore', () => {
 describe('formatDate', () => {
 	it('uses day first only on the recruiter lists', () => {
 		const iso = '2026-12-18T23:30:00Z';
+		expect(formatJobDate('2026-09-18T12:00:00Z')).toBe('18 Sep 2026');
 		expect(formatJobDate(iso)).toBe('18 Dec 2026');
 		expect(formatDate(iso)).toBe('Dec 18, 2026');
 	});
