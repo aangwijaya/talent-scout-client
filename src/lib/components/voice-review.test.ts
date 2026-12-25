@@ -37,6 +37,14 @@ describe('answerMode', () => {
 		expect(answerMode(message)).toEqual({ kind: 'spoken', caption: 'English' });
 	});
 
+	it('labels an answer with a recording but no entry as spoken', () => {
+		const message = {
+			...base,
+			audio: { duration_ms: 42_400, language: 'en', status: 'available' as const }
+		};
+		expect(answerMode(message)).toEqual({ kind: 'spoken', caption: 'English' });
+	});
+
 	it.each([
 		['chose_text', 'Chose to type'],
 		['declined_recording', 'Declined recording'],

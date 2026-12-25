@@ -222,6 +222,7 @@
 .job-editor,
 .applicant,
 .review,
+.run,
 .swiss-markdown {
 	--color-ink: var(--color-swiss-ink);
 	--color-body: var(--color-swiss-body);
@@ -245,7 +246,7 @@
 .job-editor {
 	--color-danger-text: var(--color-swiss-danger-on-blush);
 }
-:is(.job-editor, .applicant, .review) :focus-visible {
+:is(.job-editor, .applicant, .review, .run) :focus-visible {
 	outline: 2px solid var(--color-swiss-focus);
 	outline-offset: 2px;
 	box-shadow: none;
@@ -300,14 +301,15 @@
 	@apply scroll-mt-56 lg:scroll-mt-6;
 }
 
-/* The recruiter's review of one application. */
-.review {
+/* The recruiter's review of one application, and the replay of its run. */
+.review,
+.run {
 	--radius-card: 0px;
 	--color-success-text: var(--color-swiss-success-text);
 	--color-success-tint: var(--color-swiss-card);
 	--color-warning-tint: var(--color-swiss-card);
 }
-.review [data-notice] {
+:is(.review, .run) [data-notice] {
 	border: 1px solid var(--color-swiss-line);
 }
 /* On ink the violet outline would not show. */

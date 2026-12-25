@@ -5,7 +5,6 @@
 	import { afterNavigate } from '$app/navigation';
 	import Logo from './Logo.svelte';
 
-	let { compact = false }: { compact?: boolean } = $props();
 	let open = $state(false);
 	let nav: HTMLElement;
 	let trigger: HTMLButtonElement;
@@ -28,10 +27,7 @@
 	<nav
 		bind:this={nav}
 		aria-label="Recruiter"
-		class={[
-			'relative mx-auto flex w-[90%] max-w-[1320px] items-center gap-[30px] sm:w-[89%]',
-			compact ? 'h-[55px]' : 'h-[60px] sm:h-[74px]'
-		]}
+		class="relative mx-auto flex h-[60px] w-[90%] max-w-[1320px] items-center gap-[30px] sm:h-[74px] sm:w-[89%]"
 	>
 		<a class={link} aria-label="Talent Scout, jobs" href={resolve('/dashboard/(recruiter)/jobs')}
 			><Logo /></a

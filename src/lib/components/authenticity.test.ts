@@ -77,6 +77,15 @@ describe('entryLine', () => {
 		expect(summary(answer('spoken'), answer('spoken'))).toBe(
 			'The spoken answers fit a live conversation.'
 		);
+		const recorded = {
+			role: 'applicant',
+			entry: null,
+			audio: { duration_ms: 9_000, language: 'en', status: 'available' }
+		} as RecruiterMessage;
+		expect(summary(recorded)).toBe('The spoken answers fit a live conversation.');
+		expect(summary(recorded, answer('typed'))).toBe(
+			'The typed and spoken answers fit a live conversation.'
+		);
 		expect(summary(answer('spoken'), answer('typed'))).toBe(
 			'The typed and spoken answers fit a live conversation.'
 		);

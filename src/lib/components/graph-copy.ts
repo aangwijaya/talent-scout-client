@@ -1,6 +1,5 @@
 import type { RunEvent } from '$lib/events';
 import type { NodeId } from '$lib/server/api/types';
-import { CANVAS_WIDTH } from './graph-layout';
 
 /** The plain step names used everywhere on the graph run page (nodes, detail, events, announcer). */
 export const PLAIN_NAMES: Record<NodeId, string> = {
@@ -37,13 +36,6 @@ export const TAG_LABELS: Record<StepKind, string> = {
 	human: 'Your step'
 };
 
-/** Tag colors (DESIGN.md §3 Graph node): fill + border + text for the node tag, text only in lists. */
-export const TAG_STYLES: Record<StepKind, { tag: string; text: string }> = {
-	ai: { tag: 'bg-ai-tint border-ai text-ai-text', text: 'text-ai-text' },
-	code: { tag: 'bg-card border-line-strong text-muted', text: 'text-muted' },
-	human: { tag: 'bg-wash border-brand-strong text-brand-strong', text: 'text-brand-strong' }
-};
-
 export const NODE_DESCRIPTIONS: Record<NodeId, string> = {
 	planner:
 		'Turns the job description, criteria and CV into 3–5 interview topics with a first question each.',
@@ -58,7 +50,7 @@ export const NODE_DESCRIPTIONS: Record<NodeId, string> = {
 	recruiter_gate: 'You decide here: shortlist or reject, on the application review page.'
 };
 
-/** The run order of the phone Steps list. */
+/** The run order, which also numbers the steps. */
 export const RUN_ORDER: readonly NodeId[] = [
 	'planner',
 	'plan_check',
@@ -78,9 +70,6 @@ export const edgeLabelWords = (label: string) =>
 		.split(' · ')
 		.map((part) => part.replaceAll('_', ' ').replace('follow up', 'follow-up'))
 		.join(' or ');
-
-/** The graph scales down to fit its column, never above 100%. */
-export const graphScale = (width: number) => Math.min(1, width / CANVAS_WIDTH);
 
 export type EventLine = { sentence: string; detail: string | null; raw: string };
 

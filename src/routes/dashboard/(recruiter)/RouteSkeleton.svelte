@@ -112,19 +112,12 @@
 				<span class={[bar, 'h-11 flex-1']}></span><span class={[bar, 'h-11 flex-[2]']}></span>
 			</div>
 		{:else}
-			<div class="flex flex-col gap-2">
+			<div class="flex flex-col gap-3">
 				<span class={[bar, 'h-4 w-40']}></span>
-				<span class={[bar, 'h-7 w-56 max-w-full']}></span>
+				<span class={[bar, 'h-10 w-56 max-w-full']}></span>
 				<span class={[bar, 'h-4 w-72 max-w-full']}></span>
 			</div>
-			<div class="flex flex-col gap-4 lg:flex-row">
-				<span class={[box, 'h-[480px] flex-1']}></span>
-				<div class="flex flex-col gap-3 lg:w-80">
-					{#each [1, 2, 3, 4] as row (row)}
-						<span class={[bar, 'h-4']}></span>
-					{/each}
-				</div>
-			</div>
+			<span class="block h-[560px] bg-obsidian max-sm:-mx-[5.5556%] sm:max-lg:-mx-[6.1798%]"></span>
 		{/if}
 	</div>
 {/if}

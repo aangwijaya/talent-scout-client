@@ -1,6 +1,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import { NODE_DESCRIPTIONS, PLAIN_NAMES } from '$lib/components/graph-copy';
+import { NODE_DESCRIPTIONS } from '$lib/components/graph-copy';
 import { MOCK_RUN_ID, mockRunEvents } from '$lib/mock';
 import { graphRunSnapshot } from '$lib/server/api/fixtures';
 import type { NodeId } from '$lib/server/api/types';
@@ -14,13 +14,12 @@ if (!snapshot) throw new Error('fixture');
 const run = reduceRun(initialRunState(snapshot), mockRunEvents[MOCK_RUN_ID] ?? []);
 const detail = (id: NodeId) =>
 	render(NodeDetail, {
-		props: { node: run.nodes[id], pinned: false, applicationId: null, onfollow: () => {} }
+		props: { node: run.nodes[id], applicationId: null }
 	}).body;
 
 describe('NodeDetail', () => {
-	it('shows the plain name, the description and the mono "id · type · model" line', () => {
+	it('shows the description and the mono "id · type · model" line', () => {
 		const body = detail('interviewer');
-		expect(body).toContain(PLAIN_NAMES.interviewer);
 		expect(body).toContain(NODE_DESCRIPTIONS.interviewer);
 		expect(body).toMatch(/<p class="font-mono[^"]*">interviewer · worker · [^<—]+<\/p>/);
 	});
@@ -29,7 +28,6 @@ describe('NodeDetail', () => {
 		const body = detail('plan_check');
 		expect(body).toMatch(/plan_check · code · no model/);
 		expect(body).toContain(NODE_DESCRIPTIONS.plan_check);
-		expect(body).toContain('Select a step to pin it here.');
 		expect(body.replace(/<[^>]*>/g, '')).not.toMatch(/\bnode\b/i);
 	});
 
@@ -51,9 +49,7 @@ describe('NodeDetail', () => {
 						attempt,
 						maxAttempts: max
 					},
-					pinned: false,
-					applicationId: null,
-					onfollow: () => {}
+					applicationId: null
 				}
 			})
 				.body.replace(/<[^>]*>/g, '')

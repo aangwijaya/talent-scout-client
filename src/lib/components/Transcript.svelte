@@ -13,7 +13,7 @@
 		highlight,
 		speakerLabel
 	} from './review';
-	import { answerMode } from './voice-review';
+	import { answerMode, isSpoken } from './voice-review';
 
 	type Props = {
 		messages: readonly RecruiterMessage[];
@@ -83,7 +83,7 @@
 			{@const speaker = speakerLabel(message, applicantName)}
 			{@const isPointed = pointed?.messageId === message.id}
 			{#if message.role === 'applicant'}
-				{@const spoken = message.entry?.mode === 'spoken'}
+				{@const spoken = isSpoken(message)}
 				{@const line = spoken ? null : entryLine(message.entry)}
 				<div class="flex w-[94%] flex-col items-end gap-1.5 self-end lg:w-[88%]">
 					<p class={[BY_LINE, 'justify-end']}>
