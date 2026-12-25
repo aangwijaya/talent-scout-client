@@ -8,8 +8,7 @@ import {
 	PLAIN_NAMES,
 	TAG_LABELS,
 	edgeLabelWords,
-	eventLines,
-	graphScale
+	eventLines
 } from './graph-copy';
 
 const base = { run_id: 'r', ts: '2026-12-02T09:14:00Z', attempt: 1 } as const;
@@ -46,15 +45,6 @@ describe('plain step names', () => {
 		expect(edgeLabelWords('follow_up · next_topic')).toBe('follow-up or next topic');
 		expect(edgeLabelWords('next_topic')).toBe('next topic');
 		expect(edgeLabelWords('retry')).toBe('retry');
-	});
-});
-
-describe('graphScale', () => {
-	it('is min(1, width / 1072)', () => {
-		expect(graphScale(2000)).toBe(1);
-		expect(graphScale(1072)).toBe(1);
-		expect(graphScale(536)).toBe(0.5);
-		expect(graphScale(0)).toBe(0);
 	});
 });
 

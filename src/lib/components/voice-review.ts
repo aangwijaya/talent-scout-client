@@ -1,5 +1,4 @@
 // Copy and display rules for how each answer was given and the advisory Spoken English card.
-import { formatClock } from '$lib/voice/answer';
 import type {
 	ApplicationDetail,
 	FallbackReason,
@@ -25,17 +24,20 @@ export const FLUENCY_ADVISORY =
 export const FLUENCY_UNAVAILABLE =
 	"The spoken English check didn't finish for this interview. The scores are unaffected.";
 
+/** An answer with a recording but no recorded mode was spoken too. */
+export const isSpoken = ({ entry, audio }: RecruiterMessage) =>
+	entry?.mode ? entry.mode === 'spoken' : Boolean(audio);
+
 export type AnswerMode = { kind: 'spoken' | 'typed'; caption: string };
 
-/** The mode chip of an applicant answer; `null` in a text session, where answers have no mode. */
-export function answerMode({ role, entry, audio }: RecruiterMessage): AnswerMode | null {
-	if (role !== 'applicant' || !entry?.mode) return null;
-	if (entry.mode === 'spoken') {
-		return {
-			kind: 'spoken',
-			caption: audio ? `${formatClock(audio.duration_ms)} · ${audio.language}` : ''
-		};
+/** How an applicant answered; `null` in a text session, where answers have no mode. */
+export function answerMode(message: RecruiterMessage): AnswerMode | null {
+	const { role, entry, audio } = message;
+	if (role !== 'applicant') return null;
+	if (isSpoken(message)) {
+		return { kind: 'spoken', caption: audio ? languageName(audio.language) : '' };
 	}
+	if (!entry?.mode) return null;
 	return {
 		kind: 'typed',
 		caption: entry.fallback_reason ? FALLBACK_LABELS[entry.fallback_reason] : ''

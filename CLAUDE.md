@@ -14,7 +14,7 @@ Talent Scout: recruiter-side AI screening. Applicant applies → gets a session 
 7. The GitHub issue being worked on (`gh issue view <n>`) — the source of the task
 
 ## Stack
-SvelteKit 3 (Svelte 5, runes; Kit 3 removed `$lib`, so it is kept through `alias` in `vite.config.ts`) + strict TypeScript, **server-side (BFF) on `@sveltejs/adapter-vercel`** (SSR on, no `vercel.json` rewrite; design in `docs/SERVER-SIDE.md`). The browser talks only to the SvelteKit server; `+page.server.ts` loads/actions and `+server.ts` endpoints call the Go API through `src/lib/server/api`. Exception: SSE `EventSource` connects straight to Go (short-lived `sse_token` for recruiter runs, path token for applicant sessions). Tailwind CSS. Graph: `@xyflow/svelte`. API types: `openapi-typescript` from the server's `openapi.yaml` (copied to `src/lib/server/api/openapi.yaml`). Validation: small hand-written guards (zod is not installed; adding it is a dependency decision). Tests: `svelte-check`, Vitest (server modules), Playwright. Package manager: pnpm. Deploy: **Vercel Hobby** (Functions: max 300 s, request/response body 4.5 MB — never proxy SSE through a function; the 2 MB CV fits), default domain `talentscout-id.vercel.app`. Verify on the Day 1 preview that `/apply/x`, `/s/x`, `/dashboard/jobs` render server-side.
+SvelteKit 3 (Svelte 5, runes; Kit 3 removed `$lib`, so it is kept through `alias` in `vite.config.ts`) + strict TypeScript, **server-side (BFF) on `@sveltejs/adapter-vercel`** (SSR on, no `vercel.json` rewrite; design in `docs/SERVER-SIDE.md`). The browser talks only to the SvelteKit server; `+page.server.ts` loads/actions and `+server.ts` endpoints call the Go API through `src/lib/server/api`. Exception: SSE `EventSource` connects straight to Go (short-lived `sse_token` for recruiter runs, path token for applicant sessions). Tailwind CSS. Graph: own SVG drawing in `GraphView.svelte`. API types: `openapi-typescript` from the server's `openapi.yaml` (copied to `src/lib/server/api/openapi.yaml`). Validation: small hand-written guards (zod is not installed; adding it is a dependency decision). Tests: `svelte-check`, Vitest (server modules), Playwright. Package manager: pnpm. Deploy: **Vercel Hobby** (Functions: max 300 s, request/response body 4.5 MB — never proxy SSE through a function; the 2 MB CV fits), default domain `talentscout-id.vercel.app`. Verify on the Day 1 preview that `/apply/x`, `/s/x`, `/dashboard/jobs` render server-side.
 
 **One app, routed by path:** the recruiter at `/dashboard/...`, the applicant apply form at `/apply/[jobId]`, the AI session link from the email at `/s/[token]` (`${PUBLIC_APP_URL}/s/<token>`). Vercel's free subdomain is single-level (`apply.talentscout-id.vercel.app` is not possible); if a custom domain comes later, `apply.` just points to the same project — no routing changes.
 
@@ -57,7 +57,7 @@ talent-scout-client/
 │               ├── applications/[applicationId]/  # review + decision/resend-invite actions; cv/+server.ts streams the CV
 │               └── runs/[runId]/   # live graph view; load mints sse_token; sse-token/+server.ts (POST) for reconnects
 ├── tests/e2e/                      # 1 Playwright smoke (mock): apply → chat → review
-├── DESIGN.md                       # design system v2 "Harbor" (palette, Figtree, components, layouts)
+├── DESIGN.md                       # design system v3 "Swiss Paper" (palette, Figtree, components, layouts)
 ├── docs/                           # PRD, API, EVENTS (identical to the server), LESSONS
 │   └── design-refs/                # style references: cord-DESIGN.source.md (v2), relate-* (v1 history)
 ├── .claude/skills/                 # issue-workflow, new-page-with-mock, use-design-tokens + review/CI: verify-this, deslop, thermo-nuclear-review, thermo-nuclear-code-quality-review, loop-on-ci, fix-ci, get-pr-comments + design: impeccable
@@ -130,7 +130,7 @@ Work is scheduled by the control plane in `aangwijaya/talent-scout` (`WORKFLOW.m
 ## Impeccable (design skill)
 `.claude/skills/impeccable/` (pinned v4.8.0, manual copy, no hook, no subagents). Project config: `.impeccable/config.json` (telemetry off; detector ignores `overused-font` for the brand font).
 - **Allowed:** `audit` (report-only), `polish` (final pass on the PR's own page, existing `DESIGN.md` tokens only), `harden`, `clarify`. `critique` is optional, once per major screen (dashboard, review page, graph view, chat), not on every PR.
-- **`DESIGN.md` is authoritative and wins** over any impeccable suggestion (Harbor tokens, Figtree, light mode, AA text partners for every status color).
+- **`DESIGN.md` is authoritative and wins** over any impeccable suggestion (Swiss Paper tokens, Figtree, light mode, AA text partners for every status color).
 - **Never run:** `document`, `extract`, `init`, redesign, `shape`, `bolder`, `colorize`, `delight`, `overdrive`, `animate`, `typeset`, `live`, `generate`.
 - No dark mode. No new fonts. Don't install the impeccable hook, don't run `npx impeccable install`, don't edit `DESIGN.md` through impeccable.
 - If the launcher (`scripts/impeccable context`) is unavailable or would download its binary, skip it and read `DESIGN.md` directly.

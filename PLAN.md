@@ -22,7 +22,7 @@ Built by Claude. References: `CLAUDE.md`, `DESIGN.md`, `docs/*`; rules are in `C
 
 ## Day 3 — Review & Live Graph (mock)
 - [ ] `/dashboard/applications/[applicationId]`: transcript, ScoreCard, EvidenceQuote, `needs_manual`, cost, decision, **Get invite link** (copy `invite_url`)
-- [ ] `/dashboard/runs/[runId]`: `@xyflow/svelte` 8 nodes, `edge.traversed`, `loop.retry` badge, timeline; replay `run-events.json` (EVENTS.md §6)
+- [ ] `/dashboard/runs/[runId]`: 8 nodes, `edge.traversed`, `loop.retry` badge, timeline; replay `run-events.json` (EVENTS.md §6)
 - [ ] 1 Playwright smoke (mock): apply → chat → review
 - **Done:** smoke green; scorer retry clearly visible
 

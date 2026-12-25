@@ -19,6 +19,10 @@ describe('app.html', () => {
 		expect(viewport).not.toMatch(/user-scalable|maximum-scale/);
 	});
 
+	it('runs no script of its own', () => {
+		expect(html).not.toContain('<script');
+	});
+
 	it('sets the browser theme colour to the canvas token', () => {
 		expect(html).toContain(`<meta name="theme-color" content="${themeToken('color-canvas')}"`);
 	});

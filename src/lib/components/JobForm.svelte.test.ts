@@ -40,6 +40,15 @@ afterEach(() => {
 });
 
 function setup(initial: JobValues, extra: Record<string, unknown> = {}) {
+	vi.stubGlobal(
+		'ResizeObserver',
+		class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		}
+	);
+	Element.prototype.scrollIntoView = vi.fn();
 	instance = mount(JobForm, {
 		target: document.body,
 		props: { mode: 'create', cancelHref: '/dashboard/jobs', initial, ...extra }
@@ -63,14 +72,18 @@ const type = (input: HTMLInputElement, value: string) => {
 };
 
 describe('JobForm rubric rows', () => {
-	it('maps the Low / Normal / High weight radios to 1 / 2 / 3 in the submitted form', () => {
+	it('maps the Low / Normal / High weight options to 1 / 2 / 3 in the submitted form', () => {
 		const { form, field } = setup(values());
-		const group = form.querySelector('[role="radiogroup"][aria-label="Weight for System design"]')!;
-		const radios = [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-		expect(radios.map((r) => r.textContent?.trim())).toEqual(['Low', 'Normal', 'High']);
+		const select = form.querySelector<HTMLSelectElement>('#field-rubric-0-weight')!;
+		expect([...select.options].map((o) => o.textContent)).toEqual([
+			'Low ×1',
+			'Normal ×2',
+			'High ×3'
+		]);
 		expect(field('rubric[0].weight')).toBe('2');
 		for (const [i, expected] of ['1', '2', '3'].entries()) {
-			radios[i].click();
+			select.selectedIndex = i;
+			select.dispatchEvent(new Event('change', { bubbles: true }));
 			flushSync();
 			expect(field('rubric[0].weight')).toBe(expected);
 		}
@@ -119,6 +132,20 @@ describe('JobForm rubric rows', () => {
 		expect(button('Remove Communication')).toBeUndefined();
 		expect(button('Add criterion')).toBeUndefined();
 		expect(form.textContent).toContain('Locked: 2 applicants were scored');
+	});
+
+	it('makes every field of a locked criterion read-only, the description too', () => {
+		const { form } = setup(values(), { mode: 'edit', locked: true, applicantCount: 2 });
+		for (const name of ['label', 'description', 'key']) {
+			const fields = form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+				`[name^="rubric["][name$=".${name}"]`
+			);
+			expect(
+				[...fields].map((field) => field.readOnly),
+				name
+			).toEqual([true, true, true]);
+		}
+		expect(form.querySelector('select[name$=".weight"]')).toBeNull();
 	});
 });
 
@@ -175,25 +202,20 @@ describe('JobForm Suggest with AI over existing criteria', () => {
 
 describe('JobForm weight errors', () => {
 	const submit = () => captured.submit as SubmitFunction;
-	const weightRadios = (form: HTMLFormElement, name: string) => [
-		...form.querySelectorAll<HTMLButtonElement>(
-			`[role="radiogroup"][aria-label="Weight for ${name}"] [role="radio"]`
-		)
-	];
 
-	it('focuses the first weight segment when a weight fails client validation', async () => {
+	it('focuses the weight select when a weight fails client validation', async () => {
 		const rubric = criteria.map((c, i) => (i === 1 ? { ...c, weight: 5 } : c));
 		const { form } = setup(values(rubric));
 		const cancel = vi.fn();
 		await submit()({ cancel } as never);
 		await vi.waitFor(() =>
-			expect(document.activeElement).toBe(weightRadios(form, 'Communication')[0])
+			expect(document.activeElement).toBe(form.querySelector('#field-rubric-1-weight'))
 		);
 		expect(cancel).toHaveBeenCalledOnce();
 		expect(form.textContent).toContain('Pick a weight of ×1, ×2 or ×3.');
 	});
 
-	it('focuses the selected weight segment of the criterion the server rejected', async () => {
+	it('focuses the weight select of the criterion the server rejected', async () => {
 		const { form } = setup(values());
 		const after = (await submit()({ cancel: vi.fn() } as never)) as (
 			opts: unknown
@@ -205,7 +227,7 @@ describe('JobForm weight errors', () => {
 				data: { errors: { 'rubric[2].weight': 'Bad weight.' } }
 			}
 		});
-		expect(document.activeElement).toBe(weightRadios(form, 'Ownership')[1]);
+		expect(document.activeElement).toBe(form.querySelector('#field-rubric-2-weight'));
 	});
 });
 
@@ -219,15 +241,29 @@ async function failWith(errors: Record<string, string>) {
 }
 
 describe('JobForm status error', () => {
-	it('focuses the selected Status segment and describes the group with the error', async () => {
+	const described = (el: Element) =>
+		(el.getAttribute('aria-describedby') ?? '')
+			.split(' ')
+			.map((id) => document.getElementById(id)?.textContent?.trim());
+
+	it('focuses the Status select and announces its hint and its error', async () => {
 		const { form } = setup(values());
+		const selected = form.querySelector('select[name=status]')!;
+		const [hint] = described(selected);
+		expect(hint).toBeTruthy();
 		await failWith({ status: 'Pick open or closed.' });
-		const group = form.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Status"]')!;
-		const selected = group.querySelector<HTMLButtonElement>('[aria-checked="true"]')!;
 		expect(document.activeElement).toBe(selected);
-		expect(selected.hasAttribute('data-invalid')).toBe(true);
-		const error = document.getElementById(group.getAttribute('aria-describedby') ?? '');
-		expect(error?.textContent).toContain('Pick open or closed.');
+		expect(selected.getAttribute('aria-invalid')).toBe('true');
+		expect(described(selected)).toEqual([hint, 'Pick open or closed.']);
+	});
+
+	it('announces the Weight hint and its error together', async () => {
+		const { form } = setup(values());
+		const weight = form.querySelector('#field-rubric-1-weight')!;
+		const [hint] = described(weight);
+		expect(hint).toBeTruthy();
+		await failWith({ 'rubric[1].weight': 'Bad weight.' });
+		expect(described(weight)).toEqual([hint, 'Bad weight.']);
 	});
 });
 

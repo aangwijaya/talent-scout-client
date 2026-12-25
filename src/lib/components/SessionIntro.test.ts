@@ -26,6 +26,7 @@ const VOICE: VoiceSession = {
 function intro(voice: VoiceSession | null) {
 	const props = {
 		voice,
+		jobTitle: 'Seeded Engineer',
 		applicantName: 'Rani',
 		maxMinutes: 15,
 		streamReady: true,
@@ -50,6 +51,7 @@ describe('SessionIntro', () => {
 			expect(voice.body).toContain(`lucide-${icon}`);
 		}
 		expect(text.body).toContain('Before you start');
+		expect(text.body).toContain('Seeded Engineer');
 	});
 
 	it('shows the FR-16 consent and the FR-15 note word for word in voice mode only', () => {

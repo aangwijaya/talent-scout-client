@@ -1,32 +1,23 @@
-// Fixed three-row layout of the run graph (DESIGN.md §4): every node is 200×64 at 100% zoom on a
-// 1072×592 canvas. Edge paths are fixed too, so loops never cross or hide behind a node.
-import Check from '@lucide/svelte/icons/check';
-import Circle from '@lucide/svelte/icons/circle';
-import Loader from '@lucide/svelte/icons/loader';
-import Minus from '@lucide/svelte/icons/minus';
-import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-import UserCheck from '@lucide/svelte/icons/user-check';
-import X from '@lucide/svelte/icons/x';
-import type { Component } from 'svelte';
+// The run graph's fixed drawing (DESIGN.md §4): stations and lines on a 1240×725 canvas, so loops
+// never cross a step's name and the bottom right stays free for the detail sheet.
 import type { NodeId, NodeType } from '$lib/server/api/types';
 import type { NodeState, NodeVisual } from '$lib/stores/graph';
 
-export const NODE_WIDTH = 200;
-export const NODE_HEIGHT = 64;
-export const CANVAS_WIDTH = 1072;
-export const CANVAS_HEIGHT = 592;
+export const CANVAS_WIDTH = 1240;
+export const CANVAS_HEIGHT = 725;
 
+/** The centre of each station. */
 export const NODE_POSITIONS: Record<NodeId, { x: number; y: number }> = {
-	planner: { x: 40, y: 96 },
-	plan_check: { x: 304, y: 96 },
-	interviewer: { x: 568, y: 96 },
-	judge: { x: 832, y: 96 },
-	guard: { x: 832, y: 288 },
-	scorer: { x: 568, y: 288 },
-	evidence_check: { x: 304, y: 288 },
-	authenticity: { x: 40, y: 288 },
-	fluency: { x: 40, y: 480 },
-	recruiter_gate: { x: 304, y: 480 }
+	planner: { x: 120, y: 110 },
+	plan_check: { x: 450, y: 110 },
+	interviewer: { x: 780, y: 110 },
+	judge: { x: 1110, y: 110 },
+	guard: { x: 1110, y: 360 },
+	scorer: { x: 780, y: 360 },
+	evidence_check: { x: 450, y: 360 },
+	authenticity: { x: 120, y: 360 },
+	fluency: { x: 120, y: 595 },
+	recruiter_gate: { x: 450, y: 595 }
 };
 
 export const NODE_TYPE_LABELS: Record<NodeType, string> = {
@@ -46,30 +37,6 @@ export const VISUAL_LABELS: Record<Exclude<NodeVisual, 'retry'>, string> = {
 	gate: 'Your review'
 };
 
-/** DESIGN.md §2.2: node box and status text per visual state. */
-export const VISUAL_STYLES: Record<NodeVisual, { box: string; text: string }> = {
-	idle: { box: 'border border-line bg-card', text: 'text-helper' },
-	running: { box: 'border-2 border-brand-strong bg-wash shadow-glow', text: 'text-brand-strong' },
-	passed: { box: 'border border-success bg-success-tint', text: 'text-success-text' },
-	failed: { box: 'border border-danger bg-danger-tint', text: 'text-danger-text' },
-	retry: {
-		box: 'border-2 border-dashed border-warning bg-warning-tint',
-		text: 'text-warning-text'
-	},
-	skipped: { box: 'border border-dashed border-line-strong bg-subtle', text: 'text-muted' },
-	gate: { box: 'border border-brand-strong bg-card', text: 'text-brand-strong' }
-};
-
-export const VISUAL_ICONS: Record<NodeVisual, Component> = {
-	idle: Circle,
-	running: Loader,
-	passed: Check,
-	failed: X,
-	retry: RotateCcw,
-	skipped: Minus,
-	gate: UserCheck
-};
-
 export function statusLabel(node: NodeState): string {
 	if (node.visual !== 'retry') return VISUAL_LABELS[node.visual];
 	return node.maxAttempts ? `Retry ${node.attempt}/${node.maxAttempts}` : 'Retry';
@@ -80,69 +47,44 @@ export const shortModel = (model: string) => model.slice(model.lastIndexOf('/') 
 
 export type EdgeGeometry = { path: string; label: string; labelX: number; labelY: number };
 
-// Top row: y 96–160, thirds at 117/128/139. Bottom row: y 288–352, thirds at 309/320/331.
-// Third row: y 480–544, fluency under authenticity, then recruiter_gate to its right.
-// Each label sits beside its line so the line and arrowhead stay visible: centred 18px above a
-// horizontal segment, 18px below the two lower-third return lines, and right of the verdict line.
+const edge = (path: string, label: string, labelX: number, labelY: number): EdgeGeometry => ({
+	path,
+	label,
+	labelX,
+	labelY
+});
+
+/** How far an arrow reaches past the end of its line, which stays hidden behind it. */
+export const ARROW_TIP = 7;
+
+/**
+ * Absolute `M`, `H`, `V` and `L` commands only. Each label sits beside its line, and each line
+ * ends `ARROW_TIP` before the outline of its step, so the arrow touches it.
+ */
 export const EDGE_GEOMETRY: Record<string, EdgeGeometry> = {
-	'planner>planner': {
-		path: 'M100,96 L100,52 L180,52 L180,96',
-		label: 'retry',
-		labelX: 140,
-		labelY: 34
-	},
-	'planner>plan_check': { path: 'M240,117 L304,117', label: 'planned', labelX: 272, labelY: 99 },
-	'plan_check>planner': { path: 'M304,139 L240,139', label: 'invalid', labelX: 272, labelY: 157 },
-	'plan_check>interviewer': { path: 'M504,128 L568,128', label: 'valid', labelX: 536, labelY: 110 },
-	'interviewer>judge': { path: 'M768,128 L832,128', label: 'answer', labelX: 800, labelY: 110 },
-	'interviewer>interviewer': {
-		path: 'M628,96 L628,52 L708,52 L708,96',
-		label: 'retry',
-		labelX: 668,
-		labelY: 34
-	},
-	'judge>guard': { path: 'M932,160 L932,288', label: 'verdict', labelX: 971, labelY: 224 },
-	'guard>interviewer': {
-		path: 'M872,288 L872,240 L668,240 L668,160',
-		label: 'follow_up · next_topic',
-		labelX: 770,
-		labelY: 222
-	},
-	'guard>scorer': { path: 'M832,320 L768,320', label: 'finish', labelX: 800, labelY: 302 },
-	'scorer>evidence_check': { path: 'M568,309 L504,309', label: 'scored', labelX: 536, labelY: 291 },
-	'evidence_check>scorer': { path: 'M504,331 L568,331', label: 'retry', labelX: 536, labelY: 349 },
-	'evidence_check>authenticity': {
-		path: 'M304,320 L240,320',
-		label: 'scored',
-		labelX: 272,
-		labelY: 302
-	},
-	'authenticity>fluency': {
-		path: 'M140,352 L140,480',
-		label: 'scored',
-		labelX: 104,
-		labelY: 416
-	},
-	'fluency>recruiter_gate': {
-		path: 'M240,512 L304,512',
-		label: 'scored',
-		labelX: 272,
-		labelY: 494
-	},
+	'planner>planner': edge('M99 82V42H141V78', 'retry', 120, 27),
+	'planner>plan_check': edge('M150 99H410', 'planned', 284, 81),
+	'plan_check>planner': edge('M418 121H158', 'invalid', 284, 148),
+	'plan_check>interviewer': edge('M482 110H740', 'valid', 615, 89),
+	'interviewer>interviewer': edge('M759 82V42H801V78', 'retry', 780, 27),
+	'interviewer>judge': edge('M810 110H1070', 'answer', 945, 89),
+	'judge>guard': edge('M1140 110H1203V360H1150', 'verdict', 1160, 244),
+	'guard>interviewer': edge(
+		'M1110 328V243H877V155L812.5 132.5',
+		'follow_up · next_topic',
+		989,
+		226
+	),
+	'guard>scorer': edge('M1078 360H820', 'finish', 945, 339),
+	'scorer>evidence_check': edge('M748 348H490', 'scored', 615, 326),
+	'evidence_check>scorer': edge('M482 372H742.5', 'retry', 615, 400),
+	'evidence_check>authenticity': edge('M417 360H160', 'scored', 285, 339),
+	'authenticity>fluency': edge('M90 360H6V595H80', 'scored', 54, 504),
+	'fluency>recruiter_gate': edge('M150 595H400.5', 'scored', 285, 574),
 	// Older runs end the scoring path without fluency, and runs recorded before server#81 without
-	// authenticity too. Both edges stay so their replays still draw, and both go around the third row.
-	'authenticity>recruiter_gate': {
-		path: 'M200,352 L200,416 L380,416 L380,480',
-		label: 'scored',
-		labelX: 290,
-		labelY: 398
-	},
-	'evidence_check>recruiter_gate': {
-		path: 'M404,352 L404,480',
-		label: 'scored',
-		labelX: 440,
-		labelY: 416
-	}
+	// authenticity too. Both edges stay so their replays still draw.
+	'authenticity>recruiter_gate': edge('M90 360H6V595H400.5', 'scored', 54, 504),
+	'evidence_check>recruiter_gate': edge('M417 372H340V595H400.5', 'scored', 295, 480)
 };
 
 const integer = new Intl.NumberFormat('en-US');

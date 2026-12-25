@@ -1,8 +1,8 @@
-export type SkeletonKind = 'table' | 'review' | 'form' | 'run';
+export type SkeletonKind = 'jobs' | 'applicants' | 'review' | 'form' | 'run';
 
 const KINDS: Record<string, SkeletonKind> = {
-	'/dashboard/(recruiter)/jobs': 'table',
-	'/dashboard/(recruiter)/jobs/[jobId]': 'table',
+	'/dashboard/(recruiter)/jobs': 'jobs',
+	'/dashboard/(recruiter)/jobs/[jobId]': 'applicants',
 	'/dashboard/(recruiter)/jobs/new': 'form',
 	'/dashboard/(recruiter)/jobs/[jobId]/edit': 'form',
 	'/dashboard/(recruiter)/applications/[applicationId]': 'review',

@@ -9,7 +9,10 @@ const paragraph = (topic: string) =>
 	`You will ${topic} with a small team. `.repeat(6) + 'We value **clear writing** and `svelte`.';
 
 /** Ids are repeated in `smoke.e2e.ts`. */
-const JD_JOBS: Record<string, { title: string; description: string }> = {
+const JD_JOBS: Record<
+	string,
+	{ title: string; description: string; spoken_english_required?: boolean }
+> = {
 	'0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e01': {
 		title: 'Long JD Engineer',
 		description: [
@@ -28,8 +31,27 @@ const JD_JOBS: Record<string, { title: string; description: string }> = {
 	'0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e02': {
 		title: 'Short JD Engineer',
 		description: 'Build the dashboard.\nOwn frontend quality.'
+	},
+	'0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e03': {
+		title: `Principal ${'Developerexperience'.repeat(4)} Engineer, Platform and Infrastructure`,
+		description: `## ${'Longheading'.repeat(6)}\n\n${paragraph('own the platform')}`,
+		spoken_english_required: true
 	}
 };
+
+/** The answer to an application depends on the email address; any other one has applied before. */
+function applyAnswer(body: string): [number, unknown] {
+	const refuse = (status: number, code: string): [number, unknown] => [
+		status,
+		{ error: { code, message: 'Raw server text' } }
+	];
+	if (body.includes('limited@example.com')) return refuse(429, 'rate_limited');
+	if (body.includes('closed@example.com')) return refuse(409, 'invalid_state');
+	if (!body.includes('accepted@example.com')) return refuse(409, 'already_applied');
+	const message =
+		'Thanks! Your application was received. The recruiter will send your screening link.';
+	return [201, { application_id: crypto.randomUUID(), status: 'invited', message }];
+}
 
 const seen: { method: string; path: string; headers: IncomingHttpHeaders }[] = [];
 
@@ -465,8 +487,86 @@ function authenticityRoute(method: string, path: string): Handler | null {
 	return null;
 }
 
+// Interview sessions for the Swiss Paper tests in `smoke.e2e.ts`. The token is
+// `e2e-iv-<kind>-<anything unique>`, so parallel tests never share one. The stream says nothing
+// by itself: `POST /__push/<token>` sends the event the test wants next.
+const streams = new Map<string, Set<import('node:http').ServerResponse>>();
+const LONG_TITLE = `Principal ${'Developerexperience'.repeat(4)} Engineer, Platform and Infrastructure`;
+const LONG_TEXT = `Why ${'unbroken'.repeat(20)}? ${'Tell me what you did and why. '.repeat(20)}`;
+
+function interviewMessages(kind: string) {
+	if (kind.startsWith('invited')) return [];
+	const turns = kind === 'many' ? 8 : 1;
+	return Array.from({ length: turns * 2 - 1 }, (_, i) => {
+		const asked = i % 2 === 0;
+		const text = asked ? `Question ${i / 2 + 1}: what did you do?` : 'I measured it. '.repeat(12);
+		return {
+			...question,
+			id: `e2e00000-0000-4000-8000-0000000f00${String(i).padStart(2, '0')}`,
+			role: asked ? 'assistant' : 'applicant',
+			kind: asked ? 'question' : 'answer',
+			content: kind === 'long' ? LONG_TEXT : text
+		};
+	});
+}
+
+function interviewRoute(method: string, path: string): Handler | null {
+	const pushed = path.match(/^\/__push\/(e2e-iv-[\w-]+)$/)?.[1];
+	if (method === 'POST' && pushed) {
+		return async (req, res) => {
+			const { event, data } = await readJson(req);
+			const envelope = { run_id: 'e2e', seq: 1, ts: '2026-11-05T14:00:00Z', node_id: null, data };
+			const open = [...(streams.get(pushed) ?? [])];
+			for (const stream of open) {
+				stream.write(`event: ${event}\ndata: ${JSON.stringify(envelope)}\n\n`);
+			}
+			json(res, 200, { open: open.length });
+		};
+	}
+	const match = path.match(/^\/api\/v1\/sessions\/(e2e-iv-(\w+)-[\w-]+?)(\/\w+)?$/);
+	if (!match) return null;
+	const [, token, kind, rest] = match;
+	if (method === 'GET' && !rest) {
+		const session = entrySession(!kind.startsWith('invited'));
+		return (_, res) =>
+			json(res, 200, {
+				...session,
+				job_title: /long/i.test(kind) ? LONG_TITLE : session.job_title,
+				deadline_at:
+					kind === 'low' ? new Date(Date.now() + 100_000).toISOString() : session.deadline_at,
+				voice: /voice/i.test(kind)
+					? {
+							max_answer_seconds: 120,
+							max_total_seconds: 1200,
+							used_seconds: 0,
+							recording_consent: kind.startsWith('invited') ? null : true
+						}
+					: null
+			});
+	}
+	if (method === 'GET' && rest === '/messages') {
+		return (_, res) => json(res, 200, { items: interviewMessages(kind) });
+	}
+	if (method === 'GET' && rest === '/events') {
+		return (req, res) => {
+			res.writeHead(200, {
+				'content-type': 'text/event-stream',
+				'cache-control': 'no-cache',
+				'access-control-allow-origin': '*'
+			});
+			res.write(': connected\n\n');
+			const open = streams.get(token) ?? new Set();
+			streams.set(token, open.add(res));
+			req.on('close', () => open.delete(res));
+		};
+	}
+	return null;
+}
+
 createServer(async (req, res) => {
 	const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+	const interview = interviewRoute(req.method ?? 'GET', path);
+	if (interview) return interview(req, res);
 	if (path === '/__seen') return json(res, 200, { token: FAKE_ACCESS_TOKEN, requests: seen });
 	if (path === '/__reset') {
 		seen.length = 0;
@@ -482,7 +582,9 @@ createServer(async (req, res) => {
 	const jd = path.match(/^\/api\/v1\/jobs\/([^/]+)\/(public|applications)$/);
 	if (jd && jd[1] in JD_JOBS) {
 		if (req.method === 'POST') {
-			return json(res, 409, { error: { code: 'already_applied', message: 'Already applied' } });
+			let body = '';
+			for await (const chunk of req) body += chunk;
+			return json(res, ...applyAnswer(body));
 		}
 		return json(res, 200, { id: jd[1], ...JD_JOBS[jd[1]], status: 'open' });
 	}

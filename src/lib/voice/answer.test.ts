@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	canAnswerByVoice,
 	formatClock,
+	isWebKit,
 	microphoneFailure,
 	pickMimeType,
 	spokenEntry,
@@ -151,6 +152,34 @@ describe('pickMimeType', () => {
 		expect(pickMimeType(() => true)).toBe('audio/webm;codecs=opus');
 		expect(pickMimeType((t) => t === 'audio/mp4')).toBe('audio/mp4');
 		expect(pickMimeType(() => false)).toBeUndefined();
+	});
+
+	it('prefers mp4 on WebKit, which can record webm but not always play it', () => {
+		expect(pickMimeType(() => true, true)).toBe('audio/mp4');
+		expect(pickMimeType((t) => t === 'audio/webm', true)).toBe('audio/webm');
+	});
+});
+
+describe('isWebKit', () => {
+	it.each([
+		[
+			'Chrome on iPhone',
+			'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/142.0.0.0 Mobile/15E148 Safari/604.1',
+			true
+		],
+		[
+			'Safari on a Mac',
+			'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+			true
+		],
+		[
+			'Chrome on Android',
+			'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36',
+			false
+		],
+		['Firefox', 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0', false]
+	])('%s', (_, userAgent, expected) => {
+		expect(isWebKit(userAgent)).toBe(expected);
 	});
 });
 

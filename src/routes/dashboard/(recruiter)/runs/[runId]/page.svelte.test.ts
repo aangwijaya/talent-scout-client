@@ -1,9 +1,9 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MOCK_RUN_ID, mockRunEvents } from '$lib/mock';
+import { stubDialog } from '$lib/components/dialog-stub';
+import { MOCK_PLANNER_FAILED_RUN_ID, MOCK_RUN_ID, mockRunEvents } from '$lib/mock';
 import { graphRunSnapshot } from '$lib/server/api/fixtures';
 
-vi.mock('@xyflow/svelte/dist/base.css', () => ({}));
 vi.mock('$app/paths', () => ({
 	resolve: (route: string, params: Record<string, string> = {}) =>
 		route
@@ -20,14 +20,7 @@ let instance: ReturnType<typeof mount> | undefined;
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.spyOn(Math, 'random').mockReturnValue(0);
-	vi.stubGlobal(
-		'ResizeObserver',
-		class {
-			observe() {}
-			unobserve() {}
-			disconnect() {}
-		}
-	);
+	stubDialog();
 	vi.stubGlobal('matchMedia', (media: string) => ({
 		media,
 		matches: phone && media.includes('max-width'),
@@ -47,15 +40,15 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-/** The complete mock run, opened while it is still running, so its events arrive gradually. */
-function openRunning() {
-	const snapshot = graphRunSnapshot(MOCK_RUN_ID);
+/** A complete mock run, opened while it is still running, so its events arrive gradually. */
+function openRunning(runId = MOCK_RUN_ID) {
+	const snapshot = graphRunSnapshot(runId);
 	if (!snapshot) expect.unreachable('the run fixture');
 	instance = mount(Page, {
 		target: document.body,
 		props: {
 			data: { run: { ...snapshot, status: 'running' }, stream: null, from: null },
-			params: { runId: MOCK_RUN_ID }
+			params: { runId }
 		} as never
 	});
 	flushSync();
@@ -65,6 +58,9 @@ const radio = (label: string) =>
 	[...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((b) =>
 		b.textContent?.includes(label)
 	)!;
+
+const button = (name: string) =>
+	[...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
 
 describe('graph run page in the DOM', () => {
 	it('switches to Replay at the last event when a live run ends, and makes Replay the tab stop', () => {
@@ -79,7 +75,7 @@ describe('graph run page in the DOM', () => {
 		expect(radio('Replay').getAttribute('aria-checked')).toBe('true');
 		expect(radio('Replay').tabIndex).toBe(0);
 		expect(radio('Live').tabIndex).toBe(-1);
-		const slider = document.querySelector<HTMLInputElement>('#replay-position');
+		const slider = document.querySelector<HTMLInputElement>('[aria-label="Replay position"]');
 		expect(slider?.value).toBe(String(total));
 	});
 
@@ -91,19 +87,120 @@ describe('graph run page in the DOM', () => {
 		expect(mono).toContainEqual(expect.stringMatching(/\d{4}, \d{2}:\d{2} UTC$/));
 	});
 
-	it('hides the phone Overview graph from assistive tech', () => {
+	it('picking an event of a live run leaves Live and holds the replay there', () => {
+		openRunning();
+		vi.advanceTimersByTime(8_000);
+		flushSync();
+		expect(radio('Live').getAttribute('aria-checked')).toBe('true');
+		expect(document.querySelector('[aria-label="Replay position"]')).toBeNull();
+
+		button('All events').click();
+		flushSync();
+		document.querySelectorAll<HTMLButtonElement>('ol[data-events] button')[1].click();
+		flushSync();
+		expect(radio('Replay').getAttribute('aria-checked')).toBe('true');
+		expect(document.querySelector('dialog')).toBeNull();
+		expect(document.body.textContent).toMatch(/Event\s+2 \//);
+		vi.advanceTimersByTime(8_000);
+		flushSync();
+		expect(document.body.textContent).toMatch(/Event\s+2 \//);
+	});
+
+	it('shows the time of every event in All events', () => {
+		openRunning();
+		vi.advanceTimersByTime(10 * 60_000);
+		flushSync();
+		button('All events').click();
+		flushSync();
+		const times = [...document.querySelectorAll('ol[data-events] button')].map(
+			(row) => row.lastElementChild?.textContent
+		);
+		expect(times).toHaveLength(50);
+		expect(times[0]).toBe('+0:00');
+		for (const time of times) expect(time).toMatch(/^\+\d+:\d\d$/);
+	});
+
+	it('phones write the status word under the step', () => {
+		phone = true;
+		openRunning(MOCK_PLANNER_FAILED_RUN_ID);
+		vi.advanceTimersByTime(10 * 60_000);
+		flushSync();
+		const now = document.querySelector('[data-film]')!.children[1];
+		expect(now.lastElementChild?.textContent).toBe('Failed');
+		button('All events').click();
+		flushSync();
+		const step = document.querySelectorAll('ol[data-steps] button')[1];
+		expect(step.textContent).toMatch(/Check plan\s*Failed/);
+	});
+
+	it.each([false, true])('replays real events with no sample text (phone: %s)', (small) => {
+		phone = small;
+		openRunning();
+		vi.advanceTimersByTime(10 * 60_000);
+		flushSync();
+		expect(document.querySelectorAll('[data-stage]')).toHaveLength(1);
+		const text = document.body.textContent ?? '';
+		expect(text).toMatch(/Event\s+50 \/ 50/);
+		expect(text).toContain('Your review');
+		for (const sample of ['Sample', '40 million', 'Illustrative', 'Demo'])
+			expect(text).not.toContain(sample);
+		button('Restart').click();
+		flushSync();
+		expect(document.body.textContent).toMatch(/Event\s+1 \/ 50/);
+	});
+
+	it.each([false, true])('a failed run marks the step that failed (phone: %s)', (small) => {
+		phone = small;
+		openRunning(MOCK_PLANNER_FAILED_RUN_ID);
+		vi.advanceTimersByTime(10 * 60_000);
+		flushSync();
+		const detail = () => document.querySelector('[aria-label="Step detail"]')?.textContent;
+		const current = () =>
+			[...document.querySelectorAll('[aria-current="step"]')].map((step) =>
+				step.getAttribute('data-step')
+			);
+		const next = document.querySelector<HTMLButtonElement>('[aria-label="Next event"]')!;
+		expect(next.disabled).toBe(true);
+		expect(detail()).toContain('Check plan');
+		expect(detail()).toContain('Failed');
+		if (!small) expect(current()).toEqual(['plan_check']);
+
+		// One event back is the last skipped step: that event still marks its own step.
+		document.querySelector<HTMLButtonElement>('[aria-label="Previous event"]')!.click();
+		flushSync();
+		expect(detail()).toContain('Skipped');
+		expect(detail()).not.toContain('Check plan');
+		if (!small) expect(current()).not.toContain('plan_check');
+	});
+
+	it('phones show the steps around the current one at every event, also on a line', () => {
 		phone = true;
 		openRunning();
 		vi.advanceTimersByTime(10 * 60_000);
 		flushSync();
-
-		const overview = document.querySelector('[aria-labelledby="overview-title"]');
-		// The GraphView root: the overview card's heading row, then the graph's own wrapper.
-		const graph = overview?.querySelector<HTMLElement>(':scope > div.mt-2 > :first-child');
-		if (!graph) expect.unreachable('the Overview graph');
-		expect(graph.getAttribute('aria-hidden')).toBe('true');
-		// jsdom has no `inert` property, so Svelte sets it as a plain property instead of the attribute.
-		expect(graph.hasAttribute('inert') || graph.inert === true).toBe(true);
-		expect(overview?.querySelector('[role="region"]')).toBeNull();
+		button('Restart').click();
+		flushSync();
+		const film = () =>
+			[...document.querySelector('[data-film]')!.children].map(
+				(column) =>
+					column.querySelector('.font-semibold')?.textContent ?? column.textContent?.trim()
+			);
+		const seen: ReturnType<typeof film>[] = [];
+		for (let at = 1; at <= 50; at += 1) {
+			const [before, now, after] = film();
+			seen.push([before, now, after]);
+			expect(before, `event ${at}`).not.toBe(now);
+			expect(after, `event ${at}`).not.toBe(now);
+			expect(document.querySelector('[data-card]')?.textContent).toContain(now);
+			expect(
+				document.querySelector('[aria-label="Replay position"]')?.getAttribute('aria-valuetext')
+			).toBe(`Event ${at} of 50, ${now}`);
+			document.querySelector<HTMLButtonElement>('[aria-label="Next event"]')!.click();
+			flushSync();
+		}
+		// Event 4 is the line from the plan to its check, event 9 the line to the questions.
+		expect(seen[3]).toEqual(['Start', 'Plan interview', 'Check plan']);
+		expect(seen[8]).toEqual(['Plan interview', 'Check plan', 'Ask questions']);
+		expect(seen[49][2]).toBe('End');
 	});
 });

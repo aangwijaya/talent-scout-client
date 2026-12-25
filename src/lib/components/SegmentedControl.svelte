@@ -25,13 +25,14 @@
 		mode: 'tabs' | 'radio';
 		/** Accessible name of the group. */
 		label: string;
-		options: Option[];
+		options: readonly Option[];
 		value: T;
 		onchange?: (value: T) => void;
 		/** Marks the tab stop with `data-invalid`, so a form can focus it on error. */
 		invalid?: boolean;
 		/** Id of the error text that describes the group. */
 		describedby?: string;
+		underline?: boolean;
 		class?: string;
 	};
 
@@ -43,6 +44,7 @@
 		onchange,
 		invalid = false,
 		describedby,
+		underline = false,
 		class: className
 	}: Props = $props();
 
@@ -84,7 +86,12 @@
 	role={tabs ? 'tablist' : 'radiogroup'}
 	aria-label={label}
 	aria-describedby={describedby}
-	class={['inline-flex max-w-full gap-1 rounded-full bg-subtle p-1', className]}
+	class={[
+		underline
+			? 'flex flex-wrap gap-x-5 border-b border-swiss-line max-sm:justify-between max-sm:gap-x-1'
+			: 'inline-flex max-w-full gap-1 rounded-full bg-subtle p-1',
+		className
+	]}
 >
 	{#each options as option, i (option.value)}
 		{@const selected = option.value === value}
@@ -103,10 +110,19 @@
 			onclick={() => select(option.value)}
 			onkeydown={(event) => onkeydown(event, i)}
 			class={[
-				'inline-flex h-8 cursor-pointer items-center justify-center rounded-full px-3.5 text-body-sm whitespace-nowrap outline-hidden transition-[color,background-color,box-shadow] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed touch:h-11',
-				selected
-					? 'bg-card font-bold text-ink shadow-hover'
-					: 'font-semibold text-muted enabled:hover:text-ink'
+				underline
+					? [
+							'inline-flex min-h-12 min-w-11 cursor-pointer items-center border-b-[3px] font-semibold focus-visible:outline-2 focus-visible:outline-swiss-focus disabled:cursor-not-allowed disabled:opacity-70',
+							selected
+								? ['border-swiss-stroke', tabs ? 'text-swiss-brand' : 'text-swiss-ink']
+								: 'border-transparent text-swiss-muted hover:text-swiss-ink'
+						]
+					: [
+							'inline-flex h-8 cursor-pointer items-center justify-center rounded-full px-3.5 text-body-sm whitespace-nowrap outline-hidden transition-[color,background-color,box-shadow] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed touch:h-11',
+							selected
+								? 'bg-card font-bold text-ink shadow-hover'
+								: 'font-semibold text-muted enabled:hover:text-ink'
+						]
 			]}
 		>
 			{option.label}
@@ -114,7 +130,11 @@
 				<span class="ml-1 font-semibold text-warning-text">{option.note}</span>
 			{/if}
 			{#if option.count !== undefined}
-				<span class="ml-1.5 font-mono text-caption">{option.count}</span>
+				<span
+					class={underline
+						? 'ml-1.5 text-body-sm font-medium tabular-nums'
+						: 'ml-1.5 font-mono text-caption'}>{option.count}</span
+				>
 			{/if}
 			<!-- Last in the markup so the label and its note lead the text; `order-first` draws it first. -->
 			{#if option.dot}

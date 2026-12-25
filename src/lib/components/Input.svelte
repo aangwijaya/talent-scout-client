@@ -5,19 +5,22 @@
 	type Props = HTMLInputAttributes & {
 		label: string;
 		error?: string;
+		/** `swiss` is the Swiss Paper field; pages that have not migrated keep the default. */
+		look?: 'harbor' | 'swiss';
 		/** A control inside the field on the right, e.g. a 44px show/hide button. */
 		trailing?: Snippet;
 	};
 
-	let { label, error, trailing, id, class: className, ...rest }: Props = $props();
+	let { label, error, look = 'harbor', trailing, id, class: className, ...rest }: Props = $props();
 
 	const generatedId = $props.id();
 	const inputId = $derived(id ?? generatedId);
 	const errorId = $derived(`${inputId}-error`);
+	const swiss = $derived(look === 'swiss');
 </script>
 
-<div class="flex flex-col gap-1">
-	<label for={inputId} class="font-medium">{label}</label>
+<div class={['flex flex-col', swiss ? 'gap-1.5' : 'gap-1']}>
+	<label for={inputId} class={swiss ? 'text-base font-[650]' : 'font-medium'}>{label}</label>
 	<div class="relative">
 		<input
 			{...rest}
@@ -25,7 +28,10 @@
 			aria-invalid={error ? true : undefined}
 			aria-describedby={error ? errorId : undefined}
 			class={[
-				'w-full rounded-input border bg-card p-3 text-base outline-hidden placeholder:text-helper focus:ring-2 focus:ring-focus disabled:cursor-not-allowed disabled:bg-subtle disabled:text-helper',
+				'w-full border bg-card text-base outline-hidden placeholder:text-helper disabled:cursor-not-allowed disabled:bg-subtle disabled:text-helper',
+				swiss
+					? 'h-[47px] rounded-badge px-[13px]'
+					: 'rounded-input p-3 focus:ring-2 focus:ring-focus',
 				error ? 'border-danger' : 'border-line-strong',
 				trailing && 'pr-12',
 				className
@@ -36,6 +42,12 @@
 		{/if}
 	</div>
 	{#if error}
-		<p id={errorId} role="alert" class="text-caption text-danger-text">{error}</p>
+		<p
+			id={errorId}
+			role="alert"
+			class={[swiss ? 'text-body-sm' : 'text-caption', 'text-danger-text']}
+		>
+			{error}
+		</p>
 	{/if}
 </div>

@@ -7,8 +7,8 @@ const route = (path: string) => `/dashboard/(recruiter)${path}`;
 
 describe('skeletonFor', () => {
 	it.each([
-		['/jobs', 'table'],
-		['/jobs/[jobId]', 'table'],
+		['/jobs', 'jobs'],
+		['/jobs/[jobId]', 'applicants'],
 		['/jobs/new', 'form'],
 		['/jobs/[jobId]/edit', 'form'],
 		['/applications/[applicationId]', 'review'],
@@ -26,7 +26,8 @@ describe('skeletonFor', () => {
 
 describe('RouteSkeleton', () => {
 	it.each([
-		['table', 'Loading'],
+		['jobs', 'Loading jobs'],
+		['applicants', 'Loading applicants'],
 		['review', 'Loading application'],
 		['form', 'Loading job form'],
 		['run', 'Loading graph run']
@@ -37,5 +38,13 @@ describe('RouteSkeleton', () => {
 		expect(body).toContain(`<span class="sr-only">${label}</span>`);
 		expect(body).toContain('motion-safe:animate-pulse');
 		expect(body).not.toMatch(/[\s"]animate-pulse/);
+	});
+
+	it('shapes the review skeleton like the page, on the Swiss roles', () => {
+		const body = render(RouteSkeleton, { props: { kind: 'review' } }).body;
+		expect(body).toContain('review-columns');
+		expect(body).toContain('bg-swiss-ink');
+		expect(body).toContain('job-actions');
+		expect(body).not.toMatch(/bg-subtle|bg-card|rounded-panel/);
 	});
 });

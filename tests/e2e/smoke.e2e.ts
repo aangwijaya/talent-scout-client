@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { expect, request, test, type Locator, type Page } from '@playwright/test';
-import { DEMO_PORT, REAL_PORT } from './ports';
+import { DEMO_PORT, FAKE_API_PORT, REAL_PORT } from './ports';
 
 // Fixture values from src/lib/server/api/fixtures (that module imports `$lib`, which only Vite
 // resolves, so the ids are repeated here).
@@ -29,6 +29,72 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
 		clientWidth: document.documentElement.clientWidth
 	}));
 	expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+}
+
+/** WCAG contrast of `el`'s text on its own background, or of its focus outline on the dark plot. */
+function contrastOf(el: Element, part: 'text' | 'outline'): number {
+	const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+	const luminance = (color: string) => {
+		// A see-through colour is painted over the plot, as on the page.
+		for (const fill of ['#121217', color]) {
+			context.fillStyle = fill;
+			context.fillRect(0, 0, 1, 1);
+		}
+		const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((value) => {
+			const c = value / 255;
+			return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+		});
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	};
+	const style = getComputedStyle(el);
+	const pair =
+		part === 'text' ? [style.color, style.backgroundColor] : [style.outlineColor, '#121217'];
+	const [light, dark] = pair.map(luminance).sort((a, b) => b - a);
+	return (light + 0.05) / (dark + 0.05);
+}
+
+/** Play and Pause stay readable, and every control on the dark plot shows its focus outline. */
+async function expectReadableReplay(page: Page, isMobile: boolean): Promise<void> {
+	const stage = page.locator('[data-stage]');
+	// Two layouts until the page runs in the browser, then one.
+	await expect(stage).toHaveCount(1);
+	for (const name of ['Play', 'Pause', 'Play']) {
+		const button = stage.getByRole('button', { name, exact: true });
+		const readable = async (state: string) =>
+			expect(await button.evaluate(contrastOf, 'text'), `${name} ${state}`).toBeGreaterThanOrEqual(
+				4.5
+			);
+		await readable('at rest or after a press');
+		if (!isMobile) {
+			await button.hover();
+			await readable('on hover');
+		}
+		await button.focus();
+		await readable('on focus');
+		if (isMobile) await button.tap();
+		else await button.click();
+	}
+	await stage.getByRole('button', { name: 'Pause', exact: true }).click();
+	// Past the first event no control is disabled.
+	await stage.getByRole('button', { name: 'Next event' }).click();
+
+	// After a key press the browser also shows the outline for a focus set by a script.
+	await page.keyboard.press('Tab');
+	const controls = await stage.locator('button:enabled, input[type=range]').all();
+	expect(controls.length).toBeGreaterThanOrEqual(isMobile ? 6 : 15);
+	for (const control of controls) {
+		await control.focus();
+		// The slider is invisible; the bar around it carries its outline.
+		const slider = (await control.getAttribute('type')) === 'range';
+		const outlined = slider ? control.locator('..') : control;
+		const name = await control.evaluate((el) => el.getAttribute('aria-label') ?? el.textContent);
+		await expect(outlined, name ?? '').toHaveCSS('outline', /2px/);
+		await expect(outlined, name ?? '').toHaveCSS('outline-style', 'solid');
+		expect(
+			await outlined.evaluate(contrastOf, 'outline'),
+			`outline of ${name}`
+		).toBeGreaterThanOrEqual(3);
+	}
 }
 
 test('apply, finish the screening chat, then review the application', async ({ page }) => {
@@ -69,16 +135,16 @@ test('apply, finish the screening chat, then review the application', async ({ p
 		const log = page.getByRole('log');
 		await expect(typing).toBeVisible();
 		await expect(page.getByText('Preparing your first question…')).toBeVisible();
-		await expect(log.locator('p.shadow-card')).toHaveCount(0);
+		await expect(log.locator('[data-message]')).toHaveCount(0);
 
 		await page.clock.resume();
-		await expect(log.locator('p.shadow-card').first()).not.toBeEmpty();
+		await expect(log.locator('[data-message]').first()).not.toBeEmpty();
 		await expect(typing).toBeHidden();
 	});
 
 	const answer = page.getByLabel('Your answer');
 	const send = page.getByRole('button', { name: 'Send answer' });
-	const done = page.getByRole('heading', { name: 'Thank you' });
+	const done = page.getByRole('heading', { name: 'Interview complete' });
 
 	await test.step('the composer stays usable on a small screen', async () => {
 		await expectNoZoomOnFocus(answer);
@@ -144,9 +210,10 @@ test('apply, finish the screening chat, then review the application', async ({ p
 		// Below `lg` the review page shows one tab at a time.
 		const scoresTab = page.getByRole('tab', { name: /scores/i });
 		if (await scoresTab.isVisible()) await scoresTab.click();
-		const scoreCard = page.getByRole('article', { name: 'Frontend depth' });
-		await expect(scoreCard).toBeVisible();
-		await expect(page.getByRole('article', { name: 'Communication' })).toBeVisible();
+		await expect(page.locator('#criterion-frontend_depth')).toContainText('4 / 5');
+		await expect(page.locator('#criterion-communication')).toBeVisible();
+		const insightsTab = page.getByRole('tab', { name: 'Insights' });
+		if (await insightsTab.isVisible()) await insightsTab.click();
 		await expect(page.getByRole('region', { name: 'Answer authenticity' })).toContainText(
 			'Likely concern'
 		);
@@ -154,46 +221,26 @@ test('apply, finish the screening chat, then review the application', async ({ p
 
 	await test.step('replay the run up to the authenticity node', async () => {
 		await page.goto(`/dashboard/runs/${SUCCEEDED_RUN_ID}`);
-		// A graph node on desktop, a Steps row on phones: the same plain name, kind and status.
-		// Event rows start with the same plain names, so match the whole label.
-		const node = page.getByRole('button', {
-			name: 'Check authenticity, AI step, Passed',
-			exact: true
-		});
-		await expect(node).toBeVisible();
+		await expect(page.getByText('Event 50 / 50')).toBeVisible();
 		await expect(page.getByRole('radiogroup', { name: 'View mode' })).toBeVisible();
 		await expectNoHorizontalScroll(page);
-	});
-
-	await test.step('on phones, the Steps list expands a step and What happened shows all', async () => {
-		if ((page.viewportSize()?.width ?? 1280) >= 640) {
-			// Desktop: the graph is scaled to fit, never above 100%, and the page never scrolls sideways.
-			await expect(page.getByRole('region', { name: /Graph of the run/ })).toBeVisible();
+		if ((page.viewportSize()?.width ?? 1280) >= 1024) {
+			await expect(
+				page.getByRole('button', { name: 'Check authenticity, AI step, Passed', exact: true })
+			).toBeVisible();
 			return;
 		}
-		const row = page.getByRole('button', { name: /^Score answers, AI step, / });
-		const box = await row.boundingBox();
-		expect(box?.height ?? 0).toBeGreaterThanOrEqual(56);
-		await expect(row).toHaveAttribute('aria-expanded', 'false');
-		await row.click();
-		await expect(row).toHaveAttribute('aria-expanded', 'true');
-		await expect(page.getByText('Rates each criterion from 1 to 5')).toBeVisible();
-
-		const events = page.locator('section[aria-labelledby="events-title"] ol > li');
-		await expect(events).toHaveCount(5);
-		const showAll = page.getByRole('button', { name: /^Show all \d+ events$/ });
-		expect((await showAll.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-		await showAll.click();
-		expect(await events.count()).toBeGreaterThan(5);
-
-		// Tapping an event opens its step's row, since phones have no detail panel.
-		await events.getByRole('button').filter({ hasText: 'Check evidence passed' }).first().click();
-		const evidence = page.getByRole('button', { name: /^Check evidence, Code check, / });
-		await expect(evidence).toHaveAttribute('aria-expanded', 'true');
-		await expect(evidence).toBeFocused();
-		await expectNoHorizontalScroll(page);
-		await page.setViewportSize({ width: 390, height: 844 });
-		await expectNoHorizontalScroll(page);
+		await page.getByRole('button', { name: 'All events' }).tap();
+		const events = page.getByRole('dialog', { name: 'All events' });
+		await events.getByRole('button', { name: /^Check authenticity Passed$/ }).tap();
+		await events
+			.getByRole('button', { name: /Check authenticity finished/ })
+			.first()
+			.tap();
+		await expect(events).toHaveCount(0);
+		await expect(page.getByRole('region', { name: 'Step detail' })).toContainText(
+			'Check authenticity'
+		);
 	});
 });
 
@@ -217,10 +264,10 @@ test('a voice application: play a spoken answer and read the Spoken English card
 		/ of 0:42$/
 	);
 
-	const scoresTab = page.getByRole('tab', { name: /scores/i });
-	if (await scoresTab.isVisible()) await scoresTab.click();
+	const insightsTab = page.getByRole('tab', { name: 'Insights' });
+	if (await insightsTab.isVisible()) await insightsTab.click();
+	await expect(page.getByText('Advisory only · No impact on the score')).toBeVisible();
 	const card = page.getByRole('region', { name: 'Spoken English' });
-	await expect(card).toContainText('Advisory');
 	await expect(card).toContainText('132 wpm');
 	await expect(card).toContainText('1 spoken, 1 typed · English');
 	await expect(card).toContainText("It doesn't change the scores and never rejects anyone.");
@@ -256,7 +303,7 @@ test('review page: tabs by keyboard, jump focuses the message, no nested scroll 
 		await expect(scoresTab).toBeHidden();
 	}
 
-	const jump = page.getByRole('link', { name: 'Jump to message →' }).first();
+	const jump = page.getByRole('link', { name: /Jump to answer/ }).first();
 	const id = (await jump.getAttribute('href'))?.slice(1) ?? '';
 	await jump.click();
 	if (isMobile) await expect(transcriptTab).toHaveAttribute('aria-selected', 'true');
@@ -297,6 +344,33 @@ test('without DEMO_PASSWORD there is no demo card and no apply notice', async ({
 	await page.goto(`/apply/${JOB_ID}`);
 	await expect(page.getByRole('heading', { name: 'Your details' })).toBeVisible();
 	await expect(page.getByText(/This is a public demo/)).toHaveCount(0);
+});
+
+test('the run replay keeps readable buttons and a visible focus outline', async ({
+	page,
+	isMobile
+}, testInfo) => {
+	await page.goto(`/dashboard/runs/${SUCCEEDED_RUN_ID}`);
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(page.getByText('Event 50 / 50')).toBeVisible();
+	await expectReadableReplay(page, isMobile);
+
+	await page.getByRole('button', { name: 'All events' }).press('Enter');
+	const events = page.getByRole('dialog', { name: 'All events' });
+	const close = events.getByRole('button', { name: 'Close' });
+	await close.focus();
+	await expect(close).toHaveCSS('outline', /2px/);
+	await expect(close).toHaveCSS('outline-style', 'solid');
+	await page.screenshot({ path: testInfo.outputPath('all-events-close.png') });
+	// The sheet's header is dark on phones and white on desktop.
+	const header = events.getByRole('heading', { name: 'All events' }).locator('..');
+	await expect(header).toHaveCSS(
+		'background-color',
+		isMobile ? 'rgb(18, 18, 23)' : 'rgb(255, 255, 255)'
+	);
+	if (isMobile) expect(await close.evaluate(contrastOf, 'outline')).toBeGreaterThanOrEqual(3);
+	else await expect(close).toHaveCSS('outline-color', 'rgb(84, 35, 231)');
 });
 
 test.describe('public demo', () => {
@@ -352,7 +426,7 @@ test.describe('public demo', () => {
 		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
 	});
 
-	const HERO = 'A first interview for every applicant.';
+	const HERO = 'From answer to evidence.';
 
 	/** Opens the sign-in dialog from the top bar, as a visitor on the landing. */
 	async function openSignIn(page: Page) {
@@ -369,7 +443,7 @@ test.describe('public demo', () => {
 	test('a visitor signs in from the dialog on the landing and lands on Jobs', async ({ page }) => {
 		const { dialog } = await openSignIn(page);
 		await expect(page).toHaveURL(`${base}/`);
-		await expect(page.getByRole('link', { name: 'Apply to the demo job' })).toHaveAttribute(
+		await expect(page.getByRole('link', { name: 'Start application' })).toHaveAttribute(
 			'href',
 			`/apply/${JOB_ID}`
 		);
@@ -387,13 +461,13 @@ test.describe('public demo', () => {
 
 	test('a wrong password shows the error in the dialog and stays on /', async ({ page }) => {
 		const { dialog } = await openSignIn(page);
-		await dialog.getByLabel('Password', { exact: true }).fill('not-the-password');
+		const field = dialog.getByLabel('Password', { exact: true });
+		await expect(field).toHaveCSS('border-color', 'rgb(108, 108, 137)');
+		await field.fill('not-the-password');
 		await dialog.getByRole('button', { name: 'Sign in' }).click();
 		await expect(dialog.getByRole('alert')).toHaveText('That password is not correct.');
-		await expect(dialog.getByLabel('Password', { exact: true })).toHaveAttribute(
-			'aria-invalid',
-			'true'
-		);
+		await expect(field).toHaveAttribute('aria-invalid', 'true');
+		await expect(field).toHaveCSS('border-color', 'rgb(240, 98, 79)');
 		await expect(page).toHaveURL(`${base}/`);
 	});
 
@@ -417,13 +491,12 @@ test.describe('public demo', () => {
 		await expect(page).toHaveURL(`${base}/`);
 	});
 
-	test('on a phone the dialog sits at the top with 16px gutters', async ({ page }) => {
-		await page.setViewportSize({ width: 375, height: 667 });
+	test('the ticket and password controls fit the smallest phone', async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 568 });
 		const { dialog } = await openSignIn(page);
-		const box = await dialog.boundingBox();
-		expect(box).toMatchObject({ x: 16, y: 24, width: 375 - 32 });
+		await expect(dialog.getByRole('button', { name: 'Sign in' })).toBeInViewport();
+		expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 	});
-
 	test('a Ctrl-click on "Sign in" still follows the link', async ({ page, context }) => {
 		await page.goto(`${base}/`);
 		const opened = context.waitForEvent('page');
@@ -443,22 +516,32 @@ test.describe('public demo', () => {
 		await dialog.getByRole('button', { name: 'Sign in' }).click();
 		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
 
-		await page.getByRole('button', { name: 'Log out' }).click();
+		const menu = page.getByRole('button', { name: 'Menu' });
+		if (await menu.isVisible()) await menu.click();
+		await page.getByRole('button', { name: 'Sign out' }).click();
 		await expect(page).toHaveURL(`${base}/`);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(HERO);
 	});
 
-	test('"Watch a run" scrolls to the run and sets #run', async ({ page }) => {
+	test('"Replay the check" scrolls to the run and sets #evidence', async ({ page }) => {
 		await page.goto(`${base}/`);
-		const heading = page.getByRole('heading', { name: 'Watch one interview run.' });
+		const heading = page.locator('#evidence');
 		await expect(heading).not.toBeInViewport();
-		await page.getByRole('link', { name: 'Watch a run', exact: true }).click();
+		await page.getByRole('link', { name: 'Replay the check', exact: true }).click();
 		await expect(heading).toBeInViewport();
-		await expect(page).toHaveURL(/#run$/);
-		await expect(page.locator('#run')).toBeFocused();
+		await expect(page).toHaveURL(/#evidence$/);
+		await expect(page.locator('#evidence')).toBeFocused();
 	});
 
-	for (const width of [390, 1280]) {
+	test('the sample replay keeps readable buttons and a visible focus outline', async ({
+		page,
+		isMobile
+	}) => {
+		await page.goto(`${base}/`);
+		await expectReadableReplay(page, isMobile);
+	});
+
+	for (const width of [320, 390, 1280]) {
 		test(`the landing fits ${width}px without sideways scroll, with 44px targets on touch`, async ({
 			page
 		}) => {
@@ -497,117 +580,78 @@ test.describe('public demo', () => {
 		}
 	});
 
-	// K-R10c: a bleed hangs at most 120px past the 1120px content, so on wide screens only the
-	// outer margins grow. At 1280 the overhang is the whole gutter, so the bleeds still touch.
-	for (const width of [1280, 1920, 2560]) {
-		test(`at ${width}px every bleed stays within 120px of the content`, async ({ page }) => {
-			await page.setViewportSize({ width, height: 1000 });
-			await page.goto(`${base}/`);
-			const box = async (locator: Locator) => {
-				const b = await locator.boundingBox();
-				if (!b) throw new Error(`no box for ${locator}`);
-				return { left: b.x, right: b.x + b.width, width: b.width };
-			};
-			const banner = page.getByRole('banner');
-			const content = await box(banner.locator('> div'));
-			const logo = await box(banner.getByText('Talent Scout', { exact: true }));
-			const signIn = await box(banner.getByRole('link', { name: 'Sign in' }));
-			const h1 = await box(page.getByRole('heading', { level: 1 }));
-			const player = await box(page.locator('figure:has([data-stage])'));
-			const demo = await box(page.locator('[data-demo-block]'));
-			const panel = await box(page.locator('[data-run-panel]'));
-			const ticker = await box(page.locator('[data-run-ticker]'));
-			const viewport = await page.evaluate(() => document.documentElement.clientWidth);
+	test('desktop header tabs from the logo through navigation to sign in', async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto(base);
+		const header = page.getByRole('banner');
+		await header.getByRole('link', { name: 'Talent Scout' }).focus();
+		for (const name of ['Sample review', 'How it’s built', 'Code', 'Sign in']) {
+			await page.keyboard.press('Tab');
+			await expect(header.getByRole('link', { name })).toBeFocused();
+		}
+	});
 
-			expect(content.width).toBeCloseTo(1120, 0);
-			expect(Math.abs(logo.left - h1.left), 'logo lines up with the h1').toBeLessThanOrEqual(1);
-			expect(
-				Math.abs(signIn.right - content.right),
-				'Sign in at the content edge'
-			).toBeLessThanOrEqual(1);
-			expect(player.right - content.right, 'player overhang').toBeLessThanOrEqual(120.5);
-			expect(player.width, 'player width').toBeLessThanOrEqual(560.5);
-			expect(content.left - demo.left, 'demo overhang').toBeLessThanOrEqual(120.5);
-			expect(panel.right - content.right, 'run panel overhang').toBeLessThanOrEqual(120.5);
-			expect(ticker.right, 'ticker inside the panel').toBeLessThanOrEqual(panel.right + 0.5);
-			const steps = await box(page.locator('[data-steps]').filter({ visible: true }));
-			expect(
-				Math.abs(steps.right - player.right),
-				'steps end where the player ends'
-			).toBeLessThanOrEqual(2);
-			await expectNoHorizontalScroll(page);
+	test('mobile sign in closes navigation and returns focus on Escape', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(base);
+		const menu = page.getByRole('button', { name: 'Menu' });
+		const signIn = page.getByRole('banner').getByRole('link', { name: 'Sign in' });
+		await menu.click();
+		await expect(menu).toHaveAttribute('aria-expanded', 'true');
+		await signIn.click();
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await expect(menu).toHaveAttribute('aria-expanded', 'false');
+		await page.keyboard.press('Escape');
+		await expect(signIn).toBeFocused();
+	});
 
-			// The 80px desktop headline wraps to exactly three lines in its 7/12 column.
-			const h1Lines = await page.getByRole('heading', { level: 1 }).evaluate((el) => {
-				const style = getComputedStyle(el);
-				return {
-					fontSize: parseFloat(style.fontSize),
-					lines: el.getBoundingClientRect().height / parseFloat(style.lineHeight)
-				};
-			});
-			expect(h1Lines.fontSize, 'h1 size').toBe(80);
-			expect(h1Lines.lines, 'h1 lines').toBeGreaterThanOrEqual(2.7);
-			expect(h1Lines.lines, 'h1 lines').toBeLessThanOrEqual(3.3);
-
-			if (width === 1280) {
-				expect(player.right).toBeCloseTo(viewport, 0);
-				expect(panel.right).toBeCloseTo(viewport, 0);
-				expect(demo.left).toBeCloseTo(0, 0);
-			}
-
-			// A corner at the viewport edge stays square; a corner off it is rounded.
-			const radius = (selector: string, corner: 'TopRight' | 'TopLeft') =>
-				page
-					.locator(selector)
-					.evaluate((el, c) => parseFloat(getComputedStyle(el)[`border${c}Radius`]), corner);
-			const rounded = width > 1280;
-			for (const [selector, corner] of [
-				['figure:has([data-stage])', 'TopRight'],
-				['[data-run-panel]', 'TopRight'],
-				['[data-run-ticker]', 'TopRight'],
-				['[data-demo-block]', 'TopLeft']
-			] as const) {
-				expect((await radius(selector, corner)) > 0, `${selector} ${corner} rounded`).toBe(rounded);
-			}
+	test('mobile review keeps “comes in.” together', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(base);
+		await page.evaluate(() => document.fonts.ready);
+		const lines = await page.locator('#review h2').evaluate((el) => {
+			const range = document.createRange();
+			range.selectNodeContents(el);
+			range.setStart(el.firstChild!, el.textContent!.indexOf('comes'));
+			return range.getClientRects().length;
 		});
-	}
+		expect(lines).toBe(1);
+	});
 
-	// One shared breakpoint: at 1360 the bleeds touch the viewport edge, so every outer corner is
-	// square; at 1361 they all leave it, and every outer corner rounds off together.
-	for (const [width, rounded] of [
-		[1360, false],
-		[1361, true]
-	] as const) {
-		test(`at ${width}px the bleed corners are ${rounded ? 'rounded' : 'square'}`, async ({
-			page
-		}) => {
-			await page.setViewportSize({ width, height: 1000 });
-			await page.goto(`${base}/`);
-			for (const [selector, corner] of [
-				['figure:has([data-stage])', 'borderTopRightRadius'],
-				['[data-run-panel]', 'borderTopRightRadius'],
-				['[data-run-ticker]', 'borderTopRightRadius'],
-				['[data-run-ticker]', 'borderBottomRightRadius'],
-				['[data-demo-block]', 'borderTopLeftRadius']
-			] as const) {
-				const radius = await page
-					.locator(selector)
-					.evaluate((el, c) => parseFloat(getComputedStyle(el)[c]), corner);
-				expect(radius > 0, `${selector} ${corner}`).toBe(rounded);
-			}
-		});
-	}
-
-	test('at 390px the first applicant-steps tile snaps 16px from the screen edge', async ({
+	test('desktop pairs the headline with copy and pins the score beside the excerpt', async ({
 		page
 	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto(base);
+		await page.evaluate(() => document.fonts.ready);
+		const title = await page.locator('h1').boundingBox();
+		const action = await page.getByRole('link', { name: 'Try the demo' }).boundingBox();
+		const quote = await page.locator('blockquote').first().boundingBox();
+		const score = await page.getByRole('link', { name: 'Replay the check' }).boundingBox();
+		expect(action!.x).toBeGreaterThanOrEqual(title!.x + title!.width);
+		expect(score!.x).toBeGreaterThan(quote!.x + quote!.width);
+		const notes = await page.getByText('Weighted by your rubric').boundingBox();
+		expect(Math.abs(notes!.x - 950)).toBeLessThan(5);
+		const logo = page.getByText('Talent Scout', { exact: true }).first();
+		const size = () => logo.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+		const normal = await size();
+		await page.goto(base + '/dashboard/login');
+		expect(await size()).toBeGreaterThan(normal);
+	});
+
+	test('mobile navigation opens, closes on Escape and follows section links', async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
-		await page.goto(`${base}/`);
-		await page.waitForLoadState('networkidle');
-		const tile = page.locator('[data-steps]:visible > div').first();
-		await expect(tile).toBeAttached();
-		const x = (await tile.boundingBox())?.x ?? -1;
-		expect(Math.abs(x - 16)).toBeLessThanOrEqual(1);
+		await page.goto(base);
+		const menu = page.getByRole('button', { name: 'Menu' });
+		await menu.click();
+		await expect(menu).toHaveAttribute('aria-expanded', 'true');
+		await page.keyboard.press('Escape');
+		await expect(menu).toBeFocused();
+		await expect(menu).toHaveAttribute('aria-expanded', 'false');
+		await menu.click();
+		await page.getByRole('link', { name: 'Sample review' }).click();
+		await expect(page).toHaveURL(/#review$/);
+		await expect(menu).toHaveAttribute('aria-expanded', 'false');
 	});
 
 	test('a signed-in recruiter at / lands on Jobs', async ({ page }) => {
@@ -635,7 +679,7 @@ test.describe('job description', () => {
 	const SHORT_JD = `http://localhost:${REAL_PORT}/apply/0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e02`;
 	const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 1024;
 	const toggle = (page: Page) => page.getByRole('button', { name: /Show (full description|less)/ });
-	const applyLink = (page: Page) => page.getByRole('link', { name: 'Apply', exact: true });
+	const applyLink = (page: Page) => page.getByRole('link', { name: 'Go to application' });
 
 	test('a long JD starts collapsed, expands, and stays expanded after a form error', async ({
 		page
@@ -676,31 +720,28 @@ test.describe('job description', () => {
 		await expect(page.getByRole('heading', { name: 'How to apply' })).toBeInViewport();
 	});
 
-	test('on a phone the sticky Apply button reaches the form', async ({ page }) => {
-		test.skip(!isPhone(page), 'the Apply bar is for screens below 1024px');
+	test('on a phone Go to application, under a long JD, reaches the form', async ({ page }) => {
+		test.skip(!isPhone(page), 'the link is for screens below 1024px');
 		await page.goto(LONG_JD);
-		await expect(applyLink(page)).toBeInViewport();
 		await applyLink(page).click();
 		await expect(page.getByLabel('Full name')).toBeInViewport();
 		await expect(page.getByLabel('Full name')).toBeFocused();
-		await expect(applyLink(page)).toBeHidden();
 		await expectNoHorizontalScroll(page);
 	});
 
-	test('on desktop the form sits beside the JD, without an Apply bar', async ({ page }) => {
+	test('on desktop the form sits beside the JD, without the link', async ({ page }) => {
 		test.skip(isPhone(page), 'two columns from 1024px');
 		await page.goto(LONG_JD);
 		await expect(page.getByLabel('Full name')).toBeInViewport();
 		await expect(applyLink(page)).toBeHidden();
 	});
 
-	test('a short JD has no toggle, table of contents or Apply bar', async ({ page }) => {
+	test('a short JD has no toggle or table of contents', async ({ page }) => {
 		await page.goto(SHORT_JD);
 		await expect(page.getByText('Own frontend quality.')).toBeVisible();
 		await expect(page.locator('.md br')).toHaveCount(1);
 		await expect(toggle(page)).toHaveCount(0);
 		await expect(page.getByRole('navigation', { name: 'On this page' })).toHaveCount(0);
-		await expect(applyLink(page)).toHaveCount(0);
 	});
 });
 
@@ -714,7 +755,10 @@ test.describe('voice interview (mock)', () => {
 		await page.addInitScript((allowed) => {
 			const getUserMedia = async () => {
 				if (!allowed) throw new DOMException('denied', 'NotAllowedError');
-				return { getTracks: () => [{ stop() {} }] };
+				// A test can end the track through this handle, as a phone does.
+				const track = { stop() {}, onended: null, onmute: null };
+				Object.assign(window, { fakeTrack: track });
+				return { getTracks: () => [track] };
 			};
 			Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia } });
 			class FakeRecorder {
@@ -726,11 +770,19 @@ test.describe('voice interview (mock)', () => {
 				constructor(_: unknown, options: { mimeType?: string }) {
 					this.mimeType = options.mimeType ?? '';
 				}
-				start() {
+				slices: ReturnType<typeof setInterval> | undefined;
+				start(timeslice?: number) {
 					this.state = 'recording';
+					Object.assign(window, { fakeRecorder: this });
+					if (!timeslice) return;
+					this.slices = setInterval(
+						() => this.ondataavailable?.({ data: new Blob([new Uint8Array(4000)]) }),
+						timeslice
+					);
 				}
 				stop() {
 					this.state = 'inactive';
+					clearInterval(this.slices);
 					setTimeout(() => {
 						this.ondataavailable?.({ data: new Blob([new Uint8Array(4000)]) });
 						this.onstop?.();
@@ -870,18 +922,25 @@ test.describe('voice interview (mock)', () => {
 		expect(entryOf(form)).toMatchObject({ mode: 'typed', fallback_reason: 'transcription_failed' });
 	});
 
-	test('recording and review are announced; the level meter keeps one AudioContext', async ({
-		page
-	}) => {
+	/** Counts the contexts. `window.fakeSample` is what the meter reads: 128 is silence. */
+	async function fakeAudioContext(page: Page): Promise<void> {
 		await page.addInitScript(() => {
-			const counted = window as unknown as { audioContexts: number };
+			const counted = window as unknown as { audioContexts: number; fakeSample: number };
 			counted.audioContexts = 0;
+			counted.fakeSample = 0;
 			class FakeAudioContext {
+				state = 'running';
 				constructor() {
 					counted.audioContexts++;
 				}
+				resume() {
+					return Promise.resolve();
+				}
 				createAnalyser() {
-					return { fftSize: 256, getByteTimeDomainData() {} };
+					return {
+						fftSize: 256,
+						getByteTimeDomainData: (data: Uint8Array) => data.fill(counted.fakeSample)
+					};
 				}
 				createMediaStreamSource() {
 					return { connect() {} };
@@ -892,13 +951,45 @@ test.describe('voice interview (mock)', () => {
 			}
 			Object.defineProperty(window, 'AudioContext', { value: FakeAudioContext });
 		});
+	}
+
+	test('at 390x844 a silent microphone is reported while recording goes on', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await fakeAudioContext(page);
+		await fakeMicrophone(page);
+		await startVoice(page, 'Start with voice');
+		const hear = (sample: number) =>
+			page.evaluate((value) => Object.assign(window, { fakeSample: value }) && undefined, sample);
+		await hear(128);
+		await page.getByRole('button', { name: 'Start recording your answer' }).click();
+		const message = page.getByText("We can't hear you. Check your microphone.", { exact: true });
+		await expect(page.getByText('0:01 / 2:00')).toBeVisible();
+		await expect(message).toHaveCount(0);
+		await expect(message).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
+		await expectNoHorizontalScroll(page);
+		await page.screenshot({ path: 'test-results/voice-silent-390.png', fullPage: true });
+		await hear(0);
+		await expect(message).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
+	});
+
+	test('recording and review are announced; the level meter keeps one AudioContext', async ({
+		page
+	}) => {
+		await fakeAudioContext(page);
 		await fakeMicrophone(page);
 		await startVoice(page, 'Start with voice');
 		const status = page.getByTestId('voice-status');
 		await expect(status).toHaveAttribute('aria-live', 'polite');
 		await page.getByRole('button', { name: 'Start recording your answer' }).click();
 		await expect(status).toHaveText('Recording. Tap to stop.');
-		await expect(page.getByText('●')).toHaveClass(/\btext-danger-text\b/);
+		await expect(page.getByText('●')).toHaveCSS('color', 'rgb(213, 11, 62)');
+		await expect(page.getByText('Recording', { exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Stop recording' })).toHaveCSS(
+			'background-color',
+			'rgb(213, 11, 62)'
+		);
 		await expect(page.getByText('0:01 / 2:00')).toBeVisible();
 		await expect(page.getByText('0:02 / 2:00')).toBeVisible();
 		expect(
@@ -906,6 +997,34 @@ test.describe('voice interview (mock)', () => {
 		).toBe(1);
 		await page.getByRole('button', { name: 'Stop recording' }).click();
 		await expect(status).toHaveText('Transcript ready. Review it, then send.');
+	});
+
+	test('at 390x844 a phone that ends the microphone leaves an answer to send', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await fakeMicrophone(page);
+		await startVoice(page, 'Start with voice');
+		await page.getByRole('button', { name: 'Start recording your answer' }).click();
+		await expect(page.getByText('0:02 / 2:00')).toBeVisible();
+		// The iPhone fault: the recorder dies with its track, and `onstop` never comes.
+		await page.evaluate(() => {
+			const { fakeTrack, fakeRecorder } = window as unknown as {
+				fakeTrack: { onended: ((e: Event) => void) | null };
+				fakeRecorder: { state: string; slices: number };
+			};
+			clearInterval(fakeRecorder.slices);
+			fakeRecorder.state = 'inactive';
+			fakeTrack.onended?.(new Event('ended'));
+		});
+		// A way on exists already while the page waits and transcribes.
+		await expect(page.getByRole('button', { name: 'Transcribing your answer' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Type instead' })).toBeVisible();
+		await expect(page.getByTestId('transcript')).toContainText(TRANSCRIPT);
+		await expect(page.getByText('The microphone stopped')).toBeVisible();
+		await expectNoHorizontalScroll(page);
+		await page.screenshot({ path: 'test-results/voice-interrupted-390.png', fullPage: true });
+		const form = await sendAnswer(page);
+		expect(form.get('audio_id')).toMatch(/^[0-9a-f-]{36}$/);
+		expect(entryOf(form)).toMatchObject({ mode: 'spoken' });
 	});
 
 	test('the time-up notice shows in a voice session too', async ({ page }) => {
@@ -965,7 +1084,7 @@ test.describe('applicant pages at 390px', () => {
 		await expect(page.getByText('PDF, up to 2 MB')).toBeVisible();
 	});
 
-	test('session: the intro and the composer fit, and Send answer is a 48px target', async ({
+	test('session: the intro and the composer fit, and Send answer is a 44px target', async ({
 		page
 	}) => {
 		await page.goto(`/s/${INVITED_TOKEN}`);
@@ -975,7 +1094,7 @@ test.describe('applicant pages at 390px', () => {
 		const send = page.getByRole('button', { name: 'Send answer' });
 		await expect(send).toBeVisible();
 		await expect(page.getByText('Your answer', { exact: true })).toBeVisible();
-		expect((await send.boundingBox())?.height).toBe(48);
+		expect((await send.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 		await expectNoHorizontalScroll(page);
 	});
 });
@@ -1018,7 +1137,7 @@ test.describe('whole-row links and apply alignment', () => {
 
 		// 2px below the top border sits in the dead strip between rows.
 		const box = await row.boundingBox();
-		const created = await row.locator('td').nth(4).boundingBox();
+		const created = await row.locator('td').nth(3).boundingBox();
 		if (!box || !created) throw new Error('row is not laid out');
 		const strip = await page.evaluate(
 			([x, y]) => document.elementFromPoint(x, y)?.closest('a')?.getAttribute('href') ?? null,
@@ -1028,7 +1147,7 @@ test.describe('whole-row links and apply alignment', () => {
 		await page.mouse.click(created.x + created.width / 2, box.y + 2);
 		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
 
-		await clickCell(page, row.locator('td').nth(4));
+		await clickCell(page, row.locator('td').nth(3));
 		await expect(page).toHaveURL(new RegExp(`/dashboard/jobs/${JOB_ID}$`));
 
 		await page.goBack();
@@ -1077,7 +1196,7 @@ test.describe('whole-row links and apply alignment', () => {
 			await page.setViewportSize({ width, height: 900 });
 			await page.goto(`/apply/${JOB_ID}`);
 			const h1 = await page.getByRole('heading', { level: 1 }).boundingBox();
-			const container = await page.locator('main header > div').boundingBox();
+			const container = await page.locator('header > div').boundingBox();
 			const about = await page.getByRole('region', { name: 'About the role' }).boundingBox();
 			const form = await page.locator('#apply').boundingBox();
 			if (!h1 || !container || !about || !form) throw new Error('apply page is not laid out');
@@ -1088,14 +1207,1051 @@ test.describe('whole-row links and apply alignment', () => {
 			await expectNoHorizontalScroll(page);
 		});
 	}
+});
 
-	test('apply at 390: the h1 and the first card start at 16px', async ({ page }) => {
+test.describe('Swiss Paper applicant', () => {
+	test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
+
+	// Jobs in `fake-api.ts`; its answer to an application depends on the email address.
+	const LONG_TITLE = `http://localhost:${REAL_PORT}/apply/0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e03`;
+	const SHORT_JD = `http://localhost:${REAL_PORT}/apply/0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e02`;
+	const CLOSED_JOB = '/apply/5ab27c91-6e34-4d18-a2f0-9d1c3e5b7a60';
+	const CV = {
+		name: `${'a-very-long-curriculum-vitae-'.repeat(5)}.pdf`,
+		mimeType: 'application/pdf',
+		buffer: Buffer.from('%PDF-1.4 e2e CV')
+	};
+	const goTo = (page: Page) => page.getByRole('link', { name: 'Go to application' });
+	const submit = (page: Page) => page.getByRole('button', { name: 'Submit application' });
+
+	async function box(locator: Locator) {
+		const rect = await locator.boundingBox();
+		if (!rect) throw new Error('not laid out');
+		return { ...rect, right: rect.x + rect.width, bottom: rect.y + rect.height };
+	}
+
+	/** Everything a finger can hit, except links inside the description's own text. */
+	async function expectTouchTargets(page: Page) {
+		const small = await page
+			.locator('body :is(a, button, input:not([type=file]), [data-testid=cv-dropzone]):visible')
+			.evaluateAll((nodes) =>
+				nodes
+					.filter((el) => !el.closest('.md'))
+					.filter((el) => {
+						const { width, height } = el.getBoundingClientRect();
+						return width < 44 || height < 44;
+					})
+					.map((el) => el.outerHTML)
+			);
+		expect(small).toEqual([]);
+	}
+
+	async function expectSwissPage(page: Page) {
+		await expect(page.getByRole('banner')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+		await expect(page.getByRole('main')).toHaveCSS('background-color', 'rgb(247, 247, 248)');
+		await expectNoHorizontalScroll(page);
+	}
+
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 568]
+	]) {
+		const desktop = width === 1440;
+
+		test(`apply at ${width}x${height} follows the reference`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await page.goto(SHORT_JD);
+			const h1 = page.getByRole('heading', { level: 1, name: 'Short JD Engineer' });
+			await expect(h1).toBeVisible();
+			await expectSwissPage(page);
+			const title = await box(h1);
+			const role = await box(page.getByRole('region', { name: 'About the role' }));
+			const steps = await box(page.getByRole('list', { name: 'What happens next' }));
+			const sheet = page.locator('.apply-sheet');
+			const form = await box(sheet);
+			const lead = page.locator('.md p').first();
+			await expect(sheet).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+			await expect(lead).toHaveCSS('color', 'rgb(18, 18, 23)');
+
+			expect(role.y).toBeGreaterThanOrEqual(title.bottom);
+			expect(steps.y).toBeGreaterThanOrEqual(role.bottom);
+			if (desktop) {
+				await expect(h1).toHaveCSS('font-size', '79.2px');
+				await expect(lead).toHaveCSS('font-size', '23.04px');
+				expect(title.x).toBeCloseTo(79.2, 0);
+				expect(form.right).toBeCloseTo(1360.8, 0);
+				expect(Math.abs(form.width - 480)).toBeLessThanOrEqual(2);
+				expect(form.x).toBeGreaterThan(steps.right);
+				expect(Math.abs(form.y - 134)).toBeLessThanOrEqual(2);
+				await expect(goTo(page)).toBeHidden();
+				// Painted behind the white sheet, on the wrapper, so it never tints the form.
+				const offset = await page
+					.locator('.apply-stack')
+					.evaluate((el) => getComputedStyle(el, '::before').backgroundColor);
+				expect(offset).toBe('rgb(253, 224, 248)');
+			} else {
+				await expect(h1).toHaveCSS('font-size', width === 390 ? '40.95px' : '34px');
+				await expect(lead).toHaveCSS('font-size', '18px');
+				const go = await box(goTo(page));
+				expect(go.y).toBeGreaterThanOrEqual(role.bottom);
+				expect(steps.y).toBeGreaterThanOrEqual(go.bottom);
+				expect(form.y).toBeGreaterThanOrEqual(steps.bottom);
+				expect(form.width).toBeCloseTo(width * 0.9, 0);
+			}
+			for (const text of [
+				'Name, email and a PDF.',
+				"Start whenever you're ready.",
+				'An AI interviewer asks about your experience.',
+				'The recruiter decides, not the AI.'
+			]) {
+				await expect(page.getByText(text)).toBeVisible();
+			}
+			for (const label of ['Full name', 'Email']) {
+				await expect(page.locator('label', { hasText: label })).toHaveCSS('font-size', '16px');
+			}
+			const fixed = await page
+				.locator('body *')
+				.evaluateAll(
+					(nodes) => nodes.filter((node) => getComputedStyle(node).position === 'fixed').length
+				);
+			expect(fixed, 'the old Apply bar is gone').toBe(0);
+			await expectTouchTargets(page);
+		});
+
+		test(`a long title, email and file name fit at ${width}x${height}`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await page.goto(LONG_TITLE);
+			await expect(page.getByText('The interview is spoken, in English.')).toBeVisible();
+			await expectNoHorizontalScroll(page);
+			await submit(page).click();
+			await expect(page.getByLabel('Full name')).toBeFocused();
+			await expectNoHorizontalScroll(page);
+			await page.getByLabel('Full name').fill('Wolfeschlegelsteinhausenbergerdorff');
+			await page.getByLabel('Email').fill(`${'long'.repeat(15)}@example.com`);
+			await page.locator('input[name="cv"]').setInputFiles(CV);
+			await expect(page.getByRole('button', { name: /^Remove / })).toBeVisible();
+			await expectTouchTargets(page);
+			await expectNoHorizontalScroll(page);
+			await submit(page).click();
+			await expect(page.getByRole('alert')).toHaveText(
+				'You have already applied for this job with this email address.'
+			);
+			await expectNoHorizontalScroll(page);
+			await page.getByLabel('Email').fill('accepted@example.com');
+			await submit(page).click();
+			await expect(page.getByRole('heading', { name: 'Application received' })).toBeFocused();
+			await expectNoHorizontalScroll(page);
+		});
+
+		test(`received at ${width}x${height} follows the reference`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await page.goto(SHORT_JD);
+			await page.getByLabel('Full name').fill('Rani Putri');
+			await page.getByLabel('Email').fill('accepted@example.com');
+			await page.locator('input[name="cv"]').setInputFiles(CV);
+			await submit(page).click();
+			const h1 = page.getByRole('heading', { level: 1, name: 'Application received' });
+			await expect(h1).toBeFocused();
+			await expect(h1).toBeInViewport({ ratio: 1 });
+			await expect(page.getByText('Short JD Engineer', { exact: true })).toBeVisible();
+			await expect(page.getByRole('status')).toHaveText(
+				'Thanks! Your application was received. The recruiter will send your screening link.'
+			);
+			await expect(page.getByRole('main').locator('a, button, form')).toHaveCount(0);
+			const title = await box(h1);
+			const sheet = await box(page.locator('.apply-sheet'));
+			if (desktop) expect(Math.abs(sheet.right - 1360.8)).toBeLessThanOrEqual(1);
+			else expect(sheet.y).toBeGreaterThan(title.bottom);
+			await expectSwissPage(page);
+		});
+
+		test(`closed and missing jobs at ${width}x${height}`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await page.goto(CLOSED_JOB);
+			await expect(page.getByRole('main').getByRole('status')).toContainText(
+				'This job is no longer accepting applications.'
+			);
+			await expect(page.locator('form')).toHaveCount(0);
+			await expect(goTo(page)).toHaveCount(0);
+			await expectSwissPage(page);
+
+			await page.goto('/apply/00000000-0000-4000-8000-000000000000');
+			await expect(page.getByRole('alert')).toHaveText(
+				'This job could not be found. Please check the link you were given.'
+			);
+			await expectSwissPage(page);
+		});
+	}
+
+	test('Go to application moves to the form and focuses the first field', async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
-		await page.goto(`/apply/${JOB_ID}`);
-		const h1 = await page.getByRole('heading', { level: 1 }).boundingBox();
-		const about = await page.getByRole('region', { name: 'About the role' }).boundingBox();
-		expect(h1?.x).toBe(16);
-		expect(about?.x).toBe(16);
+		await page.goto(SHORT_JD);
+		await goTo(page).press('Enter');
+		await expect(page.getByLabel('Full name')).toBeFocused();
+		await expect(page.getByLabel('Full name')).toBeInViewport();
+		await expect(page.getByRole('heading', { name: 'Your details' })).toBeInViewport();
+	});
+
+	test('errors keep the typed values and move focus', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(SHORT_JD);
+		await page.getByLabel('Full name').fill('Rani Putri');
+		await page.getByLabel('Email').fill('nope');
+		await submit(page).click();
+		await expect(page.getByLabel('Email')).toBeFocused();
+		await expect(page.getByRole('alert')).toHaveCount(2);
+		await page.locator('input[name="cv"]').setInputFiles(CV);
+		for (const [email, message] of [
+			[
+				'limited@example.com',
+				'We have received too many applications from your network. Please try again later.'
+			],
+			['closed@example.com', 'This job is no longer accepting applications.'],
+			['taken@example.com', 'You have already applied for this job with this email address.']
+		]) {
+			await page.getByLabel('Email').fill(email);
+			await submit(page).click();
+			await expect(page.getByRole('alert')).toHaveText(message);
+			await expect(page.getByRole('alert')).toBeInViewport();
+			await expect(page.getByLabel('Full name')).toHaveValue('Rani Putri');
+			await expect(page.getByLabel('Email')).toHaveValue(email);
+			await expect(page.getByRole('button', { name: /^Remove / })).toBeVisible();
+		}
+	});
+
+	test('without JavaScript a refused application keeps the typed values', async ({ browser }) => {
+		const context = await browser.newContext({ javaScriptEnabled: false });
+		const page = await context.newPage();
+		await page.goto(SHORT_JD);
+		await page.getByLabel('Full name').fill('Rani Putri');
+		await page.getByLabel('Email').fill('taken@example.com');
+		await page.locator('input[name="cv"]').setInputFiles(CV);
+		await submit(page).click();
+		await expect(page.getByRole('alert')).toContainText('You have already applied');
+		await expect(page.getByLabel('Full name')).toHaveValue('Rani Putri');
+		await expect(page.getByLabel('Email')).toHaveValue('taken@example.com');
+		await context.close();
+	});
+
+	test('the form works with the keyboard alone, with a 2px Swiss outline', async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto(SHORT_JD);
+		const outlined = async (locator: Locator) => {
+			await expect(locator).toHaveCSS('outline-style', 'solid');
+			await expect(locator).toHaveCSS('outline-width', '2px');
+			await expect(locator).toHaveCSS('outline-color', 'rgb(84, 35, 231)');
+		};
+		await page.keyboard.press('Tab');
+		await expect(page.getByLabel('Full name')).toBeFocused();
+		await outlined(page.getByLabel('Full name'));
+		await page.keyboard.type('Rani Putri');
+		await page.keyboard.press('Tab');
+		await outlined(page.getByLabel('Email'));
+		await page.keyboard.type('accepted@example.com');
+		await page.keyboard.press('Tab');
+		const cv = page.locator('input[name="cv"]');
+		await expect(cv).toBeFocused();
+		await outlined(page.locator('input[name="cv"] + *'));
+		const chooser = page.waitForEvent('filechooser');
+		await page.keyboard.press('Enter');
+		await (await chooser).setFiles(CV);
+		await expect(cv).toBeFocused();
+		await outlined(page.locator('input[name="cv"] + *'));
+		await page.keyboard.press('Tab');
+		await outlined(page.getByRole('button', { name: /^Remove / }));
+		await page.keyboard.press('Tab');
+		await outlined(submit(page));
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('heading', { name: 'Application received' })).toBeFocused();
+	});
+
+	// The interview: sessions and pushed events come from `interviewRoute` in `fake-api.ts`.
+	const FAKE_API = `http://localhost:${FAKE_API_PORT}`;
+	const interview = (kind: string) => `e2e-iv-${kind}-${crypto.randomUUID()}`;
+	const sessionUrl = (token: string) => `http://localhost:${REAL_PORT}/s/${token}`;
+	const timer = (page: Page) => page.getByTestId('time-left');
+	const answer = (page: Page) => page.getByLabel('Your answer');
+	const sendButton = (page: Page) => page.getByRole('button', { name: 'Send answer' });
+	const push = (page: Page, token: string, event: string, data: object) =>
+		expect(async () => {
+			const sent = await page.request.post(`${FAKE_API}/__push/${token}`, {
+				data: { event, data }
+			});
+			expect((await sent.json()).open).toBeGreaterThan(0);
+		}).toPass();
+	const newQuestion = (page: Page, token: string, content: string) =>
+		push(page, token, 'message.completed', {
+			message: {
+				id: crypto.randomUUID(),
+				role: 'assistant',
+				kind: 'question',
+				topic_id: null,
+				content,
+				created_at: '2026-11-05T14:05:00Z'
+			}
+		});
+
+	test('the header shadow is painted over the page', async ({ page }) => {
+		for (const url of [SHORT_JD, sessionUrl(interview('invited'))]) {
+			await page.goto(url);
+			const header = page.getByRole('banner');
+			await expect(header).toHaveCSS('position', 'relative');
+			await expect(header).not.toHaveCSS('box-shadow', 'none');
+			// Only a page without the shadow would have one flat colour under the header.
+			const { height } = await box(header);
+			const clip = { x: 600, y: height, width: 1, height: 6 };
+			const shown = await page.screenshot({ clip });
+			await header.evaluate((el) => (el.style.boxShadow = 'none'));
+			expect(shown.equals(await page.screenshot({ clip }))).toBe(false);
+		}
+	});
+
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 568]
+	]) {
+		const desktop = width === 1440;
+
+		test(`interview intro at ${width}x${height} follows the reference`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			for (const kind of ['invited', 'invitedVoice']) {
+				await page.goto(sessionUrl(interview(kind)));
+				const h1 = page.getByRole('heading', { level: 1, name: 'Before you start' });
+				const sheet = page.locator('.apply-sheet');
+				await expect(page.getByText('Seeded Engineer', { exact: true })).toBeVisible();
+				await expect(page.getByText('Hi Paste Tester,')).toBeVisible();
+				await expect(page.locator('[data-rule]')).toHaveCount(4);
+				await expect(h1).toHaveCSS(
+					'font-size',
+					desktop ? '79.2px' : width === 390 ? '40.95px' : '34px'
+				);
+				const buttons = sheet.getByRole('button');
+				await expect(buttons).toHaveText(
+					kind === 'invited' ? ['Start screening'] : ['Start with voice', 'Answer in text instead']
+				);
+				const note = await box(sheet.getByText(/^We note .* A person reviews this\.$/));
+				expect(note.bottom).toBeLessThanOrEqual((await box(buttons.first())).y);
+				if (desktop) {
+					expect(Math.abs((await box(sheet)).y - 134)).toBeLessThanOrEqual(2);
+					expect((await box(sheet)).right).toBeCloseTo(1360.8, 0);
+				}
+				await expectTouchTargets(page);
+				await expectSwissPage(page);
+			}
+		});
+
+		test(`text interview at ${width}x${height} follows the reference`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			const token = interview('short');
+			await page.goto(sessionUrl(token));
+			const sheet = page.locator('.apply-sheet');
+			await expect(sheet.getByRole('heading', { level: 2, name: 'Interview' })).toBeVisible();
+			await expect(page.getByRole('heading', { level: 1, name: 'Seeded Engineer' })).toBeAttached();
+			await expect(page.getByText('Topic 1 of 2')).toBeVisible();
+			await expect(timer(page)).toHaveCSS('background-color', 'rgb(18, 18, 23)');
+			await expect(timer(page)).toHaveText(/^Time left\s*1[34]:\d\d$/);
+			// Not a live region, or a screen reader would read every second.
+			expect(
+				await timer(page).evaluate((el) => el.closest('[aria-live], [role=status]'))
+			).toBeNull();
+			await expect(sheet.getByText('AI interviewer', { exact: true })).toBeVisible();
+			await expect(sendButton(page)).toHaveText('Send answer');
+			await answer(page).fill('A draft');
+			await expect(sendButton(page)).toBeEnabled();
+			await expectTouchTargets(page);
+			await expectSwissPage(page);
+			if (desktop) {
+				const left = await box(timer(page));
+				const right = await box(sheet);
+				expect(right.x).toBeGreaterThan(left.right);
+				expect(Math.abs(right.width - 655)).toBeLessThanOrEqual(3);
+				expect(Math.abs(right.y - 100)).toBeLessThanOrEqual(3);
+				const offset = await page.locator('.apply-stack').evaluate((el) => {
+					const { backgroundColor, display, width, height } = getComputedStyle(el, '::before');
+					return {
+						backgroundColor,
+						shown: display !== 'none' && parseFloat(width) > 0 && parseFloat(height) > 0
+					};
+				});
+				expect(offset, 'the pink sheet behind the interview').toEqual({
+					backgroundColor: 'rgb(253, 224, 248)',
+					shown: true
+				});
+			}
+		});
+
+		test(`interview ends at ${width}x${height}`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			for (const [reason, heading] of [
+				['completed', 'Interview complete'],
+				['question_limit', 'Interview complete'],
+				['time_limit', "Time's up"],
+				['failed', 'We could not finish your screening']
+			]) {
+				const token = interview('many');
+				await page.goto(sessionUrl(token));
+				await expect(answer(page)).toBeEnabled();
+				await push(page, token, 'session.ended', { finish_reason: reason });
+				const h1 = page.getByRole('heading', { level: 1, name: heading });
+				await expect(h1).toBeInViewport({ ratio: 1 });
+				await expect(page.getByText('Seeded Engineer', { exact: true })).toBeVisible();
+				const next = page.locator('.apply-sheet').getByRole('heading', {
+					name: 'What happens next'
+				});
+				await expect(next).toHaveCount(reason === 'failed' ? 0 : 1);
+				if (reason === 'time_limit') {
+					await expect(page.getByRole('status')).toContainText('answers you gave so far were sent');
+				}
+				await expect(answer(page)).toHaveCount(0);
+				await expectSwissPage(page);
+			}
+		});
+
+		test(`long titles, questions and answers wrap at ${width}x${height}`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			for (const kind of ['invitedLong', 'invitedVoiceLong', 'long', 'voiceLong']) {
+				const token = interview(kind);
+				await page.goto(sessionUrl(token));
+				await expect(page.locator('.apply-sheet')).toBeVisible();
+				await expectNoHorizontalScroll(page);
+				if (kind.startsWith('invited')) continue;
+				await expect(timer(page)).toBeInViewport({ ratio: 1 });
+				if (kind !== 'long') continue;
+				await answer(page).fill('x'.repeat(2000));
+				await expectNoHorizontalScroll(page);
+				await push(page, token, 'session.ended', { finish_reason: 'time_limit' });
+				await expect(page.getByRole('heading', { name: "Time's up" })).toBeVisible();
+				await expectNoHorizontalScroll(page);
+			}
+		});
+
+		test(`session error page at ${width}x${height}`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			for (const token of ['mock-expired', 'mock-completed', 'not-a-session']) {
+				const response = await page.goto(`/s/${token}`);
+				expect([404, 410]).toContain(response?.status());
+				await expect(
+					page.getByRole('heading', { level: 1, name: "We can't open this session" })
+				).toBeVisible();
+				await expect(page.getByRole('alert')).toBeVisible();
+				await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+				await expectSwissPage(page);
+			}
+		});
+
+		test(`voice interview at ${width}x${height} uses the sheet`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await page.goto(sessionUrl(interview('voice')));
+			const sheet = page.locator('.apply-sheet');
+			const record = sheet.getByRole('button', { name: 'Start recording your answer' });
+			await expect(record).toBeInViewport({ ratio: 1 });
+			await expect(sheet.getByRole('heading', { level: 2, name: 'Interview' })).toBeAttached();
+			await expect(timer(page)).toBeInViewport({ ratio: 1 });
+			await expect(sheet.getByRole('button', { name: 'Type instead' })).toBeVisible();
+			await expectTouchTargets(page);
+			await expectSwissPage(page);
+		});
+	}
+
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[390, 400],
+		[320, 568]
+	]) {
+		test(`each new question, the answer field and Send stay in view at ${width}x${height}`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height });
+			const token = interview('many');
+			await page.goto(sessionUrl(token));
+			await answer(page).focus();
+			for (const text of ['Question 9: what broke next?', 'Question 10: and after that?']) {
+				await newQuestion(page, token, text);
+				const shown = page.getByText(text);
+				for (const part of [shown, answer(page), sendButton(page), timer(page)]) {
+					await expect(part).toBeInViewport({ ratio: 1 });
+				}
+				// In the viewport is not enough: the sticky timer must not cover the question.
+				if (width < 1024) {
+					expect((await box(shown)).y).toBeGreaterThanOrEqual((await box(timer(page))).bottom);
+				}
+				await expect(answer(page)).toBeFocused();
+			}
+		});
+	}
+
+	test('reading older messages is not interrupted by a new question', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const token = interview('many');
+		await page.goto(sessionUrl(token));
+		await expect(sendButton(page)).toBeInViewport();
+		await page.mouse.move(200, 500);
+		await page.mouse.wheel(0, -900);
+		const older = page.getByText('Question 5: what did you do?');
+		await expect(older).toBeInViewport();
+		await expect(sendButton(page)).not.toBeInViewport();
+		const before = (await box(older)).y;
+		await newQuestion(page, token, 'Question 9: what broke next?');
+		await expect(page.getByText('Question 9: what broke next?')).toBeAttached();
+		await page.waitForTimeout(200);
+		expect(Math.abs((await box(older)).y - before)).toBeLessThanOrEqual(1);
+		await expect(timer(page)).toBeInViewport({ ratio: 1 });
+	});
+
+	test('the keyboard opening keeps the question and Send in view', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(sessionUrl(interview('many')));
+		await answer(page).focus();
+		await expect(sendButton(page)).toBeInViewport({ ratio: 1 });
+		await page.setViewportSize({ width: 390, height: 400 });
+		for (const part of [answer(page), sendButton(page), timer(page)]) {
+			await expect(part).toBeInViewport({ ratio: 1 });
+		}
+	});
+
+	test('low time, errors and a lost connection keep their text', async ({ page, context }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const token = interview('low');
+		await page.goto(sessionUrl(token));
+		await expect(timer(page)).toHaveCSS('background-color', 'rgb(255, 194, 51)');
+		await push(page, token, 'error', { code: 'llm', message: 'x', retryable: true });
+		await expect(page.getByText('The interviewer ran into a temporary problem.')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+		await push(page, token, 'error', { code: 'llm', message: 'x', retryable: false });
+		await expect(page.getByText('The interviewer ran into a problem.')).toBeVisible();
+		await context.route('**/events*', (route) => route.abort());
+		await page.reload();
+		await expect(page.getByText('Reconnecting… your draft is kept.')).toBeInViewport();
 		await expectNoHorizontalScroll(page);
 	});
+
+	test('the "Try again" box at 320px keeps whole words, clear of the timer', async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		const token = interview('many');
+		await page.goto(sessionUrl(token));
+		await expect(answer(page)).toBeEnabled();
+		await push(page, token, 'error', { code: 'llm', message: 'x', retryable: true });
+		const text = page.getByText('The interviewer ran into a temporary problem.');
+		const retry = page.getByRole('button', { name: 'Try again' });
+		const alert = page.getByRole('alert').filter({ has: retry });
+		await expect(alert).toHaveCSS('border-radius', '0px');
+		expect((await box(retry)).y).toBeGreaterThanOrEqual((await box(text)).bottom);
+		expect((await box(text)).width).toBeGreaterThan(150);
+		await retry.focus();
+		await expect(alert).toBeInViewport({ ratio: 1 });
+		expect((await box(alert)).y).toBeGreaterThanOrEqual((await box(timer(page))).bottom);
+		await expectNoHorizontalScroll(page);
+	});
+
+	test('the text interview works with the keyboard alone', async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto('/s/mock-invited');
+		const start = page.getByRole('button', { name: 'Start screening' });
+		await expect(start).toBeEnabled();
+		await page.keyboard.press('Tab');
+		await expect(start).toBeFocused();
+		await expect(start).toHaveCSS('outline-width', '2px');
+		await page.keyboard.press('Enter');
+		await expect(answer(page)).toBeEnabled();
+		await answer(page).focus();
+		await expect(answer(page)).toHaveCSS('outline-width', '2px');
+		await expect(answer(page)).toHaveCSS('outline-color', 'rgb(84, 35, 231)');
+		await page.keyboard.type('A typed answer');
+		await page.keyboard.press('Tab');
+		await expect(sendButton(page)).toBeFocused();
+		await expect(sendButton(page)).toHaveCSS('outline-width', '2px');
+		await page.keyboard.press('Shift+Tab');
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('log').getByText('A typed answer')).toBeVisible();
+	});
+});
+
+test.describe('Swiss Paper review', () => {
+	test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
+
+	const NEEDS_MANUAL_ID = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed';
+	const INVITED_ID = '6ec0bd7f-11c0-43da-975e-2a8ad9ebae0b';
+	const dialog = (page: Page) => page.getByRole('dialog');
+	const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
+
+	async function open(page: Page, id: string, width: number, height: number) {
+		await page.setViewportSize({ width, height });
+		await page.goto(`/dashboard/applications/${id}`);
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page.locator('.review h1')).toBeVisible();
+	}
+
+	async function edges(locator: Locator) {
+		return locator.evaluate((el) => {
+			const { top, bottom, left, right } = el.getBoundingClientRect();
+			return { top, bottom, left, right };
+		});
+	}
+
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 568]
+	]) {
+		const desktop = width === 1440;
+
+		test(`review at ${width}x${height} follows the reference`, async ({ page }, testInfo) => {
+			await open(page, REVIEW_APPLICATION_ID, width, height);
+			const capture = (name: string) =>
+				page.screenshot({
+					path: testInfo.outputPath(`${name}.png`),
+					animations: 'disabled',
+					fullPage: true
+				});
+			const score = page.getByRole('region', { name: 'Overall score' });
+			await expect(score.locator('> div')).toHaveCSS('background-color', 'rgb(18, 18, 23)');
+			await expectNoHorizontalScroll(page);
+			await capture('transcript');
+			if (desktop) {
+				const transcript = await edges(page.locator('#panel-transcript'));
+				expect((await edges(score)).left).toBeGreaterThan(transcript.right);
+				await expect(page.getByRole('tab')).toHaveCount(0);
+				for (const name of ['Scores', 'Answer authenticity']) {
+					await page.getByRole('link', { name, exact: true }).click();
+					const id = name === 'Scores' ? 'scores' : 'authenticity';
+					await expect(page.locator(`#${id}`)).toBeFocused();
+					await expect(page.locator(`#${id}`)).toBeInViewport();
+				}
+				await expect(page.getByRole('link', { name: 'Spoken English' })).toHaveCount(0);
+			} else {
+				const bar = page.locator('.job-actions');
+				await expect(bar).toHaveCSS('position', 'fixed');
+				for (const name of ['Scores', 'Insights']) {
+					await tab(page, name).click();
+					await expectNoHorizontalScroll(page);
+					await capture(name.toLowerCase());
+				}
+				const small = await page
+					.locator('.review :is(a, button, summary, input:not([type=hidden])):visible')
+					.evaluateAll((nodes) =>
+						nodes
+							.filter((el) => {
+								const { width, height } = el.getBoundingClientRect();
+								return width < 44 || height < 44;
+							})
+							.map((el) => el.outerHTML)
+					);
+				expect(small).toEqual([]);
+			}
+		});
+
+		test(`needs review, voice and invite states at ${width}x${height}`, async ({
+			page
+		}, testInfo) => {
+			await open(page, NEEDS_MANUAL_ID, width, height);
+			const see = page.getByRole('link', { name: /See why/ });
+			await see.click();
+			const row = page.locator('details[id^="criterion-"]').filter({ hasText: 'Needs review' });
+			await expect(row).toHaveAttribute('open', '');
+			await expect(row.locator('summary')).toBeFocused();
+			for (const [name, id] of [
+				['needs-review', NEEDS_MANUAL_ID],
+				['voice', VOICE_APPLICATION_ID],
+				['voice-deleted', 'f2b8d4a1-6c3e-4d9f-8a27-4e3b9c8d5f62'],
+				['in-session', '7d444840-9dc0-41d8-b6f8-0a2c1d7e5f40'],
+				['shortlisted', '110ec58a-a0f2-4ac4-8393-c866d813b8d1'],
+				['failed', 'c9bf9e57-1685-4c89-bafb-ff5af830be8a'],
+				['invited', INVITED_ID]
+			]) {
+				await page.goto(`/dashboard/applications/${id}`);
+				await expect(page.locator('.review h1')).toBeVisible();
+				await expectNoHorizontalScroll(page);
+				await page.screenshot({
+					path: testInfo.outputPath(`${name}.png`),
+					animations: 'disabled',
+					fullPage: true
+				});
+			}
+		});
+
+		test(`long names, emails, quotes and answers wrap at ${width}x${height}`, async ({ page }) => {
+			await open(page, REVIEW_APPLICATION_ID, width, height);
+			await page
+				.locator(
+					'.review :is(h1, header p span, [data-pointed], blockquote, mark, summary, .review-body p)'
+				)
+				.evaluateAll((nodes) => nodes.forEach((el) => el.prepend('LongWord'.repeat(20))));
+			await page
+				.locator('#panel-transcript p')
+				.evaluateAll((nodes) => nodes.forEach((el) => el.prepend('LongWord'.repeat(20))));
+			await expectNoHorizontalScroll(page);
+			if (desktop) return;
+			for (const name of ['Scores', 'Insights']) {
+				await tab(page, name).click();
+				await expectNoHorizontalScroll(page);
+			}
+		});
+
+		test(`Jump to answer and Back to score at ${width}x${height}`, async ({ page }) => {
+			await open(page, REVIEW_APPLICATION_ID, width, height);
+			if (!desktop) await tab(page, 'Scores').click();
+			const link = page.getByRole('link', { name: /Jump to answer/ }).first();
+			const id = (await link.getAttribute('href'))!.slice(1);
+			await link.press('Enter');
+			const target = page.locator(`[id="${id}"]`);
+			await expect(target).toBeFocused();
+			await expect(target).toHaveAttribute('data-pointed', '');
+			const back = page.getByRole('button', { name: 'Back to score' });
+			await back.press('Enter');
+			await expect(link).toBeFocused();
+			await expect(link).toBeInViewport({ ratio: 1 });
+			if (!desktop) await expect(tab(page, 'Scores')).toHaveAttribute('aria-selected', 'true');
+		});
+	}
+
+	test('the bottom bar never covers a focused control or the last content', async ({ page }) => {
+		await open(page, REVIEW_APPLICATION_ID, 390, 400);
+		const bar = page.locator('.job-actions');
+		for (const name of ['Transcript', 'Scores', 'Insights']) {
+			await tab(page, name).click();
+			await tab(page, name).focus();
+			for (let i = 0; i < 40; i++) {
+				await page.keyboard.press('Tab');
+				const covered = await page.evaluate(() => {
+					const el = document.activeElement;
+					if (!el || el === document.body || !el.closest('[role=tabpanel]')) return null;
+					const bottom = el.getBoundingClientRect().bottom;
+					return bottom - document.querySelector('.job-actions')!.getBoundingClientRect().top;
+				});
+				if (covered === null) break;
+				expect(covered, `${name}, control ${i}`).toBeLessThanOrEqual(0);
+			}
+			await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+			const panel = page.locator('[role=tabpanel]:visible');
+			expect((await edges(panel)).bottom).toBeLessThanOrEqual((await edges(bar)).top);
+		}
+	});
+
+	// The same locators as `integration.int.ts`, which only runs in CI.
+	test('a new invite link shows as text the recruiter can copy', async ({ page }) => {
+		await open(page, INVITED_ID, 1440, 900);
+		await page.getByRole('button', { name: 'Get invite link' }).click();
+		const notice = page.getByRole('status').filter({ hasText: 'New invite link' });
+		const link = notice.getByText(/^\s*https?:\/\/[^/\s]+\/s\/[^/\s]+\s*$/);
+		await expect(link).toBeVisible();
+		await expect(notice.getByRole('button', { name: 'Copy' })).toBeVisible();
+	});
+
+	test('the decision dialog stays when it reopens right after Cancel', async ({ page }) => {
+		await open(page, NEEDS_MANUAL_ID, 390, 844);
+		const note = dialog(page).getByLabel(/^Note/);
+		await page.getByRole('button', { name: 'Shortlist', exact: true }).press('Enter');
+		await expect(note).toBeFocused();
+		// Both clicks in one task: the browser sends its `close` event only after the second one.
+		await page.evaluate(async () => {
+			const button = (name: string) =>
+				[...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
+			const opener = button('Shortlist');
+			button('Cancel').click();
+			opener.click();
+			await new Promise((done) => setTimeout(done, 200));
+		});
+		await expect(note).toBeFocused();
+	});
+
+	test('the decision dialog closes on Escape and Cancel, and an error keeps the note', async ({
+		page
+	}, testInfo) => {
+		await open(page, NEEDS_MANUAL_ID, 390, 844);
+		const reject = page.getByRole('button', { name: 'Reject', exact: true });
+		const shortlist = page.getByRole('button', { name: 'Shortlist', exact: true });
+		await reject.press('Enter');
+		await expect(dialog(page)).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(dialog(page)).toHaveCount(0);
+		await expect(reject).toBeFocused();
+
+		await shortlist.press('Enter');
+		await dialog(page).getByRole('button', { name: 'Cancel' }).press('Enter');
+		await expect(dialog(page)).toHaveCount(0);
+		await expect(shortlist).toBeFocused();
+
+		await shortlist.press('Enter');
+		const note = dialog(page).getByLabel(/^Note/);
+		await expect(note).toBeFocused();
+		await note.fill('Clear answers');
+		await expect(dialog(page).getByText('13 / 1000')).toBeVisible();
+		await page.route('**/*decide*', (route) => route.abort());
+		await dialog(page).getByRole('button', { name: 'Confirm shortlist' }).click();
+		await expect(dialog(page).getByRole('alert')).toContainText("Couldn't save the decision");
+		await expect(note).toHaveValue('Clear answers');
+		await page.screenshot({ path: testInfo.outputPath('dialog-error.png') });
+
+		await page.unroute('**/*decide*');
+		await dialog(page).getByRole('button', { name: 'Confirm shortlist' }).click();
+		await expect(dialog(page)).toHaveCount(0);
+		await expect(page.getByText('“Clear answers”')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Change to reject' })).toBeFocused();
+		await expect(page.locator('.job-actions')).toHaveCount(0);
+	});
+});
+
+test.describe('Swiss Paper recruiter', () => {
+	test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
+	async function openRun(page: Page, id: string) {
+		await page.goto(`/dashboard/runs/${id}`);
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+	}
+	const detail = (page: Page) => page.getByRole('region', { name: 'Step detail' });
+
+	test('failed run, step and detail use the X pill', async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await openRun(page, '4a8c2e6f-1b3d-4f5a-9e70-5c7a9b1d3f40');
+		// The stage draws only once the page runs in the browser, so a key press lands from here on.
+		await expect(page.getByText(/^Event (\d+) \/ \1$/)).toBeVisible();
+		await expect(
+			page.locator('main header span.rounded-badge svg.lucide-x[width="12"]')
+		).toBeVisible();
+		const step = page.getByRole('button', { name: /^Check plan, Code check, Failed/ });
+		await step.press('Enter');
+		await expect(step).toHaveAttribute('aria-pressed', 'true');
+		await expect(detail(page)).toContainText('Check plan · Failed');
+	});
+
+	for (const [width, height] of [
+		[1440, 900],
+		[1024, 768],
+		[390, 844],
+		[320, 568]
+	]) {
+		for (const [state, id, words] of [
+			['finished', SUCCEEDED_RUN_ID, 'Your review'],
+			['failed', '8e2a4c6d-3f5b-4a7c-b190-6d8f0a2c4e50', 'Failed'],
+			['running', '2c4e6a8b-5d7f-4b9a-a1c3-7e9b1d3f5a60', 'Running'],
+			['needs-review', '1d3f5a7b-9c2e-4a6d-8f10-3b5d7f9a1c30', 'Your review']
+		]) {
+			test(`the ${state} run fits ${width}x${height}`, async ({ page }, testInfo) => {
+				await page.setViewportSize({ width, height });
+				await openRun(page, id);
+				await expect(page.getByRole('button', { name: 'All events' })).toBeEnabled();
+				await expect(page.locator('main')).toContainText(words);
+				await expectNoHorizontalScroll(page);
+				await page.screenshot({
+					path: testInfo.outputPath(`run-${state}-${width}.png`),
+					fullPage: true
+				});
+				if (width < 1024) return;
+				// The white sheet never covers a step.
+				const sheet = await detail(page).boundingBox();
+				for (const step of await page.locator('[data-step]').all()) {
+					const box = await step.boundingBox();
+					if (!sheet || !box) throw new Error('nothing drawn');
+					expect(
+						box.x + box.width <= sheet.x || box.y + box.height <= sheet.y,
+						(await step.getAttribute('aria-label')) ?? ''
+					).toBe(true);
+				}
+			});
+		}
+
+		test(`replay by keyboard at ${width}x${height}`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await openRun(page, SUCCEEDED_RUN_ID);
+			const at = (n: number) => expect(page.getByText(`Event ${n} / 50`)).toBeVisible();
+			await at(50);
+			for (const control of await page.locator('[data-stage] button').all()) {
+				const box = await control.boundingBox();
+				expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+			}
+			const slider = page.getByRole('slider', { name: 'Replay position' });
+			await slider.press('Home');
+			await at(1);
+			await slider.press('ArrowRight');
+			await at(2);
+			await page.getByRole('button', { name: 'Next event' }).press('Enter');
+			await at(3);
+
+			const all = page.getByRole('button', { name: 'All events' });
+			const dialog = page.getByRole('dialog', { name: 'All events' });
+			await all.press('Enter');
+			await expect(dialog.locator('ol[data-events] button')).toHaveCount(50);
+			const sheet = await dialog.boundingBox();
+			expect((sheet?.x ?? 0) + (sheet?.width ?? 0)).toBeLessThanOrEqual(width);
+			await expectNoHorizontalScroll(page);
+			await page.keyboard.press('Escape');
+			await expect(dialog).toHaveCount(0);
+			await expect(all).toBeFocused();
+			await all.press('Enter');
+			await dialog.getByRole('button', { name: 'Close' }).press('Enter');
+			await expect(all).toBeFocused();
+			await all.press('Enter');
+			await dialog.locator('ol[data-events] button').nth(6).press('Enter');
+			await expect(dialog).toHaveCount(0);
+			await at(7);
+			await expect(all).toBeFocused();
+		});
+	}
+
+	test('the decision buttons stay reachable after an error on a short phone', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 400 });
+		await page.goto(`/dashboard/applications/${REVIEW_APPLICATION_ID}`);
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		const open = page.getByRole('button', { name: 'Shortlist', exact: true });
+		const dialog = page.getByRole('dialog');
+		await expect(async () => {
+			await open.click();
+			await expect(dialog).toBeVisible({ timeout: 1000 });
+		}).toPass();
+		await page.route('**/applications/**', (route) =>
+			route.request().method() === 'POST' ? route.abort() : route.continue()
+		);
+		await dialog.getByRole('button', { name: 'Confirm shortlist' }).click();
+		await expect(dialog.getByRole('alert')).toBeVisible();
+		for (const name of ['Confirm shortlist', 'Cancel']) {
+			const button = dialog.getByRole('button', { name });
+			await button.focus();
+			await expect(button).toBeInViewport({ ratio: 1 });
+		}
+		await page.keyboard.press('Enter');
+		await expect(dialog).toHaveCount(0);
+	});
+
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 568]
+	]) {
+		test(`recruiter filters and keyboard at ${width}`, async ({ page }, testInfo) => {
+			const capture = async (name: string) => {
+				await page.screenshot({ path: testInfo.outputPath(name + '.png'), animations: 'disabled' });
+			};
+			await page.setViewportSize({ width, height });
+			await page.goto('/dashboard/login');
+			await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+			await page.getByRole('button', { name: 'Sign in' }).click();
+			const nav = page.getByRole('navigation', { name: 'Recruiter' });
+			await expect(nav).toBeVisible();
+			const phone = width < 640;
+			const menu = nav.getByRole('button', { name: 'Menu' });
+			if (phone) await menu.press('Enter');
+			await expect(nav.getByRole('button', { name: 'Sign out' })).toHaveCSS('font-size', '16px');
+			await expect(nav.getByRole('link', { name: 'Jobs', exact: true })).toBeVisible();
+			await expect(nav.getByRole('button', { name: 'Sign out' })).toBeVisible();
+			if (phone) {
+				await menu.press('Tab');
+				await capture('menu');
+				await page.keyboard.press('Escape');
+				await expect(menu).toBeFocused();
+				await expect(nav.getByRole('button', { name: 'Sign out' })).toBeHidden();
+			}
+			await expect(page.getByRole('link', { name: 'Create' })).toBeVisible();
+			await expect(page.getByRole('table')).toHaveCount(phone ? 0 : 1);
+			if (!phone) {
+				await expect(page.locator('th').first()).toHaveCSS('font-size', '14px');
+				await expect(page.locator('td').first()).toHaveCSS('font-size', '16px');
+				await expect(page.locator('td .jobs-link').first()).toHaveCSS('font-size', '16px');
+			}
+			const all = page.getByRole('radio', { name: /All\s*2/ });
+			await expect(all).toHaveCSS('font-size', '16px');
+			await expect(all).toHaveCSS('border-bottom-color', 'rgb(112, 71, 235)');
+			await all.press('End');
+			await expect(page.getByRole('radio', { name: /Closed\s*0/ })).toBeChecked();
+			await expect(page.getByText('No closed jobs')).toBeVisible();
+			await expect(page.getByText('No closed jobs')).toHaveCSS('color', 'rgb(18, 18, 23)');
+			await expect(page.getByText('Choose another status to see jobs.')).toHaveCSS(
+				'color',
+				'rgb(96, 96, 122)'
+			);
+			await page.keyboard.press('Home');
+			const job = page.locator(`main a[href$="/jobs/${JOB_ID}"]:visible`);
+			await job.evaluate((el) => el.prepend('LongTitle'.repeat(12)));
+			await expectNoHorizontalScroll(page);
+			const gate = Promise.withResolvers<void>();
+			await page.route('**/' + JOB_ID + '/__data.json*', async (route) => {
+				await gate.promise;
+				await route.continue();
+			});
+			try {
+				await job.press('Enter');
+				await expect(page.getByText('Loading applicants')).toBeAttached();
+				await capture('loading');
+				expect(
+					await page
+						.locator('main [class*="animate-pulse"]')
+						.evaluateAll((nodes) => [
+							...new Set(nodes.map((el) => getComputedStyle(el).backgroundColor))
+						])
+				).toEqual(['rgb(209, 209, 219)']);
+				await expectNoHorizontalScroll(page);
+				const placeholders = page.locator('main .skeleton-select:visible');
+				await expect(placeholders).toHaveCount(phone ? 2 : 0);
+				if (phone) {
+					const [status, sort] = await placeholders.evaluateAll((elements) =>
+						elements.map((element) => element.getBoundingClientRect())
+					);
+					expect(status.height).toBe(44);
+					expect(sort.height).toBe(44);
+					expect(status.y).toBe(sort.y);
+					expect(status.right).toBeLessThan(sort.x);
+				}
+			} finally {
+				gate.resolve();
+			}
+			await expect(page).toHaveURL(new RegExp(JOB_ID + '$'));
+			const controls = page.locator('main nav a, summary, select:visible, th button:visible');
+			await expect(controls).toHaveCount(4);
+			await page.keyboard.press('Tab');
+			for (const control of await controls.all()) {
+				await control.focus();
+				await expect(control).toHaveCSS('outline-width', '2px');
+			}
+			if (!phone) await expect(page.getByRole('radio').first()).toHaveCSS('font-size', '15px');
+			await expect(
+				page.getByText('Failed', { exact: true }).filter({ visible: true }).locator('.bg-current')
+			).toBeVisible();
+			const edit = page.getByRole('link', { name: 'Edit job' });
+			const copy = page.getByRole('button', { name: 'Copy apply link' });
+			await expect(copy).toBeVisible();
+			const actions = await Promise.all([edit.boundingBox(), copy.boundingBox()]);
+			expect(actions[0]?.height).toBe(44);
+			expect(actions[1]?.height).toBe(44);
+			expect(actions[0]?.y).toBe(actions[1]?.y);
+			await page.locator('summary').press('Enter');
+			await expect(page.locator('details')).toHaveAttribute('open', '');
+			await expectNoHorizontalScroll(page);
+			await capture('about');
+			await page.locator('summary').press('Enter');
+			if (phone) {
+				const sort = page.getByRole('combobox', { name: 'Sort by' });
+				await expect(sort).toHaveValue('score');
+				await sort.press('End');
+				await expect(sort).toHaveValue('applied');
+				await page.getByRole('combobox', { name: 'Status' }).press('ArrowDown');
+			} else await page.getByRole('radio', { name: /All/ }).press('ArrowRight');
+			await expect(page).toHaveURL(/status=invited/);
+			await capture('invited');
+			await page.locator('h1').evaluate((el) => el.prepend('LongTitle'.repeat(12)));
+			await page
+				.getByText(/@/)
+				.filter({ visible: true })
+				.first()
+				.evaluate((el) => el.prepend('long'.repeat(24)));
+			await expectNoHorizontalScroll(page);
+			await page.locator('main a[href*="/applications/"]:visible').first().press('Enter');
+			await expect(page).toHaveURL(/dashboard\/applications/);
+			for (const path of [
+				'jobs/new',
+				'jobs/' + JOB_ID + '/edit',
+				'applications/' + REVIEW_APPLICATION_ID,
+				'runs/' + SUCCEEDED_RUN_ID
+			]) {
+				await page.goto('/dashboard/' + path);
+				await expect(page.locator('main')).toBeVisible();
+				await capture(path.split('/').at(-1)!);
+				await expect(nav).toBeVisible();
+				await expectNoHorizontalScroll(page);
+			}
+		});
+	}
 });

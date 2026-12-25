@@ -34,9 +34,9 @@ describe('recruiter layout', () => {
 		}
 	});
 
-	it('lets the graph run page use the full width, with no padding to break out of', () => {
+	it('gives the graph run page the same column as the review', () => {
 		const main = mainTag('/dashboard/(recruiter)/runs/[runId]');
-		expect(main).not.toContain('max-w-');
+		expect(main).toBe(mainTag('/dashboard/(recruiter)/applications/[applicationId]'));
 		expect(main).not.toMatch(/\bp-\d/);
 	});
 

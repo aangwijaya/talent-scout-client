@@ -68,6 +68,59 @@
 	--shadow-glow: rgba(43, 108, 176, 0.18) 0px 0px 0px 4px;
 }
 
+/* Swiss Paper. Keep the Harbor roles above until their consumers migrate. */
+@theme {
+	--color-royal-violet: #5423e7;
+	--color-electric-iris: #7047eb;
+	--color-lemon-zest: #ffc233;
+
+	--color-orchid: #cf75ff;
+	--color-lilac-mist: #e5b5fe;
+	--color-blush: #fcc7f3;
+
+	--color-cobalt: #0075ad;
+	--color-emerald: #1e874c;
+	--color-magenta: #db0bb9;
+
+	--color-crimson: #d50b3e;
+	--color-ember: #eb3a00;
+	--color-obsidian: #121217;
+
+	--color-paper: #ffffff;
+	--color-fog: #f7f7f8;
+	--color-slate: #6c6c89;
+	--color-ash: #d1d1db;
+
+	--color-swiss-canvas: var(--color-fog);
+	--color-swiss-card: var(--color-paper);
+	--color-swiss-line: var(--color-ash);
+	--color-swiss-line-strong: var(--color-slate);
+	--color-swiss-ink: var(--color-obsidian);
+	--color-swiss-body: var(--color-obsidian);
+	--color-swiss-brand-strong: var(--color-obsidian);
+	--color-swiss-brand: var(--color-royal-violet);
+	--color-swiss-focus: var(--color-royal-violet);
+	--color-swiss-stroke: var(--color-electric-iris);
+	--color-swiss-subtle: var(--color-fog);
+	--color-swiss-highlight: var(--color-lemon-zest);
+	--color-swiss-success: var(--color-emerald);
+	--color-swiss-warning: var(--color-ember);
+	--color-swiss-danger: var(--color-crimson);
+	--color-swiss-danger-text: var(--color-crimson);
+	--color-swiss-ai: var(--color-royal-violet);
+	--color-swiss-ai-text: var(--color-royal-violet);
+
+	/* Rounded sRGB mixes from DESIGN.md (wash with Paper, text with Obsidian). */
+	--color-swiss-wash: #f9edff;
+	--color-swiss-muted: #60607a;
+	--color-swiss-helper: var(--color-swiss-muted);
+	--color-swiss-success-text: #1c7544;
+	--color-swiss-warning-text: #9f2c08;
+	/* The offset sheet (55% Blush on Paper) and error text on it (85% Crimson with Obsidian). */
+	--color-swiss-blush-sheet: #fde0f8;
+	--color-swiss-danger-on-blush: #b80c38;
+}
+
 @layer base {
 	body {
 		@apply bg-canvas text-body-sm text-body;
@@ -129,5 +182,202 @@
 @keyframes landing-wave {
 	50% {
 		transform: scaleY(0.3);
+	}
+}
+
+@layer components {
+	.jobs-heading {
+		@apply text-[36px] leading-[1.08] font-extrabold tracking-[-0.04em] [overflow-wrap:anywhere] sm:text-[clamp(38px,3.6vw,60px)];
+	}
+	.jobs-sheet {
+		@apply mt-4 bg-swiss-card;
+		box-shadow: 0 8px 22px color-mix(in srgb, var(--color-swiss-ink) 8%, transparent);
+	}
+	.jobs-sheet table {
+		@apply w-full text-left text-base;
+	}
+	.jobs-sheet :is(th, td) {
+		@apply border-b border-swiss-line px-5 py-2.5;
+	}
+	.jobs-sheet th {
+		@apply text-body-sm font-semibold text-swiss-muted;
+	}
+	.jobs-sheet th:has(button) {
+		@apply py-1;
+	}
+	.jobs-sheet tbody tr {
+		@apply relative hover:bg-swiss-wash;
+	}
+	.jobs-sheet li {
+		@apply border-b border-swiss-line p-4;
+	}
+	.jobs-link {
+		@apply flex min-h-11 items-center justify-between gap-2 text-[18px] font-bold [overflow-wrap:anywhere] hover:underline focus-visible:outline-2 focus-visible:outline-swiss-focus;
+	}
+	td .jobs-link {
+		@apply inline min-h-0 text-base after:absolute after:inset-x-0 after:inset-y-1;
+	}
+}
+
+.job-editor,
+.applicant,
+.review,
+.run,
+.swiss-markdown {
+	--color-ink: var(--color-swiss-ink);
+	--color-body: var(--color-swiss-body);
+	--color-muted: var(--color-swiss-muted);
+	--color-helper: var(--color-swiss-helper);
+	--color-brand-strong: var(--color-swiss-brand);
+	--color-focus: var(--color-swiss-focus);
+	--color-wash: var(--color-swiss-wash);
+	--color-ai-tint: var(--color-swiss-wash);
+	--color-ai-text: var(--color-swiss-ai-text);
+	--color-line: var(--color-swiss-line);
+	--color-line-strong: var(--color-swiss-line-strong);
+	--color-subtle: var(--color-swiss-subtle);
+	--color-warning-text: var(--color-swiss-warning-text);
+	--color-danger: var(--color-swiss-danger);
+	--color-danger-text: var(--color-swiss-danger-text);
+	--color-danger-tint: var(--color-swiss-card);
+	overflow-wrap: anywhere;
+}
+/* Its Job details sheet is pink on desktop, where the plain error red is only 4.36:1. */
+.job-editor {
+	--color-danger-text: var(--color-swiss-danger-on-blush);
+}
+:is(.job-editor, .applicant, .review, .run) :focus-visible {
+	outline: 2px solid var(--color-swiss-focus);
+	outline-offset: 2px;
+	box-shadow: none;
+}
+.job-columns {
+	@apply grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-[4vw];
+}
+.job-details,
+.apply-sheet {
+	@apply min-w-0 border border-swiss-line bg-swiss-card p-[18px] lg:p-[clamp(26px,2.6vw,44px)];
+	box-shadow: 0 8px 22px color-mix(in srgb, var(--color-swiss-ink) 8%, transparent);
+}
+/* `::before` is painted over the background of the box that isolates it: `.job-details` turns
+   pink, while the white `.apply-sheet` inside `.apply-stack` covers it. */
+.job-details,
+.apply-stack {
+	isolation: isolate;
+}
+.apply-hero {
+	@apply text-[clamp(34px,10.5vw,50px)] leading-[1.08] font-extrabold tracking-[-0.04em] text-balance lg:max-w-[14ch] lg:text-[clamp(50px,5.5vw,86px)];
+}
+.apply-lead {
+	@apply text-[18px] leading-[1.44] tracking-[-0.018em] lg:text-[clamp(19px,1.6vw,24px)] lg:leading-[1.48];
+}
+.apply-columns {
+	@apply grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:gap-[4vw];
+}
+.apply-subhead {
+	@apply text-[24px] leading-[1.08] font-extrabold tracking-[-0.04em] lg:text-[27px];
+}
+/* The interview's states use more roles than the apply form: failures, a kept take, the meter. */
+.applicant {
+	--color-warning: var(--color-swiss-warning);
+	--color-warning-tint: var(--color-swiss-card);
+	--color-success-text: var(--color-swiss-success-text);
+}
+.interview-columns {
+	@apply grid grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start lg:gap-[4vw];
+}
+.interview-sheet {
+	@apply flex flex-col gap-[18px] lg:gap-[22px] lg:p-7;
+}
+/* Keeps a control reached with the keyboard clear of the sticky timer. */
+.interview-sheet :is(button, textarea) {
+	@apply scroll-mt-28 lg:scroll-mt-6;
+}
+.applicant [role='alert'] {
+	border-radius: 0;
+}
+/* "Try again" sits under its message on a narrow phone, and the timer must not cover that either. */
+.interview-sheet [role='alert'] button {
+	@apply scroll-mt-56 lg:scroll-mt-6;
+}
+
+/* The recruiter's review of one application, and the replay of its run. */
+.review,
+.run {
+	--radius-card: 0px;
+	--color-success-text: var(--color-swiss-success-text);
+	--color-success-tint: var(--color-swiss-card);
+	--color-warning-tint: var(--color-swiss-card);
+}
+:is(.review, .run) [data-notice] {
+	border: 1px solid var(--color-swiss-line);
+}
+/* On ink the violet outline would not show. */
+.review .review-dark :focus-visible {
+	outline-color: var(--color-swiss-highlight);
+}
+.review-columns {
+	@apply lg:grid lg:grid-cols-[minmax(0,1.53fr)_minmax(360px,1fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-[4%];
+}
+.review-paper {
+	@apply border border-swiss-line bg-swiss-card px-3.5 pb-2.5 lg:px-[22px] lg:pb-3;
+	box-shadow: 0 8px 22px color-mix(in srgb, var(--color-swiss-ink) 8%, transparent);
+}
+.review-paper h2 {
+	@apply mt-[17px] mb-2 text-[22px] leading-tight font-extrabold tracking-[-0.04em] text-swiss-ink lg:mt-[21px] lg:text-[24px];
+}
+.review-paper details {
+	@apply border-t border-swiss-line;
+}
+/* No line under the sheet's own heading. */
+.review-paper > h2 + details,
+.review-paper > h2 + p + section > details {
+	border-top: 0;
+}
+.review-paper summary {
+	@apply flex min-h-[58px] cursor-pointer list-none items-center gap-2.5 py-2 text-base leading-[1.3] font-bold text-swiss-ink lg:text-[17px];
+}
+.review-paper summary::-webkit-details-marker {
+	display: none;
+}
+.review-paper details[open] > summary {
+	color: var(--color-swiss-brand);
+}
+.review-paper details[open] > summary > svg {
+	transform: rotate(180deg);
+}
+.review-body {
+	@apply flex flex-col gap-3 pb-[18px] text-[15px] leading-[1.48] text-swiss-ink;
+}
+@media (width >=64rem) {
+	.job-details::before,
+	.apply-stack::before {
+		content: '';
+		position: absolute;
+		z-index: -1;
+		inset: 6px 5px -7px -4px;
+		transform: rotate(-0.6deg);
+		background: var(--color-swiss-blush-sheet);
+	}
+}
+@layer components {
+	.job-actions {
+		@apply flex gap-3 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-10 max-lg:border-t max-lg:border-swiss-line max-lg:bg-swiss-card max-lg:px-[5%] max-lg:pt-3 max-lg:pb-[calc(12px+env(safe-area-inset-bottom))];
+	}
+}
+@media (width <64rem) {
+	:is(.job-editor, .review) {
+		padding-bottom: calc(48px + env(safe-area-inset-bottom));
+	}
+	:is(.job-editor, .review) :is(button, a, summary) {
+		min-height: 44px;
+		min-width: 44px;
+	}
+	:is(.job-editor, .review) :is(input, textarea, select, button, a, summary, [tabindex]) {
+		scroll-margin-bottom: calc(86px + env(safe-area-inset-bottom));
+	}
+	/* Clear of the sticky tabs. */
+	.review-columns :is(input, button, a, summary, [tabindex]) {
+		scroll-margin-top: 60px;
 	}
 }

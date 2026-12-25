@@ -62,6 +62,16 @@ function renderTurn(complete: boolean) {
 const announcer = (body: string) =>
 	body.match(/<p[^>]*data-testid="question-announcer"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? null;
 
+describe('VoiceTurn record button', () => {
+	it('is the dark primary colour while idle', () => {
+		const button = renderTurn(true).match(
+			/<button[^>]*aria-label="Start recording your answer"[^>]*>/
+		)?.[0];
+		expect(button).toContain('bg-swiss-brand-strong');
+		expect(button).not.toContain('bg-danger');
+	});
+});
+
 describe('VoiceTurn question announcement', () => {
 	it('keeps the streaming question box out of the live regions', () => {
 		const body = renderTurn(false);

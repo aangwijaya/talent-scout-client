@@ -1,75 +1,69 @@
 <script lang="ts">
-	import type { RubricCriterion, Score } from '$lib/server/api/types';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import { untrack } from 'svelte';
+	import type { Evidence, RubricCriterion, Score } from '$lib/server/api/types';
 	import EvidenceQuote from './EvidenceQuote.svelte';
-	import StatusBadge from './StatusBadge.svelte';
 	import { weightLabel } from './review';
 
 	const SEGMENTS = [1, 2, 3, 4, 5];
-	const NEEDS_MANUAL =
+	const NEEDS_REVIEW =
 		'The scorer couldn’t find enough in the answers to rate this. Read the transcript and decide yourself.';
 
 	type Props = {
 		criterion: RubricCriterion;
 		/** Missing when the scorer produced nothing for this criterion; shown as needing review. */
 		score: Score | undefined;
-		onjump: (messageId: string) => void;
+		/** Whether the row starts open; the recruiter toggles it from there. */
+		open?: boolean;
+		/** 1-based position of each applicant answer, by message id. */
+		answerNumbers: ReadonlyMap<string, number>;
+		onjump: (evidence: Evidence, quoteId: string) => void;
 	};
 
-	let { criterion, score, onjump }: Props = $props();
+	let { criterion, score, open = false, answerNumbers, onjump }: Props = $props();
+
+	// Bound, so refreshed data never resets the rows the recruiter opened or closed.
+	let expanded = $state(untrack(() => open));
 
 	const value = $derived(score?.status === 'valid' ? score.score : null);
 </script>
 
-<article
-	class={[
-		'flex flex-col gap-3 rounded-card border bg-card p-4 shadow-card',
-		value === null ? 'border-warning' : 'border-line'
-	]}
-	aria-labelledby="criterion-{criterion.key}"
->
-	<header class="flex items-start justify-between gap-3">
-		<h3
-			id="criterion-{criterion.key}"
-			class="min-w-0 text-subheading font-bold [overflow-wrap:anywhere] text-ink"
-		>
-			{criterion.label}
-		</h3>
+<details id="criterion-{criterion.key}" bind:open={expanded}>
+	<summary>
+		<span class="min-w-0 flex-1">{criterion.label}</span>
 		{#if value === null}
-			<span role="img" class="font-mono text-subheading text-muted" aria-label="No score">—</span>
-		{:else}
-			<span
-				role="img"
-				class="font-mono text-subheading whitespace-nowrap text-ink"
-				aria-label="{value} out of 5"
+			<span class="shrink-0 bg-swiss-highlight px-1.5 text-[15px] text-swiss-ink">Needs review</span
 			>
-				{value}/5
-			</span>
+		{:else}
+			<span class="shrink-0 text-base whitespace-nowrap text-swiss-ink">{value} / 5</span>
 		{/if}
-	</header>
-
-	{#if value === null}
-		<div class="flex flex-wrap items-center justify-between gap-2">
-			<StatusBadge status="needs_manual" />
-			<span class="text-caption text-helper">{weightLabel(criterion.weight)}</span>
+		<ChevronDown size={18} aria-hidden="true" class="shrink-0" />
+	</summary>
+	<div class="review-body">
+		<div
+			class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-body-sm text-swiss-muted"
+		>
+			{#if value !== null}
+				<span class="flex w-[110px] gap-[5px]" aria-hidden="true">
+					{#each SEGMENTS as segment (segment)}
+						<span
+							data-segment
+							class={['h-1.5 flex-1', segment <= value ? 'bg-swiss-stroke' : 'bg-swiss-line']}
+						></span>
+					{/each}
+				</span>
+			{/if}
+			<span>{weightLabel(criterion.weight)}</span>
 		</div>
-		<p class="text-body-sm text-body">{NEEDS_MANUAL}</p>
-	{:else}
-		<div class="flex items-center justify-between gap-3">
-			<div class="flex gap-1" aria-hidden="true">
-				{#each SEGMENTS as segment (segment)}
-					<span class={['h-1.5 w-5.5 rounded-full', segment <= value ? 'bg-brand' : 'bg-line']}
-					></span>
-				{/each}
-			</div>
-			<span class="text-caption text-helper">{weightLabel(criterion.weight)}</span>
-		</div>
-	{/if}
-
-	{#if score?.rationale}
-		<p class="text-body-sm text-muted">{score.rationale}</p>
-	{/if}
-
-	{#each score?.evidence ?? [] as evidence, index (index)}
-		<EvidenceQuote {evidence} {onjump} />
-	{/each}
-</article>
+		{#if value === null}<p>{NEEDS_REVIEW}</p>{/if}
+		{#if score?.rationale}<p>{score.rationale}</p>{/if}
+		{#each score?.evidence ?? [] as evidence, index (index)}
+			<EvidenceQuote
+				{evidence}
+				id="quote-{criterion.key}-{index}"
+				answer={answerNumbers.get(evidence.message_id)}
+				{onjump}
+			/>
+		{/each}
+	</div>
+</details>

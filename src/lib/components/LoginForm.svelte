@@ -32,7 +32,7 @@
 	<form
 		method="POST"
 		{action}
-		class="flex flex-col gap-4"
+		class="flex flex-col gap-4 [&_label]:font-bold!"
 		use:enhance={() => {
 			submitting = true;
 			// The handler current at submit time gets the result, even if the prop changes meanwhile.
@@ -54,14 +54,14 @@
 			required
 			data-autofocus
 			error={error ?? undefined}
-			class="h-12"
+			class={['h-12 rounded-[4px]! focus:ring-swiss-focus!', !error && 'border-swiss-line-strong!']}
 		>
 			{#snippet trailing()}
 				<button
 					type="button"
 					aria-label={showPassword ? COPY.hide : COPY.show}
 					onclick={() => (showPassword = !showPassword)}
-					class="flex h-full w-11 cursor-pointer items-center justify-center rounded-r-input text-muted outline-hidden hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
+					class="flex h-full w-11 cursor-pointer items-center justify-center rounded-r-input text-swiss-brand outline-hidden hover:text-swiss-ink focus-visible:ring-2 focus-visible:ring-swiss-focus"
 				>
 					{#if showPassword}
 						<EyeOff size={18} aria-hidden="true" />
@@ -71,10 +71,15 @@
 				</button>
 			{/snippet}
 		</Input>
-		<!-- 48px: an approved exception to the 40px button, as the only action. -->
-		<Button type="submit" variant="primary" loading={submitting} class="h-12 w-full">
+		<Button
+			type="submit"
+			variant="primary"
+			size="cta"
+			loading={submitting}
+			class="w-full shadow-md"
+		>
 			{COPY.submit}
 		</Button>
 	</form>
-	<p class="mt-4 text-caption text-helper">{COPY.stay}</p>
+	<p class="mt-3 text-center text-[13px] text-swiss-muted">{COPY.stay}</p>
 </div>

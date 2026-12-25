@@ -1,61 +1,61 @@
 <script lang="ts">
-	import LogOut from '@lucide/svelte/icons/log-out';
-	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
-	import type { Snippet } from 'svelte';
-	import Logo from '$lib/components/Logo.svelte';
+	import { setContext, type Snippet } from 'svelte';
+	import RecruiterNav from '$lib/components/RecruiterNav.svelte';
 	import RouteSkeleton from './RouteSkeleton.svelte';
 	import { skeletonFor } from './skeleton';
 
 	let { children }: { children: Snippet } = $props();
 
-	const jobsActive = $derived(page.url.pathname.startsWith('/dashboard/jobs'));
 	// Moving to another dashboard page: show a skeleton in its shape until the load returns. A
 	// filter change on the same page is handled by the page itself, which keeps its header.
 	const skeleton = $derived(skeletonFor(navigating.to?.route.id, page.route.id));
 
-	// The graph run page spans the whole window; every other page, and the run's own error page
-	// (404 or a failed load), keeps the padded 1200px column.
-	const fullWidth = $derived(
-		page.route.id === '/dashboard/(recruiter)/runs/[runId]' && !page.error
+	const run = $derived(
+		skeleton === 'run' ||
+			(!skeleton && page.route.id === '/dashboard/(recruiter)/runs/[runId]' && !page.error)
 	);
 
-	const touch = 'max-sm:min-h-11 max-sm:min-w-11 touch:min-h-11';
+	const editor = $derived(
+		skeleton === 'form' ||
+			(!skeleton &&
+				!page.error &&
+				(page.route.id === '/dashboard/(recruiter)/jobs/new' ||
+					page.route.id === '/dashboard/(recruiter)/jobs/[jobId]/edit'))
+	);
+
+	const listing = $derived(
+		skeleton === 'jobs' ||
+			skeleton === 'applicants' ||
+			(!skeleton &&
+				!page.error &&
+				(page.route.id === '/dashboard/(recruiter)/jobs' ||
+					page.route.id === '/dashboard/(recruiter)/jobs/[jobId]'))
+	);
+
+	const review = $derived(
+		skeleton === 'review' ||
+			(!skeleton &&
+				!page.error &&
+				page.route.id === '/dashboard/(recruiter)/applications/[applicationId]')
+	);
+
+	const swiss = $derived(listing || editor || review || run);
+
+	// Applications and graph runs share the same "failed" status.
+	setContext(
+		'applicationBadge',
+		() => listing || page.route.id === '/dashboard/(recruiter)/applications/[applicationId]'
+	);
 </script>
 
-<div class="min-h-dvh bg-canvas">
-	<header class="h-14 border-b border-line bg-card">
-		<nav
-			aria-label="Main"
-			class="mx-auto flex h-full max-w-[1200px] items-center gap-2 px-4 sm:gap-6 sm:px-6"
-		>
-			<a
-				href={resolve('/dashboard/(recruiter)/jobs')}
-				aria-label="Talent Scout, jobs"
-				aria-current={jobsActive ? 'page' : undefined}
-				class={[
-					'flex items-center rounded-full focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-hidden',
-					touch
-				]}
-			>
-				<Logo />
-			</a>
-			<form method="POST" action="/dashboard/logout" class="ml-auto">
-				<button
-					type="submit"
-					aria-label="Log out"
-					class={[
-						'flex h-9 cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-body-sm font-medium text-muted hover:bg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-hidden',
-						touch
-					]}
-				>
-					<LogOut size={16} aria-hidden="true" />
-					<span class="max-sm:hidden">Log out</span>
-				</button>
-			</form>
-		</nav>
-	</header>
-	<main class={fullWidth ? '' : 'mx-auto max-w-[1200px] p-4 sm:p-6'}>
+<div class={['min-h-dvh', swiss ? 'bg-swiss-canvas text-swiss-ink' : 'bg-canvas']}>
+	<RecruiterNav />
+	<main
+		class={swiss
+			? 'mx-auto w-[90%] max-w-[1200px] pt-[26px] pb-16 min-[1350px]:max-w-[1320px] sm:w-[89%]'
+			: 'mx-auto max-w-[1200px] p-4 sm:p-6'}
+	>
 		{#if skeleton}
 			<RouteSkeleton kind={skeleton} />
 		{:else}

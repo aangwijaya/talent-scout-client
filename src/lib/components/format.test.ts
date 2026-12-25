@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatScore, sessionLabel, withoutScheme } from './format';
+import { formatJobDate, formatScore, sessionLabel, withoutScheme } from './format';
 
 describe('formatScore', () => {
 	it.each([
@@ -16,9 +16,10 @@ describe('formatScore', () => {
 	});
 });
 
-describe('formatDate', () => {
-	it('formats an ISO timestamp as "Nov 4, 2026" in UTC', () => {
-		expect(formatDate('2026-11-04T23:30:00Z')).toBe('Nov 4, 2026');
+describe('formatJobDate', () => {
+	it('puts the day first, in UTC', () => {
+		expect(formatJobDate('2026-09-18T12:00:00Z')).toBe('18 Sep 2026');
+		expect(formatJobDate('2026-12-18T23:30:00Z')).toBe('18 Dec 2026');
 	});
 });
 

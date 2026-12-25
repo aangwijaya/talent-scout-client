@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// DESIGN.md §2.5 is the contract for the `@theme` block of src/app.css; §2.6 lists the contrast
-// pairs. The expected values are read from DESIGN.md itself, so the doc stays the one source.
+// Preserve the original Harbor theme for unmigrated surfaces.
 function themeTokens(source: string): Map<string, string> {
 	const theme = /@theme\s*\{([\s\S]*?)\n\s*\}/.exec(source)?.[1] ?? '';
 	return new Map(
@@ -13,8 +12,17 @@ function themeTokens(source: string): Map<string, string> {
 	);
 }
 
-const tokens = themeTokens(readFileSync(new URL('../app.css', import.meta.url), 'utf8'));
-const design = readFileSync(new URL('../../DESIGN.md', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+const tokens = themeTokens(css);
+const swiss = themeTokens(css.slice(css.indexOf('@theme') + 6));
+const palette = readFileSync(
+	new URL('../../docs/design-refs/swiss-paper/tokens.css', import.meta.url),
+	'utf8'
+);
+const design = readFileSync(
+	new URL('../../docs/design-refs/harbor-v2.md', import.meta.url),
+	'utf8'
+);
 const expected = themeTokens(design.slice(design.indexOf('### 2.5'), design.indexOf('### 2.6')));
 
 const roles = ['success', 'danger', 'warning', 'ai'];
@@ -35,9 +43,10 @@ const names = [
 ];
 
 function color(name: string): string {
-	const value = tokens.get(`color-${name}`);
+	const value = swiss.get(`color-${name}`) ?? tokens.get(`color-${name}`);
 	if (!value) throw new Error(`missing token --color-${name}`);
-	return value;
+	const alias = /^var\(--color-([\w-]+)\)$/.exec(value);
+	return alias ? color(alias[1]) : value;
 }
 
 function luminance(hex: string): number {
@@ -70,12 +79,12 @@ const graphicPairs: [string, string][] = [
 	['danger', 'card']
 ];
 
-describe('design tokens (DESIGN.md §2.5)', () => {
-	it('reads every §2.5 token from DESIGN.md', () => {
+describe('design tokens (harbor-v2.md §2.5)', () => {
+	it('reads every §2.5 token from the Harbor doc', () => {
 		for (const name of names) expect(expected.has(name), name).toBe(true);
 	});
 
-	it.each(names)('--%s in app.css matches DESIGN.md', (name) => {
+	it.each(names)('--%s in app.css matches the Harbor doc', (name) => {
 		expect(tokens.get(name)).toBe(expected.get(name));
 	});
 
@@ -84,7 +93,7 @@ describe('design tokens (DESIGN.md §2.5)', () => {
 	});
 });
 
-describe('contrast pairs (DESIGN.md §2.6)', () => {
+describe('contrast pairs (harbor-v2.md §2.6)', () => {
 	it.each(textPairs)('text %s on %s is at least 4.5:1', (fg, bg) => {
 		expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
 	});
@@ -101,5 +110,64 @@ describe('contrast pairs (DESIGN.md §2.6)', () => {
 		['line-strong', 'card', 3.19]
 	] as const)('%s on %s is the documented %s:1', (fg, bg, ratio) => {
 		expect(contrast(fg, bg)).toBeCloseTo(ratio, 1);
+	});
+});
+
+describe('Swiss Paper', () => {
+	it('matches the approved palette', () => {
+		for (const [, name, hex] of palette.matchAll(/--color-([\w-]+):\s*(#[\da-f]+)/g)) {
+			expect(color(name), name).toBe(hex);
+		}
+	});
+	it.each(
+		Object.entries({
+			canvas: 'fog',
+			card: 'paper',
+			line: 'ash',
+			'line-strong': 'slate',
+			ink: 'obsidian',
+			body: 'obsidian',
+			'brand-strong': 'obsidian',
+			brand: 'royal-violet',
+			focus: 'royal-violet',
+			stroke: 'electric-iris',
+			subtle: 'fog',
+			highlight: 'lemon-zest',
+			success: 'emerald',
+			warning: 'ember',
+			danger: 'crimson',
+			ai: 'royal-violet'
+		})
+	)('maps %s to %s', (role, name) => expect(color('swiss-' + role)).toBe(color(name)));
+
+	it.each([
+		...on('ink', ['card', 'canvas', 'highlight', 'wash']),
+		['card', 'brand-strong'],
+		['card', 'brand'],
+		// The interview timer, the record button while recording.
+		['highlight', 'brand-strong'],
+		['card', 'danger'],
+		...['muted', 'helper', ...roles.map((r) => r + '-text')].flatMap((r) =>
+			on(r, ['card', 'canvas', 'wash'])
+		)
+	])('text %s on %s meets AA', (fg, bg) =>
+		expect(contrast('swiss-' + fg, 'swiss-' + bg)).toBeGreaterThanOrEqual(4.5)
+	);
+	it.each(['focus', 'line-strong', 'stroke'])('%s is visible on light surfaces', (fg) => {
+		for (const bg of ['card', 'canvas', 'wash'])
+			expect(contrast('swiss-' + fg, 'swiss-' + bg)).toBeGreaterThanOrEqual(3);
+	});
+});
+it('uses the exact Swiss wash mix', () => expect(swiss.get('color-swiss-wash')).toBe('#f9edff'));
+
+describe('the pink offset sheet', () => {
+	it('is 55% Blush on Paper', () => expect(swiss.get('color-swiss-blush-sheet')).toBe('#fde0f8'));
+	it('keeps error text on it at 4.5:1', () => {
+		expect(contrast('swiss-danger-on-blush', 'swiss-blush-sheet')).toBeGreaterThanOrEqual(4.5);
+		// The plain error red is too light there, so the job editor must not go back to it.
+		expect(contrast('swiss-danger-text', 'swiss-blush-sheet')).toBeLessThan(4.5);
+		expect(css).toMatch(
+			/\.job-editor \{\s*--color-danger-text: var\(--color-swiss-danger-on-blush\);/
+		);
 	});
 });

@@ -26,27 +26,33 @@
 		...rest
 	}: Props = $props();
 
-	// DESIGN.md §3 Button.
+	const swiss = $derived(variant === 'primary' || variant === 'secondary');
 	const variants = {
-		primary: 'border-brand-strong bg-brand-strong text-card hover:shadow-hover',
-		secondary: 'border-brand-strong bg-card text-brand-strong hover:bg-wash',
+		primary: 'border-swiss-brand-strong bg-swiss-brand-strong text-swiss-card hover:shadow-hover',
+		secondary: 'border-swiss-line-strong bg-swiss-card text-swiss-ink hover:bg-swiss-wash',
 		neutral: 'border-line bg-card text-ink hover:bg-subtle',
 		destructive: 'border-danger bg-card text-danger-text hover:bg-danger-tint',
 		ai: 'border-ai-tint bg-ai-tint text-ai-text hover:shadow-hover',
 		ghost: 'border-transparent bg-transparent text-muted hover:bg-subtle hover:text-ink',
 		'ghost-brand': 'border-transparent bg-transparent text-brand-strong hover:bg-wash'
 	};
-	// Under a finger (`touch:`) every size is at least a 44px target; a mouse keeps the compact heights.
+	// Small table actions expand to a 44px touch target.
 	const sizes = {
-		sm: 'h-8 gap-1.5 px-3 text-body-sm font-semibold touch:h-11',
-		md: 'h-10 gap-2 px-4 text-body-sm font-semibold touch:h-11',
-		cta: 'h-12 gap-2 px-6 text-base font-semibold',
-		lg: 'h-13 gap-2 px-6 text-base font-bold'
+		sm: 'h-8 gap-1.5 px-3 text-body-sm touch:h-11',
+		md: 'h-11 gap-2 px-4 text-body-sm',
+		cta: 'h-12 gap-2 px-6 text-base',
+		lg: 'h-13 gap-2 px-6 text-base'
 	};
 	const classes = $derived([
-		'inline-flex cursor-pointer items-center justify-center rounded-full border whitespace-nowrap outline-hidden transition-[color,background-color,box-shadow] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:border-subtle disabled:bg-subtle disabled:text-muted disabled:shadow-none',
+		'inline-flex cursor-pointer items-center justify-center rounded-full border whitespace-nowrap outline-hidden transition-[color,background-color,box-shadow] focus-visible:ring-2 focus-visible:ring-swiss-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:shadow-none motion-reduce:transition-none',
 		variants[variant],
 		sizes[size],
+		swiss || size === 'lg' ? 'font-bold' : 'font-semibold',
+		swiss
+			? 'leading-none disabled:border-swiss-line disabled:bg-swiss-subtle disabled:text-swiss-muted [&_svg]:shrink-0'
+			: 'disabled:border-subtle disabled:bg-subtle disabled:text-muted',
+		swiss && size === 'md' && 'text-[15px]',
+		swiss && size === 'cta' && 'max-sm:px-4',
 		className
 	]);
 </script>

@@ -1,173 +1,249 @@
 <script lang="ts">
-	import { SvelteFlow, type Edge, type Node } from '@xyflow/svelte';
-	import '@xyflow/svelte/dist/base.css';
-	import Check from '@lucide/svelte/icons/check';
-	import Circle from '@lucide/svelte/icons/circle';
-	import Loader from '@lucide/svelte/icons/loader';
-	import Minus from '@lucide/svelte/icons/minus';
-	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-	import X from '@lucide/svelte/icons/x';
 	import type { NodeId } from '$lib/server/api/types';
-	import type { RunState } from '$lib/stores/graph';
-	import GraphEdge, { type GraphEdgeData } from './GraphEdge.svelte';
-	import GraphNode, { type GraphNodeData } from './GraphNode.svelte';
+	import { NODE_KIND, PLAIN_NAMES, TAG_LABELS, edgeLabelWords } from './graph-copy';
 	import {
+		ARROW_TIP,
 		CANVAS_HEIGHT,
 		CANVAS_WIDTH,
 		EDGE_GEOMETRY,
-		NODE_HEIGHT,
-		NODE_POSITIONS,
-		NODE_WIDTH
+		NODE_POSITIONS
 	} from './graph-layout';
-	import { edgeLabelWords, graphScale } from './graph-copy';
+	import { stepNumber, type GraphLine, type GraphStep } from './graph-replay';
 
 	type Props = {
-		run: RunState;
-		selectedId: NodeId | null;
+		steps: GraphStep[];
+		lines: GraphLine[];
+		current: NodeId | null;
+		selected: NodeId | null;
 		onselect: (id: NodeId) => void;
-		/** Phones: a small overview map, hidden from assistive tech; the Steps list carries it. */
-		decorative?: boolean;
 	};
 
-	let { run, selectedId, onselect, decorative = false }: Props = $props();
+	let { steps, lines, current, selected, onselect }: Props = $props();
 
-	// SSR has no width: render at 100% until the column is measured.
-	let width = $state(CANVAS_WIDTH);
-	const scale = $derived(graphScale(width));
-
-	const nodeTypes = { status: GraphNode };
-	const edgeTypes = { fixed: GraphEdge };
-
-	const nodes = $derived(
-		Object.values(run.nodes).map((node): Node<GraphNodeData> => ({
-			id: node.id,
-			type: 'status',
-			position: NODE_POSITIONS[node.id],
-			width: NODE_WIDTH,
-			height: NODE_HEIGHT,
-			data: { node, selected: node.id === selectedId, onselect },
-			draggable: false,
-			connectable: false,
-			selectable: false
-		}))
-	);
-	const edges = $derived(
-		run.edges.flatMap((edge): Edge<GraphEdgeData>[] => {
-			const geometry = EDGE_GEOMETRY[edge.id];
-			if (!geometry) return [];
-			return [
-				{
-					id: edge.id,
-					source: edge.from,
-					target: edge.to,
-					type: 'fixed',
-					data: {
-						geometry: { ...geometry, label: edgeLabelWords(geometry.label) },
-						taken: edge.taken,
-						latest: edge.id === run.latestEdgeId,
-						retryPath: edge.retryPath
-					},
-					selectable: false,
-					focusable: false
-				}
-			];
-		})
+	const id = $props.id();
+	const ORDER = { idle: 0, taken: 1, latest: 2 };
+	// The latest line is drawn last, so no other line covers it.
+	const drawn = $derived(
+		lines
+			.filter((line) => line.id in EDGE_GEOMETRY)
+			.toSorted((a, b) => ORDER[a.state] - ORDER[b.state])
 	);
 
-	const legend = [
-		{ label: 'Idle', icon: Circle, chip: 'border-line', icn: 'text-helper' },
-		{
-			label: 'Running',
-			icon: Loader,
-			chip: 'border-brand-strong bg-wash',
-			icn: 'text-brand-strong'
-		},
-		{
-			label: 'Passed',
-			icon: Check,
-			chip: 'border-success bg-success-tint',
-			icn: 'text-success-text'
-		},
-		{
-			label: 'Retry',
-			icon: RotateCcw,
-			chip: 'border-dashed border-warning bg-warning-tint',
-			icn: 'text-warning-text'
-		},
-		{ label: 'Failed', icon: X, chip: 'border-danger bg-danger-tint', icn: 'text-danger-text' },
-		{
-			label: 'Skipped',
-			icon: Minus,
-			chip: 'border-dashed border-line-strong bg-subtle',
-			icn: 'text-muted'
-		}
-	];
-	const lines = [
-		{ label: 'Not taken yet', cls: 'border-line-strong border-t-[1.5px]' },
-		{ label: 'Taken', cls: 'border-brand-strong border-t-2' },
-		{ label: 'Latest', cls: 'border-brand-strong border-t-[3px]' },
-		{ label: 'Retry path', cls: 'border-warning border-t-2 border-dashed' }
-	];
+	const spoken = (step: GraphStep) =>
+		[
+			PLAIN_NAMES[step.id],
+			TAG_LABELS[NODE_KIND[step.id]],
+			step.status,
+			(step.attempt ?? 1) > 1 ? `attempt ${step.attempt}` : null
+		]
+			.filter(Boolean)
+			.join(', ');
 </script>
 
-<!-- Scaled to fit the column, never above 100%, so the page never scrolls sideways. -->
 <div
-	role={decorative ? undefined : 'region'}
-	aria-label={decorative ? undefined : 'Graph of the run. The event list is a text version.'}
-	aria-hidden={decorative ? 'true' : undefined}
-	inert={decorative}
-	bind:clientWidth={width}
-	class="overflow-hidden"
-	style:height="{CANVAS_HEIGHT * scale}px"
+	role="region"
+	aria-label="Graph of the run. The event list is a text version."
+	class="canvas"
+	style:aspect-ratio="{CANVAS_WIDTH} / {CANVAS_HEIGHT}"
 >
-	<div
-		class="mx-auto origin-top-left"
-		style:width="{CANVAS_WIDTH}px"
-		style:height="{CANVAS_HEIGHT}px"
-		style:transform={scale < 1 ? `scale(${scale})` : undefined}
-	>
-		<SvelteFlow
-			{nodes}
-			{edges}
-			{nodeTypes}
-			{edgeTypes}
-			initialViewport={{ x: 0, y: 0, zoom: 1 }}
-			proOptions={{ hideAttribution: true }}
-			minZoom={1}
-			maxZoom={1}
-			translateExtent={[
-				[0, 0],
-				[CANVAS_WIDTH, CANVAS_HEIGHT]
-			]}
-			nodesDraggable={false}
-			nodesConnectable={false}
-			elementsSelectable={false}
-			nodesFocusable={false}
-			edgesFocusable={false}
-			zoomOnScroll={false}
-			zoomOnPinch={false}
-			zoomOnDoubleClick={false}
-			preventScrolling={false}
-			style="background: transparent"
-		/>
-	</div>
+	<svg viewBox="0 0 {CANVAS_WIDTH} {CANVAS_HEIGHT}" aria-hidden="true" class="absolute inset-0">
+		<defs>
+			{#each ['idle', 'taken', 'latest'] as state (state)}
+				<marker
+					id="{id}-{state}"
+					viewBox="0 0 14 14"
+					markerWidth="14"
+					markerHeight="14"
+					refX={14 - ARROW_TIP}
+					refY="7"
+					orient="auto"
+					markerUnits="userSpaceOnUse"
+				>
+					<path d="M0 0L14 7L0 14Z" class={['arrow', state]} />
+				</marker>
+			{/each}
+		</defs>
+		{#each drawn as line (line.id)}
+			{@const { path, label, labelX, labelY } = EDGE_GEOMETRY[line.id]}
+			<path
+				d={path}
+				data-edge={line.id}
+				data-state={line.state}
+				data-retry={line.retry}
+				marker-end="url(#{id}-{line.state})"
+				class={['line', line.state, line.retry && 'retry']}
+			/>
+			<text x={labelX} y={labelY} class={['label', line.state]}>{edgeLabelWords(label)}</text>
+		{/each}
+	</svg>
+
+	{#each steps as step (step.id)}
+		{@const { x, y } = NODE_POSITIONS[step.id]}
+		{@const shape = NODE_KIND[step.id]}
+		<button
+			type="button"
+			data-step={step.id}
+			data-shape={shape}
+			data-state={step.visual}
+			aria-label={spoken(step)}
+			aria-current={step.id === current ? 'step' : undefined}
+			aria-pressed={step.id === selected}
+			onclick={() => onselect(step.id)}
+			class="station"
+			style:left="{(x / CANVAS_WIDTH) * 100}%"
+			style:top="{((y - 42) / CANVAS_HEIGHT) * 100}%"
+		>
+			<span class="shape">
+				<svg viewBox="-42 -42 84 84" aria-hidden="true">
+					{#if shape === 'ai'}
+						<circle r="31" />
+					{:else if shape === 'code'}
+						<rect x="-31" y="-31" width="62" height="62" />
+					{:else}
+						<path d="M0 -40L40 0L0 40L-40 0Z" />
+					{/if}
+				</svg>
+				<span data-number class="number">{stepNumber(steps, step.id)}</span>
+			</span>
+			<span class="name">{PLAIN_NAMES[step.id]}</span>
+			<span class="status">{step.status}</span>
+		</button>
+	{/each}
 </div>
 
-{#if !decorative}
-	<div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pb-4 text-caption text-muted">
-		{#each legend as item (item.label)}
-			<span class="inline-flex items-center gap-1 rounded-full bg-card">
-				<span class={['inline-flex items-center gap-1 rounded-full border px-2', item.chip]}>
-					<item.icon size={12} aria-hidden="true" class={item.icn} />
-					{item.label}
-				</span>
-			</span>
-		{/each}
-		{#each lines as line (line.label)}
-			<span class="inline-flex items-center gap-1.5">
-				<span class={['inline-block w-6', line.cls]} aria-hidden="true"></span>
-				{line.label}
-			</span>
-		{/each}
-	</div>
-{/if}
+<style>
+	/* One canvas unit, from the width of the nearest container: the plot around this drawing. */
+	.canvas {
+		--u: calc(100cqw / 1240);
+		position: relative;
+		width: 100%;
+		color: var(--color-paper);
+	}
+	.line {
+		fill: none;
+		stroke: var(--color-lilac-mist);
+		stroke-width: 3;
+	}
+	.line.taken {
+		stroke: var(--color-paper);
+		stroke-width: 4;
+	}
+	.line.latest {
+		stroke: var(--color-lemon-zest);
+		stroke-width: 5;
+	}
+	.line.retry {
+		stroke-dasharray: 7 6;
+	}
+	.arrow {
+		fill: var(--color-lilac-mist);
+	}
+	.arrow.taken {
+		fill: var(--color-paper);
+	}
+	.arrow.latest {
+		fill: var(--color-lemon-zest);
+	}
+	.label {
+		fill: var(--color-paper);
+		font-size: 17px;
+		font-weight: 500;
+		text-anchor: middle;
+	}
+	.label.latest {
+		fill: var(--color-lemon-zest);
+		font-weight: 750;
+	}
+	.station {
+		position: absolute;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		width: calc(168 * var(--u));
+		height: calc(142 * var(--u));
+		transform: translateX(-50%);
+		cursor: pointer;
+	}
+	.shape {
+		position: relative;
+		flex: none;
+		width: calc(84 * var(--u));
+		height: calc(84 * var(--u));
+	}
+	.shape svg {
+		width: 100%;
+		height: 100%;
+		fill: var(--color-paper);
+		stroke: var(--color-paper);
+		stroke-width: 3;
+	}
+	.number {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		color: var(--color-obsidian);
+		font-size: calc(25 * var(--u));
+		font-weight: 750;
+		letter-spacing: -0.04em;
+	}
+	.name {
+		margin-top: calc(3 * var(--u));
+		font-size: calc(25 * var(--u));
+		font-weight: 660;
+		line-height: calc(30 * var(--u));
+		letter-spacing: -0.02em;
+		white-space: nowrap;
+	}
+	.station:hover .name,
+	.station[aria-pressed='true'] .name,
+	.station[aria-current] .name {
+		text-decoration: underline;
+		text-underline-offset: 0.14em;
+	}
+	.status {
+		font-family: var(--font-mono);
+		font-size: calc(18 * var(--u));
+		font-weight: 600;
+		line-height: calc(24 * var(--u));
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
+	.station:is(
+		[data-state='idle'],
+		[data-state='skipped'],
+		[data-state='gate'],
+		[data-state='retry']
+	) {
+		.shape svg {
+			fill: var(--color-obsidian);
+		}
+		.number {
+			color: inherit;
+		}
+	}
+	.station[data-state='skipped'] .shape svg {
+		stroke-dasharray: 9 6;
+	}
+	.station[data-state='failed'] .shape svg {
+		fill: var(--color-blush);
+		stroke: var(--color-blush);
+	}
+	.station[data-state='retry'] {
+		color: var(--color-lemon-zest);
+	}
+	.station[data-state='retry'] .shape svg {
+		stroke: var(--color-lemon-zest);
+	}
+	.station[data-state][aria-current] {
+		color: var(--color-lemon-zest);
+		.shape svg {
+			fill: var(--color-lemon-zest);
+			stroke: var(--color-lemon-zest);
+		}
+		.number {
+			color: var(--color-obsidian);
+		}
+	}
+</style>

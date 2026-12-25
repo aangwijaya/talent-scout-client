@@ -85,7 +85,7 @@ describe('applicant list sorting in the DOM', () => {
 		expect(applied.getAttribute('aria-sort')).toBe('none');
 		expect(names()).toEqual(['Older High', 'Newer Low']);
 
-		th.querySelector('button')!.click();
+		applied.querySelector('button')!.click();
 		flushSync();
 		expect(th.getAttribute('aria-sort')).toBe('none');
 		// sortApplications puts the newest first.
@@ -99,17 +99,18 @@ describe('applicant list sorting in the DOM', () => {
 		expect(names()).toEqual(['Older High', 'Newer Low']);
 	});
 
-	it('the phone toggle switches the same sort', () => {
+	it('the phone selects change order and navigate to a status', () => {
 		const { names } = setup();
-		const toggle = [...document.querySelectorAll('button')].find(
-			(b) => b.textContent?.trim() === 'Sort by applied date'
-		)!;
-		toggle.click();
+		const [status, sort] = document.querySelectorAll('select');
+		expect(sort.value).toBe('score');
+		sort.value = 'applied';
+		sort.dispatchEvent(new Event('change', { bubbles: true }));
 		flushSync();
 		expect(names()).toEqual(['Newer Low', 'Older High']);
-		expect(toggle.textContent?.trim()).toBe('Sort by overall score');
+		status.value = 'review';
+		status.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(nav.goto).toHaveBeenCalledWith('/dashboard/jobs/job-1?status=review', { reset: false });
 	});
-
 	it('navigates to ?status= when a filter segment is chosen', () => {
 		setup();
 		const segment = [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((b) =>

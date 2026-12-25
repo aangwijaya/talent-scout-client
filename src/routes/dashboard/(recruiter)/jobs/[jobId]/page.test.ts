@@ -86,6 +86,12 @@ describe('applicants page', () => {
 		expect(spoken(false)).not.toContain('Spoken English');
 	});
 
+	it('does not invite applications on a closed job', () => {
+		const html = body([application], { jobPatch: { status: 'closed' } });
+		expect(html).toContain('1 applicant ·');
+		expect(html).not.toContain('Copy apply link');
+		expect(body([], { jobPatch: { status: 'closed' } })).not.toContain('Share the apply link');
+	});
 	it('has a Jobs breadcrumb, the job status badge, the meta and both actions', () => {
 		const top = header(body([application, second]));
 		expect(top).toMatch(/aria-label="Breadcrumb"[\s\S]*href="\/dashboard\/jobs"[^>]*>Jobs</);
@@ -100,11 +106,11 @@ describe('applicants page', () => {
 		expect(html).toContain('role="radiogroup" aria-label="Filter by status"');
 		expect(html.match(/role="radio"/g)).toHaveLength(3);
 		const segment = (label: string, count: number) =>
-			new RegExp(`${label}(<!--[^>]*-->|\\s)*<span[^>]*font-mono[^>]*>${count}<`);
+			new RegExp(`${label}(<!--[^>]*-->|\\s)*<span[^>]*tabular-nums[^>]*>${count}<`);
 		expect(html).toMatch(segment('All', 2));
 		expect(html).toMatch(segment('Ready to review', 1));
 		expect(html).toMatch(segment('Invited', 1));
-		expect(html).not.toMatch(/Shortlisted(<!--[^>]*-->|\s)*<span[^>]*font-mono/);
+		expect(html).not.toMatch(/Shortlisted(<!--[^>]*-->|\s)*<span[^>]*tabular-nums/);
 	});
 
 	it('marks the filtered status as checked and shows only those rows', () => {
@@ -118,7 +124,7 @@ describe('applicants page', () => {
 	it('shows the status badge with the session label under it, and no Session column', () => {
 		const html = body([application]);
 		const table = html.split('<tbody>')[1].split('</tbody>')[0];
-		expect(table).toMatch(/Ready to review[\s\S]*text-muted[^>]*>Completed</);
+		expect(table).toMatch(/Ready to review[\s\S]*text-swiss-muted[^>]*>Completed</);
 		expect(html).not.toMatch(/<th[^>]*>Session<\/th>/);
 	});
 
@@ -127,16 +133,17 @@ describe('applicants page', () => {
 		expect(html).toMatch(/<th[^>]*aria-sort="descending"[^>]*>(<!--[^>]*-->|\s)*<button/);
 		const rows = html.split('<tbody>')[1];
 		expect(rows.indexOf(longName)).toBeLessThan(rows.indexOf('Budi Santoso'));
-		expect(html).toContain('Sort by applied date');
+		expect(html).toContain('Sort by');
+		expect(rows).toContain('—');
 	});
 
-	it('keeps About this job collapsed below the table', () => {
+	it('keeps About this job collapsed above the table', () => {
 		const html = body([application]);
 		const details = html.match(/<details[^>]*>/)?.[0] ?? '';
 		expect(details).not.toMatch(/\sopen/);
-		expect(html.indexOf('<details')).toBeGreaterThan(html.indexOf('</table>'));
+		expect(html.indexOf('<details')).toBeLessThan(html.indexOf('<table'));
 		expect(html).toContain('About this job');
-		expect(html).toContain('Description and rubric · 2 criteria');
+		expect(html).toContain('About this job · 2 criteria');
 		expect(html).toContain('<h2 id="jd-about">About</h2>');
 		expect(html).toContain('<strong>screening</strong>');
 		expect(html).toContain('Clear tradeoffs');
@@ -162,7 +169,7 @@ describe('applicants page', () => {
 		expect(html).toContain('min-h-11');
 		expect(html).toContain('[overflow-wrap:anywhere]');
 		expect(html).toContain('4.50');
-		expect(html).toContain('Nov 4, 2026');
+		expect(html).toContain('4 Nov 2026');
 	});
 
 	it('shows the no-applicants empty state with the copy action', () => {

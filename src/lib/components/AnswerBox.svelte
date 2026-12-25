@@ -1,7 +1,8 @@
 <script lang="ts">
 	import AlertCircle from '@lucide/svelte/icons/circle-alert';
-	import Send from '@lucide/svelte/icons/send';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import { answerCounter, autosize, canSend, MAX_ANSWER } from './composer';
+	import Button from './Button.svelte';
 	import type { EntryCounter } from './entry-counter';
 
 	type Props = {
@@ -12,11 +13,11 @@
 		reconnecting: boolean;
 		/** Counts how the answer is entered (FR-15). Paste is never blocked or altered. */
 		entry?: EntryCounter;
-		/** The voice session's text mode: a full-width Send sits below, and the counter always shows. */
-		stacked?: boolean;
+		/** The voice session's text mode shows the counter from the first character. */
+		alwaysCount?: boolean;
 	};
 
-	let { value = $bindable(), locked, reconnecting, entry, stacked = false }: Props = $props();
+	let { value = $bindable(), locked, reconnecting, entry, alwaysCount = false }: Props = $props();
 
 	// Length the field would have after the selection is replaced, read before each input.
 	let keptLength = 0;
@@ -42,7 +43,7 @@
 	let field = $state<HTMLTextAreaElement>();
 	const counter = $derived(
 		answerCounter(value.length) ??
-			(stacked ? { text: `${value.length} / ${MAX_ANSWER}`, atLimit: false } : null)
+			(alwaysCount ? { text: `${value.length} / ${MAX_ANSWER}`, atLimit: false } : null)
 	);
 	const sendable = $derived(canSend(value, locked || reconnecting));
 
@@ -50,7 +51,12 @@
 		void value;
 		const el = field;
 		if (!el) return;
-		const fit = () => autosize(el, window.innerHeight * MAX_HEIGHT_RATIO);
+		const fit = () => {
+			// Measuring collapses the field, which can pull the page up; put it back.
+			const top = window.scrollY;
+			autosize(el, window.innerHeight * MAX_HEIGHT_RATIO);
+			if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' });
+		};
 		fit();
 		window.addEventListener('resize', fit);
 		return () => window.removeEventListener('resize', fit);
@@ -64,67 +70,49 @@
 	}
 </script>
 
-<div class="flex flex-col gap-1.5">
-	<label for="answer" class="text-body-sm font-semibold text-ink">{COPY.label}</label>
-	<div class="flex items-end gap-2">
-		<div
-			class={[
-				'min-w-0 flex-1 rounded-input border px-3 py-2 transition-colors focus-within:ring-2 focus-within:ring-focus',
-				counter?.atLimit ? 'border-danger' : 'border-line-strong focus-within:border-brand-strong',
-				locked ? 'bg-subtle' : 'bg-card'
-			]}
-		>
-			<textarea
-				bind:this={field}
-				id="answer"
-				name="content"
-				rows="3"
-				maxlength={MAX_ANSWER}
-				placeholder={locked ? COPY.lockedPlaceholder : COPY.placeholder}
-				aria-describedby={counter ? 'answer-counter' : undefined}
-				bind:value
-				onkeydown={onKeydown}
-				onbeforeinput={onBeforeinput}
-				oninput={onInput}
-				disabled={locked}
-				class="block w-full resize-none bg-transparent py-1 text-base text-body outline-hidden placeholder:text-helper disabled:text-helper"
-			></textarea>
-		</div>
-		{#if !stacked}<button
-				type="submit"
-				aria-label={reconnecting ? COPY.sendWaiting : COPY.send}
-				disabled={!sendable}
-				class={[
-					'flex size-12 shrink-0 items-center justify-center rounded-full outline-hidden transition-colors [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
-					sendable
-						? 'cursor-pointer bg-brand-strong text-card hover:shadow-hover active:bg-ink'
-						: 'cursor-not-allowed bg-line text-muted'
-				]}
-			>
-				<Send size={20} aria-hidden="true" />
-			</button>{/if}
-	</div>
-	<div
+<div class="flex flex-col gap-2">
+	<label for="answer" class="leading-[1.2] font-[650] text-ink">{COPY.label}</label>
+	<textarea
+		bind:this={field}
+		id="answer"
+		name="content"
+		rows="3"
+		maxlength={MAX_ANSWER}
+		placeholder={locked ? COPY.lockedPlaceholder : COPY.placeholder}
+		aria-describedby={counter ? 'answer-counter' : undefined}
+		bind:value
+		onkeydown={onKeydown}
+		onbeforeinput={onBeforeinput}
+		oninput={onInput}
+		disabled={locked}
 		class={[
-			'flex min-h-5 flex-wrap items-center gap-x-3',
-			stacked ? 'justify-end' : 'justify-between'
-		]}
-	>
-		{#if !stacked}
-			<span class="hidden text-caption text-muted [@media(hover:hover)_and_(pointer:fine)]:inline">
-				{COPY.hint}
-			</span>
-		{/if}
+			'block w-full resize-none rounded-[3px] border px-[13px] py-[11px] text-base leading-normal text-body placeholder:text-helper disabled:text-helper [@media(height>=30rem)]:min-h-[132px] lg:[@media(height>=30rem)]:min-h-[140px]',
+			counter?.atLimit ? 'border-danger' : 'border-line-strong',
+			locked ? 'bg-subtle' : 'bg-card'
+		]}></textarea>
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+		<span class="hidden text-body-sm text-muted [@media(hover:hover)_and_(pointer:fine)]:inline">
+			{COPY.hint}
+		</span>
 		{#if counter}
 			<span
 				id="answer-counter"
 				class={[
-					'flex items-center gap-1 font-mono text-caption tabular-nums',
+					'flex items-center gap-1 text-body-sm tabular-nums',
 					counter.atLimit ? 'text-danger-text' : 'text-muted'
 				]}
 			>
 				{#if counter.atLimit}<AlertCircle size={14} aria-hidden="true" />{/if}{counter.text}
 			</span>
 		{/if}
+		<Button
+			type="submit"
+			variant="primary"
+			class="ml-auto"
+			aria-label={reconnecting ? COPY.sendWaiting : undefined}
+			disabled={!sendable}
+		>
+			{COPY.send}<ArrowRight size={18} aria-hidden="true" />
+		</Button>
 	</div>
 </div>

@@ -35,76 +35,97 @@ describe('review page, scored application', () => {
 	const detail = fixture('review');
 	const body = page(detail);
 
-	it('renders the header with breadcrumb, badge, meta, links and actions', () => {
-		expect(body).toMatch(/<h1[^>]*class="[^"]*text-heading-sm font-extrabold/);
+	it('renders the header with breadcrumb, badge, facts, links and actions', () => {
+		const text = body.replace(/<!--.*?-->|<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+		expect(body).toMatch(new RegExp(`<h1[^>]*>${detail.application.name}<`));
 		expect(body).toContain(`href="/dashboard/jobs/${detail.job.id}"`);
-		expect(body).toContain('Review');
-		expect(body).toContain(detail.application.email);
-		expect(body).toContain('Session completed · 2 questions · 15 min');
-		expect(body).toContain('$0.0041');
+		expect(body).toMatch(/aria-current="page"[^>]*>Application review</);
+		expect(text).toContain('Ready to review');
+		expect(text).toContain(detail.application.email);
+		expect(text).toContain('Applied 4 Nov 2026');
+		expect(text).toMatch(/Session Completed 2 questions 15 min Cost \$0\.0041/);
 		expect(body).toContain(`href="/dashboard/applications/${detail.application.id}/cv"`);
+		expect(text).toContain('Download CV (PDF)');
 		expect(body).toContain(runLink(detail));
-		expect(body).toContain('Shortlist');
-		expect(body).toContain('Reject');
 		expect(body).not.toContain('Get invite link');
 	});
 
-	it('ends the breadcrumb at the job title on phones; the name stays in the h1', () => {
-		const current = body.match(/<li(?:(?!<\/li>)[\s\S])*aria-current="page"[\s\S]*?<\/li>/)?.[0];
-		expect(current).toContain(detail.application.name);
-		expect(current).toMatch(/^<li[^>]*class="[^"]*max-sm:hidden/);
-		expect(body).toMatch(new RegExp(`<h1[^>]*>${detail.application.name}<`));
+	it('leaves out the prototype-only parts', () => {
+		expect(body).not.toMatch(/Sample data|Applicant view|Replay|Synthetic|Speed/);
+	});
+
+	it('links to a section only when it exists', () => {
+		const links = (html: string) =>
+			[...html.matchAll(/href="#(scores|authenticity|spoken-english)"/g)].map((m) => m[1]);
+		expect(links(body)).toEqual(['scores', 'authenticity']);
+		expect(links(page(fixture('voice')))).toEqual(['scores', 'authenticity', 'spoken-english']);
+		expect(links(page(fixture('invited')))).toEqual([]);
+		expect(links(page(fixture('failed')))).toEqual([]);
 	});
 
 	it('gives every bubble its message id and marks quoted evidence', () => {
 		for (const message of detail.messages) expect(body).toContain(`id="${message.id}"`);
 		expect(body).toContain('<mark');
 		expect(body).toContain('I moved the state into a separate store');
-		expect(body).toContain('AI interviewer · Opening');
-		expect(body).toContain('Topic 1');
+		expect(body).toContain('AI interviewer');
+		expect(body).toContain('Opening');
+		for (const { title } of detail.topics) expect(body).toMatch(new RegExp(`<h3[^>]*>${title}<`));
 	});
 
-	it('renders a ScoreCard per criterion with score, bar, rationale and evidence link', () => {
-		expect(body).toContain('aria-label="4 out of 5"');
-		expect(body).toContain('<blockquote');
+	it('renders one row per criterion, the first one open', () => {
+		const rows = [...body.matchAll(/<details[^>]*id="criterion-[^>]*>/g)].map(([tag]) => tag);
+		expect(rows).toHaveLength(detail.job.rubric.length);
+		expect(rows.map((tag) => / open/.test(tag))).toEqual([true, false, false]);
 		const evidence = detail.scores[0].evidence[0];
 		expect(body).toContain(`href="#${evidence.message_id}"`);
-		expect(body).toContain('Jump to message');
-		expect(body).toContain('Overall score');
-		expect(body).toContain('/ 5, weighted');
-		expect(body).toContain('3.40');
+		expect(body).toMatch(/Jump to answer \d/);
 	});
 
-	it('offers transcript and scores tabs for narrow screens', () => {
+	it('shows the dark score bar and how the score is calculated', () => {
+		expect(body).toContain('Overall score');
+		expect(body).toContain('3 criteria · Weighted');
+		expect(body).toContain('3.40');
+		expect(body).toContain('How the score is calculated');
+		expect(body).toContain('(4 × 2 + 3 × 1 + 3 × 2) ÷ 5 = 3.40');
+	});
+
+	it('hides the calculation without an overall score', () => {
+		const none = page({ ...detail, application: { ...detail.application, overall_score: null } });
+		expect(none).not.toContain('How the score is calculated');
+		expect(none).toContain('—');
+	});
+
+	it('offers transcript, scores and insights tabs for narrow screens', () => {
 		expect(body).toContain('role="tablist"');
-		expect(body.match(/role="tab"/g)).toHaveLength(2);
+		expect([...body.matchAll(/aria-controls="panel-(\w+)"/g)].map((m) => m[1])).toEqual([
+			'transcript',
+			'scores',
+			'insights'
+		]);
 	});
 });
 
 describe('review page, needs manual review', () => {
 	const body = page(fixture('needsManual'));
 
-	it('shows the badge, the dash and the left-out notice', () => {
-		expect(body).toContain('Needs your review');
-		expect(body).toContain('1 criterion needs your review.');
-		expect(body).toContain('left out of the overall score');
-		expect(body).toContain('1 needs your review');
-		expect(body).toMatch(
-			/role="tab"[^>]*>\s*Scores\s*(<!--[^>]*-->)?\s*<span[^>]*text-warning-text[^>]*>· 1 needs review/
-		);
+	it('says what was scored and links to the criterion that was left out', () => {
+		expect(body).toContain('2 of 3 scored');
+		expect(body).toMatch(/System design excluded/);
+		expect(body).toContain('See why');
+		expect(body).toContain('Needs review');
+		expect(body).toMatch(/Left out[^<]*System design/);
 	});
 
-	it('words the Scores tab for two criteria', () => {
+	it('counts the excluded criteria when there is more than one', () => {
 		const base = fixture('needsManual');
-		const rubric = base.job.rubric.slice(0, 2);
-		const body = page({ ...base, job: { ...base.job, rubric }, scores: [] });
-		expect(body).toContain('· 2 need review');
-		expect(body).toContain('2 criteria need your review.');
+		const body = page({ ...base, scores: [] });
+		expect(body).toContain('0 of 3 scored');
+		expect(body).toContain('3 criteria excluded');
 	});
 });
 
 describe('review page, header actions and links', () => {
-	const decideButtons = / (Shortlist|Reject)(<!---->)*<\/button>/g;
+	const decideButtons = /[\s>](Shortlist|Reject)(<!---->)*<\/button>/g;
 
 	it('shows Shortlist and Reject only when the application can be decided', () => {
 		expect(page(fixture('review')).match(decideButtons)).toHaveLength(2);
@@ -116,7 +137,7 @@ describe('review page, header actions and links', () => {
 	it('puts CV and Graph run in the quieter links row, with 44px touch targets', () => {
 		const detail = fixture('review');
 		const body = page(detail);
-		expect(body).toMatch(/<a[^>]*touch:min-h-11[^>]*>(<(?!\/a)[^>]*>|[^<])*CV \(PDF\)/);
+		expect(body).toMatch(/<a[^>]*min-h-11[^>]*>(<(?!\/a)[^>]*>|[^<])*Download CV \(PDF\)/);
 		expect(body).toContain('Graph run');
 		expect(body).not.toContain('Get invite link');
 	});
@@ -142,7 +163,6 @@ describe('review page, one notice region', () => {
 		);
 		expect(notices(body)).toBe(1);
 		expect(body).toContain("Couldn't save the decision");
-		expect(body).not.toContain('criterion needs your review.');
 	});
 
 	it('a new invite link replaces the failure notice', () => {
@@ -157,7 +177,6 @@ describe('review page, one notice region', () => {
 		for (const id of ['review', 'needsManual', 'shortlisted', 'inSession', 'failed'] as const) {
 			expect(notices(page(fixture(id)))).toBeLessThanOrEqual(1);
 		}
-		expect(notices(page(fixture('needsManual')))).toBe(1);
 	});
 });
 
@@ -203,7 +222,7 @@ describe('review page, other states', () => {
 		expect(body).toContain('Get invite link');
 		expect(body).toContain('New invite link');
 		expect(body).toContain('https://talentscout-id.vercel.app/s/new-token');
-		expect(body).toContain('Expires Nov 18, 2026');
+		expect(body).toContain('Expires 18 Nov 2026');
 		expect(body).not.toContain('Confirm shortlist');
 		expect(body).not.toMatch(/>\s*Shortlist\s*</);
 	});
@@ -223,7 +242,7 @@ describe('review page, other states', () => {
 		expect(body).toContain("Adi's screening ended with a system error");
 		expect(body).toContain(runLink(detail));
 		expect(body).toContain('Get invite link');
-		expect(body).toContain('Session failed · ');
+		expect(body).toMatch(/Session<\/span>\s*Failed/);
 		expect(body).not.toContain("The screening hasn't started");
 	});
 
@@ -260,8 +279,10 @@ describe('review page, other states', () => {
 		expect(body).toContain('Scoring is running. This page updates by itself.');
 		expect(body).toContain('aria-busy="true"');
 		expect(body).not.toMatch(/>\s*Shortlist\s*</);
-		expect(body).not.toContain('needs review');
-		expect(body).toMatch(/role="tab"[^>]*>\s*Scores\s*</);
+		expect(body).not.toMatch(/needs review/i);
+		expect(body.match(/role="tab"/g)).toHaveLength(2);
+		expect(body).not.toContain('Overall score');
+		expect(body).not.toContain('Answer authenticity');
 	});
 });
 
@@ -270,7 +291,7 @@ describe('review page, answer authenticity', () => {
 	const answer = base.messages.find((m) => m.role === 'applicant');
 	if (!answer) throw new Error('fixture has no applicant answer');
 
-	it('puts the card between the overall score and the criteria, first in the Scores tab', () => {
+	it('puts the card under "Interview insights", marked advisory, after the scores', () => {
 		const body = page({
 			...base,
 			authenticity: {
@@ -279,13 +300,12 @@ describe('review page, answer authenticity', () => {
 				assessed_at: '2026-11-05T14:12:00Z'
 			}
 		});
-		const scores = body.slice(body.indexOf('id="panel-scores"'));
-		const overall = scores.indexOf('Overall score');
-		const card = scores.indexOf('Answer authenticity');
-		const criterion = scores.indexOf(base.job.rubric[0].label);
-		expect(overall).toBeGreaterThan(-1);
-		expect(card).toBeGreaterThan(overall);
-		expect(criterion).toBeGreaterThan(card);
+		const insights = body.slice(body.indexOf('id="panel-insights"'));
+		expect(body.indexOf('Interview scores')).toBeLessThan(body.indexOf('id="panel-insights"'));
+		expect(insights).toContain('Interview insights');
+		expect(insights).toContain('Advisory only · No impact on the score');
+		expect(insights).toContain('Answer authenticity');
+		expect(insights).not.toContain(base.job.rubric[0].label);
 		expect(body).toContain('Likely concern');
 	});
 
@@ -307,16 +327,13 @@ describe('review page, answer authenticity', () => {
 describe('review page, voice session', () => {
 	const voice = fixture('voice');
 
-	it('puts the Spoken English card between the authenticity card and the score cards', () => {
+	it('puts the Spoken English card after the authenticity card in the insights', () => {
 		const body = page(voice);
-		const scores = body.slice(body.indexOf('id="panel-scores"'));
-		const authenticity = scores.indexOf('Answer authenticity');
-		const card = scores.indexOf('Spoken English');
-		const criterion = scores.indexOf(voice.job.rubric[0].label);
+		const insights = body.slice(body.indexOf('id="panel-insights"'));
+		const authenticity = insights.indexOf('Answer authenticity');
 		expect(authenticity).toBeGreaterThan(-1);
-		expect(card).toBeGreaterThan(authenticity);
-		expect(criterion).toBeGreaterThan(card);
-		expect(scores).toContain('132 wpm');
+		expect(insights.indexOf('Spoken English')).toBeGreaterThan(authenticity);
+		expect(insights).toContain('132 wpm');
 	});
 
 	it('shows the mode chips and a player pointed at the BFF audio route', () => {

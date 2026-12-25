@@ -89,9 +89,9 @@ test('apply, screen, review, shortlist and watch the run against the real API', 
 		await recruiter.getByRole('button', { name: 'Get invite link' }).click();
 		const notice = recruiter.getByRole('status').filter({ hasText: 'New invite link' });
 		await expect(notice).toBeVisible();
-		const url = (await notice.locator('p.font-mono').textContent())?.trim() ?? '';
-		expect(url).toMatch(/^https?:\/\/[^/]+\/s\/[^/\s]+$/);
-		return url;
+		// By its text, not a style class: `smoke.e2e.ts` reads the link the same way.
+		const link = notice.getByText(/^\s*https?:\/\/[^/\s]+\/s\/[^/\s]+\s*$/);
+		return ((await link.textContent()) ?? '').trim();
 	});
 
 	await test.step('the applicant finishes the screening and sees no scores', async () => {
@@ -101,7 +101,7 @@ test('apply, screen, review, shortlist and watch the run against the real API', 
 
 		const answer = applicant.getByLabel('Your answer');
 		const send = applicant.getByRole('button', { name: 'Send answer', exact: true });
-		const done = applicant.getByRole('heading', { name: 'Thank you' });
+		const done = applicant.getByRole('heading', { name: 'Interview complete' });
 		const ready = done.or(answer.and(applicant.locator(':enabled')));
 		for (let sent = 0; sent < MAX_ANSWERS; sent++) {
 			await expect(ready).toBeVisible({ timeout: 30_000 });
@@ -122,7 +122,7 @@ test('apply, screen, review, shortlist and watch the run against the real API', 
 		}).toPass({ timeout: SCORING_TIMEOUT });
 
 		await expect(recruiter.locator('#panel-transcript').getByText(firstAnswer)).toBeVisible();
-		await expect(recruiter.locator('#panel-scores').getByRole('article').first()).toBeVisible();
+		await expect(recruiter.locator('#panel-scores').locator('details').first()).toBeVisible();
 
 		await recruiter.getByRole('button', { name: 'Shortlist', exact: true }).click();
 		await recruiter.getByRole('button', { name: 'Confirm shortlist' }).click();
@@ -151,8 +151,9 @@ test('apply, screen, review, shortlist and watch the run against the real API', 
 		try {
 			const graph = recruiter.getByRole('region', { name: /Graph of the run/ });
 			// The pinned server's graph has 10 nodes since fluency (S-V5); it is skipped in a text session.
-			await expect(graph.locator('.svelte-flow__node')).toHaveCount(10);
-			const events = recruiter.locator('section[aria-labelledby="events-title"]');
+			await expect(graph.locator('[data-step]')).toHaveCount(10);
+			await recruiter.getByRole('button', { name: 'All events' }).click();
+			const events = recruiter.getByRole('dialog', { name: 'All events' });
 			await expect(events.getByText(/^run\.completed · #\d+$/)).toBeVisible({
 				timeout: 30_000
 			});
@@ -196,7 +197,7 @@ test('the recruiter creates a job, then edits its title and status', async ({ pa
 
 	const jobId = await test.step('create a job with a 3-criterion rubric', async () => {
 		await signIn(page);
-		await page.getByRole('link', { name: 'New job' }).click();
+		await page.getByRole('link', { name: 'Create' }).click();
 		await expect(page.getByRole('heading', { name: 'New job', level: 1 })).toBeVisible();
 		await page.locator('#field-title').fill(title);
 		await page
@@ -222,10 +223,8 @@ test('the recruiter creates a job, then edits its title and status', async ({ pa
 		await page.goto(`/dashboard/jobs/${jobId}/edit`);
 		await expect(page.locator('#field-title')).toHaveValue(title);
 		await page.locator('#field-title').fill(editedTitle);
-		// Status is a radio SegmentedControl (`button role="radio"`), mirrored into a hidden input.
-		const closed = page.getByRole('radio', { name: 'Closed' });
-		await closed.click();
-		await expect(closed).toBeChecked();
+
+		await page.getByRole('combobox', { name: 'Status' }).selectOption('closed');
 		await page.getByRole('button', { name: 'Save changes' }).click();
 
 		await expect(page).toHaveURL(`/dashboard/jobs/${jobId}?saved=updated`);

@@ -19,6 +19,7 @@
 	import SpokenEnglishHint from './SpokenEnglishHint.svelte';
 	import {
 		DESCRIPTION_MAX,
+		LIMIT_MESSAGE,
 		RUBRIC_MAX,
 		RUBRIC_MIN,
 		applySuggestion,
@@ -45,6 +46,8 @@
 		/** From the action's `fail()` when JavaScript is off. */
 		errors?: FieldErrors;
 		cancelHref: string;
+		jobTitle?: string;
+		atLimit?: boolean;
 	};
 
 	let {
@@ -53,11 +56,13 @@
 		locked = false,
 		applicantCount = 0,
 		errors: serverErrors,
+		jobTitle,
+		atLimit = false,
 		cancelHref
 	}: Props = $props();
 
 	const COPY = {
-		details: 'Details',
+		details: 'Job details',
 		title: 'Title',
 		description: 'Description',
 		write: 'Write',
@@ -102,9 +107,9 @@
 	const replaceQuestion = (n: number) =>
 		`Replace your ${n} ${n === 1 ? 'criterion' : 'criteria'} with a new suggestion? Your edits to them will be lost.`;
 	const WEIGHTS = [
-		{ value: '1', label: 'Low' },
-		{ value: '2', label: 'Normal' },
-		{ value: '3', label: 'High' }
+		{ value: 1, label: 'Low ×1' },
+		{ value: 2, label: 'Normal ×2' },
+		{ value: 3, label: 'High ×3' }
 	];
 	const STATUSES = [
 		{ value: 'open' as const, label: 'Open' },
@@ -134,7 +139,7 @@
 		uid: nextUid++,
 		keyEdited
 	});
-	const blank = (): Row => toRow({ key: '', label: '', description: '', weight: 1 }, false);
+	const blank = (): Row => toRow({ key: '', label: '', description: '', weight: 2 }, false);
 
 	const start = untrack(() => initial);
 	let title = $state(start.title);
@@ -216,13 +221,37 @@
 
 	const rowName = (row: Row, i: number) => row.label.trim() || `criterion ${i + 1}`;
 
+	let sheetHeight = $state(0);
+	let viewportHeight = $state(0);
+	let actionsBar = $state<HTMLDivElement>();
+
+	function revealFocus() {
+		const field = document.activeElement;
+		if (
+			!(field instanceof HTMLElement) ||
+			!actionsBar ||
+			actionsBar.contains(field) ||
+			!field.closest('.job-editor')
+		)
+			return;
+		if (getComputedStyle(actionsBar).position !== 'fixed') return;
+		const { top, bottom } = field.getBoundingClientRect();
+		// The error sits under its field, so both have to clear the bar.
+		const error = document.getElementById(`${field.id}-error`)?.getBoundingClientRect();
+		const hidden =
+			Math.max(bottom, error?.bottom ?? 0) - (actionsBar.getBoundingClientRect().top - 8);
+		if (hidden > 0) scrollBy({ top: Math.min(hidden, Math.max(0, top - 8)), behavior: 'instant' });
+	}
+
 	async function focusFirstError() {
+		if (errors.description) tab = 'write';
 		await tick();
 		const target =
-			document.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid]') ??
+			document.querySelector<HTMLElement>('.job-editor [aria-invalid="true"]') ??
 			document.getElementById('form-error') ??
 			document.getElementById('rubric-error');
 		target?.focus();
+		target?.scrollIntoView({ block: 'center' });
 	}
 
 	async function suggest() {
@@ -275,6 +304,10 @@
 		} finally {
 			suggesting = false;
 		}
+		if (suggestError) {
+			await tick();
+			document.getElementById('suggest-error')?.focus();
+		}
 	}
 
 	const submit: SubmitFunction = ({ cancel }) => {
@@ -305,7 +338,7 @@
 
 	const describedBy = (field: string) => (errors[field] ? `${fieldId(field)}-error` : undefined);
 	const inputClass = (field: string, extra = '') => [
-		'w-full rounded-input border bg-card px-3 text-base outline-hidden placeholder:text-helper focus:ring-2 focus:ring-focus read-only:bg-subtle read-only:text-muted',
+		'w-full rounded-badge border bg-card px-3 text-base outline-hidden placeholder:text-helper focus:ring-2 focus:ring-focus [&[readonly]]:bg-subtle [&[readonly]]:text-muted',
 		errors[field] ? 'border-danger' : 'border-line-strong',
 		extra
 	];
@@ -337,419 +370,478 @@
 		disabled={b.disabled}
 		onclick={b.onclick}
 		class={[
-			'grid size-9 cursor-pointer place-items-center rounded-full border border-line bg-card outline-hidden hover:bg-subtle focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-subtle disabled:bg-subtle disabled:text-line-strong touch:size-11',
+			'inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-full px-2 text-body-sm font-semibold enabled:hover:bg-wash disabled:cursor-not-allowed disabled:text-muted touch:min-h-11',
 			b.icon === 'remove' ? 'text-danger-text' : 'text-ink'
 		]}
 	>
 		{#if b.icon === 'up'}
-			<ArrowUp size={16} aria-hidden="true" />
+			<ArrowUp size={16} aria-hidden="true" /> Up
 		{:else if b.icon === 'down'}
-			<ArrowDown size={16} aria-hidden="true" />
+			<ArrowDown size={16} aria-hidden="true" /> Down
 		{:else}
-			<Trash2 size={16} aria-hidden="true" />
+			<Trash2 size={16} aria-hidden="true" /> Remove
 		{/if}
 	</button>
 {/snippet}
 
-<form method="POST" use:enhance={submit} novalidate class="flex flex-col gap-[18px]">
-	<section
-		aria-labelledby="details-title"
-		class="rounded-card border border-line bg-card p-4 shadow-card sm:p-6"
-	>
-		<h2 id="details-title" class="text-subheading font-semibold text-ink">{COPY.details}</h2>
-
-		<div class="mt-4">
-			<label for={fieldId('title')} class="mb-1.5 block font-medium text-body">{COPY.title}</label>
-			<input
-				id={fieldId('title')}
-				name="title"
-				bind:value={title}
-				autocomplete="off"
-				aria-invalid={errors.title ? true : undefined}
-				aria-describedby={describedBy('title')}
-				class={inputClass('title', 'h-11')}
-			/>
-			{@render fieldError('title')}
-		</div>
-
-		<div class="mt-5">
-			<div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-				<label for={fieldId('description')} id="description-label" class="font-medium text-body"
-					>{COPY.description}</label
-				>
-				<SegmentedControl mode="tabs" label={COPY.description} options={TABS} bind:value={tab} />
-			</div>
-			<div
-				class={[
-					'overflow-hidden rounded-input border',
-					errors.description ? 'border-danger' : 'border-line-strong'
-				]}
+<svelte:window
+	bind:innerHeight={viewportHeight}
+	onresize={() => requestAnimationFrame(revealFocus)}
+/>
+<form method="POST" use:enhance={submit} novalidate class="job-editor" onfocusin={revealFocus}>
+	<nav aria-label="Breadcrumb" class="mb-1.5 flex items-center gap-1 text-[15px] lg:mb-5">
+		<a
+			class="inline-flex min-h-11 min-w-11 items-center font-semibold hover:underline"
+			href={resolve('/dashboard/(recruiter)/jobs')}>Jobs</a
+		>
+		<ChevronRight size={15} class="shrink-0" aria-hidden="true" />
+		{#if mode === 'edit' && page.params?.jobId}
+			<a
+				href={resolve('/dashboard/(recruiter)/jobs/[jobId]', { jobId: page.params.jobId })}
+				class="flex min-h-11 items-center font-semibold hover:underline">{jobTitle}</a
 			>
-				<div
-					id="description-panel-write"
-					role="tabpanel"
-					aria-labelledby="description-tab-write"
-					hidden={tab !== 'write'}
-				>
-					<textarea
-						id={fieldId('description')}
-						name="description"
-						bind:value={description}
-						rows="11"
-						aria-labelledby="description-label"
-						aria-invalid={errors.description ? true : undefined}
-						aria-describedby={['description-hint', describedBy('description')]
-							.filter(Boolean)
-							.join(' ')}
-						class="block w-full resize-y bg-card p-3 font-mono text-base leading-[1.6] text-body outline-hidden focus:ring-2 focus:ring-focus focus:ring-inset sm:text-body-sm"
-					></textarea>
-				</div>
-				<div
-					id="description-panel-preview"
-					role="tabpanel"
-					aria-labelledby="description-tab-preview"
-					hidden={tab !== 'preview'}
-					class="min-h-60 bg-card p-4"
-				>
-					{#if tab === 'preview'}<Markdown source={description} />{/if}
-				</div>
-			</div>
-			<div id="description-hint" class="mt-1.5 flex justify-between gap-3 text-caption text-helper">
-				<span>{COPY.markdownHint} · {COPY.shownOnApply}</span>
-				<span class={['font-mono', descriptionLength > DESCRIPTION_MAX && 'text-danger-text']}>
-					{descriptionLength.toLocaleString('en-US')} / {DESCRIPTION_MAX.toLocaleString('en-US')}
-				</span>
-			</div>
-			{@render fieldError('description')}
-		</div>
-
-		<div class="mt-5">
-			<span class="mb-1.5 block font-medium text-body">{COPY.status}</span>
-			<input type="hidden" name="status" value={status} />
-			<SegmentedControl
-				mode="radio"
-				label={COPY.status}
-				options={STATUSES}
-				bind:value={status}
-				invalid={Boolean(errors.status)}
-				describedby={describedBy('status')}
-			/>
-			<p class="mt-1.5 text-caption text-helper">{COPY.statusHint}</p>
-			{@render fieldError('status')}
-		</div>
-
-		<div class="mt-5">
-			<label
-				class="flex cursor-pointer items-start gap-3 rounded-card bg-ai-tint p-4 has-focus-visible:ring-2 has-focus-visible:ring-focus"
+			<ChevronRight size={15} class="shrink-0" aria-hidden="true" />
+		{/if}
+		<span class="shrink-0" aria-current="page">{mode === 'edit' ? 'Edit' : 'New job'}</span>
+	</nav>
+	<div class="flex items-center justify-between">
+		<h1 class="jobs-heading">{mode === 'edit' ? 'Edit job' : 'New job'}</h1>
+		<div class="job-actions" bind:this={actionsBar}>
+			<Button variant="secondary" href={cancelHref} class="max-lg:h-12 max-lg:flex-1"
+				>{COPY.cancel}</Button
 			>
-				<!-- The 20px box sits in a 44px hit area under a finger. -->
-				<span class="grid shrink-0 place-items-center touch:-m-3 touch:size-11">
-					<input
-						type="checkbox"
-						id={fieldId('spoken_english_required')}
-						name="spoken_english_required"
-						bind:checked={spoken}
-						onchange={(e) => onSpokenChange(e.currentTarget.checked)}
-						aria-invalid={errors.spoken_english_required ? true : undefined}
-						aria-describedby={[
-							'spoken-description',
-							'spoken-limits',
-							mode === 'edit' && applicantCount > 0 && 'spoken-sessions',
-							describedBy('spoken_english_required')
-						]
-							.filter(Boolean)
-							.join(' ')}
-						class="mt-0.5 size-5 cursor-pointer accent-brand-strong outline-hidden"
-					/>
-				</span>
-				<span class="min-w-0">
-					<span class="block text-[15px] font-bold text-ink">{COPY.spoken}</span>
-					<span id="spoken-description" class="mt-1 block text-body-sm text-ink">
-						{COPY.spokenDescription}
-					</span>
-					<span id="spoken-limits" class="mt-1.5 block text-caption text-ai-text"
-						>{COPY.spokenLimits}</span
+			<Button type="submit" variant="primary" loading={saving} class="max-lg:h-12 max-lg:flex-[2]">
+				{#if mode === 'create'}{saving ? COPY.creating : COPY.create}{:else}{saving
+						? COPY.saving
+						: COPY.save}{/if}
+			</Button>
+		</div>
+	</div>
+	{#if atLimit}<Notice variant="neutral" class="mt-4">{LIMIT_MESSAGE}</Notice>{/if}
+	{#if mode === 'edit'}<p class="mt-2 text-body-sm text-muted">
+			Editing a job only affects interviews created after you save.
+		</p>{/if}
+	<div class="job-columns mt-[22px] lg:mt-[34px]">
+		<section
+			aria-labelledby="details-title"
+			bind:offsetHeight={sheetHeight}
+			class={[
+				'job-details relative',
+				sheetHeight > 0 && sheetHeight + 40 <= viewportHeight && 'lg:sticky lg:top-5'
+			]}
+		>
+			<h2
+				id="details-title"
+				class="text-heading-sm leading-[1.08] font-extrabold tracking-[-0.03em] text-ink lg:text-[27px]"
+			>
+				{COPY.details}
+			</h2>
+
+			<div class="mt-4">
+				<label for={fieldId('title')} class="mb-1.5 block text-base font-bold text-body"
+					>{COPY.title}</label
+				>
+				<input
+					id={fieldId('title')}
+					name="title"
+					bind:value={title}
+					autocomplete="off"
+					aria-invalid={errors.title ? true : undefined}
+					aria-describedby={describedBy('title')}
+					class={inputClass('title', 'h-11')}
+				/>
+				{@render fieldError('title')}
+			</div>
+
+			<div class="mt-5">
+				<div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+					<label
+						for={fieldId('description')}
+						id="description-label"
+						class="text-base font-bold text-body">{COPY.description}</label
 					>
-				</span>
-			</label>
-			{#if mode === 'edit' && applicantCount > 0}
-				<p
-					id="spoken-sessions"
-					class="mt-2 flex items-start gap-1.5 text-body-sm text-warning-text"
+					<SegmentedControl
+						mode="tabs"
+						underline
+						label={COPY.description}
+						options={TABS}
+						bind:value={tab}
+					/>
+				</div>
+				<div
+					class={[
+						'rounded-badge border bg-card',
+						errors.description ? 'border-danger' : 'border-line-strong'
+					]}
 				>
-					<Clock size={14} aria-hidden="true" class="mt-0.5 shrink-0" />{sessionsNote(
-						applicantCount
-					)}
-				</p>
-			{/if}
-			{#if aiReason !== null}
-				<SpokenEnglishHint reason={aiReason} onTurnOn={turnOnSpoken} />
-			{/if}
-			{@render fieldError('spoken_english_required')}
-		</div>
-	</section>
+					<div
+						id="description-panel-write"
+						role="tabpanel"
+						aria-labelledby="description-tab-write"
+						hidden={tab !== 'write'}
+					>
+						<textarea
+							id={fieldId('description')}
+							name="description"
+							bind:value={description}
+							rows="6"
+							aria-labelledby="description-label"
+							aria-invalid={errors.description ? true : undefined}
+							aria-describedby={['description-hint', describedBy('description')]
+								.filter(Boolean)
+								.join(' ')}
+							class="block w-full resize-y rounded-badge bg-card p-3 text-base leading-[1.45] text-body"
+						></textarea>
+					</div>
+					<div
+						id="description-panel-preview"
+						role="tabpanel"
+						aria-labelledby="description-tab-preview"
+						hidden={tab !== 'preview'}
+						class="min-h-60 rounded-badge bg-card p-4"
+					>
+						{#if tab === 'preview'}<Markdown source={description} />{/if}
+					</div>
+				</div>
+				{@render fieldError('description')}
+				<div
+					id="description-hint"
+					class="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-1 text-caption text-helper"
+				>
+					<span>{COPY.markdownHint} · {COPY.shownOnApply}</span>
+					<span class={['font-mono', descriptionLength > DESCRIPTION_MAX && 'text-danger-text']}>
+						{descriptionLength.toLocaleString('en-US')} / {DESCRIPTION_MAX.toLocaleString('en-US')}
+					</span>
+				</div>
+			</div>
 
-	<section
-		aria-labelledby="rubric-title"
-		class="rounded-card border border-line bg-card p-4 shadow-card sm:p-6"
-	>
-		<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-			<div>
+			<div class="mt-5">
+				<label for={fieldId('status')} class="mb-1.5 block text-base font-bold">{COPY.status}</label
+				>
+				<select
+					id={fieldId('status')}
+					name="status"
+					bind:value={status}
+					aria-invalid={errors.status ? true : undefined}
+					aria-describedby={['status-hint', describedBy('status')].filter(Boolean).join(' ')}
+					class={inputClass('status', 'h-11')}
+				>
+					{#each STATUSES as option (option.value)}<option value={option.value}
+							>{option.label}</option
+						>{/each}
+				</select>
+				<p id="status-hint" class="mt-1.5 text-caption text-helper">{COPY.statusHint}</p>
+				{@render fieldError('status')}
+			</div>
+
+			<div class="mt-5">
+				<label
+					class="flex cursor-pointer items-start gap-3 rounded-card bg-ai-tint p-4 has-focus-visible:ring-2 has-focus-visible:ring-focus"
+				>
+					<!-- The 20px box sits in a 44px hit area under a finger. -->
+					<span class="grid shrink-0 place-items-center touch:-m-3 touch:size-11">
+						<input
+							type="checkbox"
+							id={fieldId('spoken_english_required')}
+							name="spoken_english_required"
+							bind:checked={spoken}
+							onchange={(e) => onSpokenChange(e.currentTarget.checked)}
+							aria-invalid={errors.spoken_english_required ? true : undefined}
+							aria-describedby={[
+								'spoken-description',
+								'spoken-limits',
+								mode === 'edit' && applicantCount > 0 && 'spoken-sessions',
+								describedBy('spoken_english_required')
+							]
+								.filter(Boolean)
+								.join(' ')}
+							class="mt-0.5 size-5 cursor-pointer accent-brand-strong outline-hidden"
+						/>
+					</span>
+					<span class="min-w-0">
+						<span class="block text-[15px] font-bold text-ink">{COPY.spoken}</span>
+						<span id="spoken-description" class="mt-1 block text-body-sm text-ink">
+							{COPY.spokenDescription}
+						</span>
+						<span id="spoken-limits" class="mt-1.5 block text-caption text-ai-text"
+							>{COPY.spokenLimits}</span
+						>
+					</span>
+				</label>
+				{#if mode === 'edit' && applicantCount > 0}
+					<p
+						id="spoken-sessions"
+						class="mt-2 flex items-start gap-1.5 text-body-sm text-warning-text"
+					>
+						<Clock size={14} aria-hidden="true" class="mt-0.5 shrink-0" />{sessionsNote(
+							applicantCount
+						)}
+					</p>
+				{/if}
+				{#if aiReason !== null}
+					<SpokenEnglishHint reason={aiReason} onTurnOn={turnOnSpoken} />
+				{/if}
+				{@render fieldError('spoken_english_required')}
+			</div>
+		</section>
+
+		<section aria-labelledby="rubric-title" class="min-w-0">
+			<div class="flex flex-wrap items-center justify-between gap-2">
 				<h2
 					id="rubric-title"
-					class="flex items-center gap-2 text-subheading font-semibold text-ink"
+					class="flex items-center gap-2 text-heading-sm leading-[1.08] font-extrabold tracking-[-0.03em] text-ink lg:text-[27px]"
 				>
 					{#if locked}<Lock size={16} aria-hidden="true" class="text-muted" />{/if}
 					{COPY.rubric}
 				</h2>
-				<p class="mt-1 text-body-sm text-muted">
-					{locked ? lockedNote(applicantCount) : COPY.rubricHint}
-				</p>
-			</div>
-			{#if !locked}
-				<div class="flex shrink-0 flex-col items-start gap-1 sm:items-end">
-					<Button
+				{#if !locked}<Button
 						id="suggest-button"
-						variant="ai"
+						variant="secondary"
 						onclick={suggest}
 						loading={suggesting}
 						aria-expanded={asking}
 					>
 						{suggesting ? COPY.suggesting : COPY.suggest}
 					</Button>
-					<span class="text-caption text-helper">{COPY.suggestHint}</span>
-				</div>
-			{/if}
-		</div>
-
-		{#if asking}
-			<Notice variant="ai" class="mt-4">
-				<p>{replaceQuestion(rows.length)}</p>
-				<div class="mt-2.5 flex flex-wrap gap-2">
-					<Button size="sm" class="h-9" onclick={fetchSuggestion}>{COPY.replace}</Button>
-					<Button size="sm" variant="ghost" class="h-9" onclick={keepMine}>{COPY.keepMine}</Button>
-				</div>
-			</Notice>
-		{/if}
-
-		{#if suggestError}
-			<div
-				role="alert"
-				class="mt-4 flex items-start gap-2 rounded-input border border-danger bg-danger-tint p-3 text-body-sm text-danger-text"
-			>
-				<CircleAlert size={16} aria-hidden="true" class="mt-0.5 shrink-0" />
-				<p>
-					{#if suggestError.kind === 'rate_limited'}
-						Suggestions are used up for this hour.
-						{#if suggestError.minutes}Try again in <span class="font-mono"
-								>{suggestError.minutes} min</span
-							>,{:else}Try again later,{/if}
-						or write the criteria yourself.
-					{:else if suggestError.kind === 'signed_out'}
-						{COPY.signedOut}
-						<a
-							href="{resolve('/dashboard/login')}?{returnQuery}"
-							target="_blank"
-							rel="noopener"
-							class="rounded-sm font-medium underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-hidden"
-							>{COPY.signIn}</a
-						>
-					{:else}
-						{COPY.unavailable}
-					{/if}
-				</p>
+				{/if}
 			</div>
-		{:else if suggested}
-			<Notice class="mt-4">
-				<p><strong class="font-semibold">{COPY.suggestedTitle}</strong> {COPY.suggestedBody}</p>
-			</Notice>
-		{/if}
-
-		{#if errors.rubric}
-			<p
-				id="rubric-error"
-				tabindex="-1"
-				class="mt-4 flex items-center gap-1.5 text-body-sm text-danger-text"
-			>
-				<CircleAlert size={14} aria-hidden="true" />{errors.rubric}
+			<p class="mt-3 text-body-sm text-muted">
+				{locked ? lockedNote(applicantCount) : COPY.rubricHint}
 			</p>
-		{/if}
+			{#if !locked}<p class="mt-1 text-caption text-helper">{COPY.suggestHint}</p>{/if}
 
-		<ol class="mt-4 flex flex-col gap-3">
-			{#each rows as row, i (row.uid)}
-				{@const at = `rubric[${i}]`}
-				{@const name = rowName(row, i)}
-				<li
-					class={['rounded-card border bg-card p-4', rowError(i) ? 'border-danger' : 'border-line']}
+			{#if asking}
+				<Notice variant="ai" class="mt-4">
+					<p>{replaceQuestion(rows.length)}</p>
+					<div class="mt-2.5 flex flex-wrap gap-2">
+						<Button size="sm" class="h-9" onclick={fetchSuggestion}>{COPY.replace}</Button>
+						<Button size="sm" variant="secondary" class="h-9" onclick={keepMine}
+							>{COPY.keepMine}</Button
+						>
+					</div>
+				</Notice>
+			{/if}
+
+			{#if suggestError}
+				<div
+					id="suggest-error"
+					tabindex="-1"
+					role="alert"
+					class="mt-4 flex items-start gap-2 rounded-input border border-danger bg-danger-tint p-3 text-body-sm text-danger-text"
 				>
-					<div class="flex items-center gap-3">
-						<span
-							aria-hidden="true"
-							class="grid size-6.5 shrink-0 place-items-center rounded-full bg-wash font-mono text-caption font-bold text-brand-strong"
-							>{i + 1}</span
-						>
-						<span class="min-w-0 flex-1 truncate text-[15px] font-bold text-ink"
-							>{row.label || `Criterion ${i + 1}`}</span
-						>
-						{#if !locked}
-							<div class="flex shrink-0 gap-1">
-								{@render iconButton({
-									id: `move-${row.uid}--1`,
-									label: `Move ${name} up`,
-									disabled: i === 0,
-									onclick: () => move(i, -1),
-									icon: 'up'
-								})}
-								{@render iconButton({
-									id: `move-${row.uid}-1`,
-									label: `Move ${name} down`,
-									disabled: i === rows.length - 1,
-									onclick: () => move(i, 1),
-									icon: 'down'
-								})}
-								{@render iconButton({
-									label: `Remove ${name}`,
-									disabled: rows.length <= RUBRIC_MIN,
-									onclick: () => remove(i),
-									icon: 'remove'
-								})}
-							</div>
+					<CircleAlert size={16} aria-hidden="true" class="mt-0.5 shrink-0" />
+					<div>
+						<p>
+							{#if suggestError.kind === 'rate_limited'}
+								Suggestions are used up for this hour.
+								{#if suggestError.minutes}Try again in <span class="font-mono"
+										>{suggestError.minutes} min</span
+									>,{:else}Try again later,{/if}
+								or write the criteria yourself.
+							{:else if suggestError.kind === 'signed_out'}
+								{COPY.signedOut}
+							{:else}
+								{COPY.unavailable}
+							{/if}
+						</p>
+						{#if suggestError.kind === 'signed_out'}
+							<!-- On its own line: a 44px link inside the text would push the first line down. -->
+							<a
+								href="{resolve('/dashboard/login')}?{returnQuery}"
+								target="_blank"
+								rel="noopener"
+								class="inline-flex min-h-11 items-center rounded-sm font-medium underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-hidden"
+								>{COPY.signIn}</a
+							>
 						{/if}
 					</div>
+				</div>
+			{:else if suggested}
+				<Notice class="mt-4">
+					<p><strong class="font-semibold">{COPY.suggestedTitle}</strong> {COPY.suggestedBody}</p>
+				</Notice>
+			{/if}
 
-					<div class="mt-3 flex flex-col gap-3">
-						<div>
-							<label
-								for={fieldId(`${at}.label`)}
-								class="mb-1 block text-body-sm font-medium text-body">{COPY.label}</label
+			{#if errors.rubric}
+				<p
+					id="rubric-error"
+					tabindex="-1"
+					class="mt-4 flex items-center gap-1.5 text-body-sm text-danger-text"
+				>
+					<CircleAlert size={14} aria-hidden="true" />{errors.rubric}
+				</p>
+			{/if}
+
+			<p id="weight-hint" class="mt-2 text-body-sm text-muted">{COPY.weightHint}</p>
+			<ol class="mt-4 border-b border-swiss-line">
+				{#each rows as row, i (row.uid)}
+					{@const at = `rubric[${i}]`}
+					{@const weightField = at + '.weight'}
+					{@const name = rowName(row, i)}
+					<li class={['border-t py-5', rowError(i) ? 'border-danger' : 'border-line']}>
+						<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+							<span
+								aria-hidden="true"
+								class="grid size-6.5 shrink-0 place-items-center rounded-full bg-wash font-mono text-caption font-bold text-brand-strong"
+								>{i + 1}</span
 							>
-							<input
-								id={fieldId(`${at}.label`)}
-								name="{at}.label"
-								value={row.label}
-								oninput={(e) => setLabel(row, e.currentTarget.value)}
-								readonly={locked}
-								aria-invalid={errors[`${at}.label`] ? true : undefined}
-								aria-describedby={describedBy(`${at}.label`)}
-								class={inputClass(`${at}.label`, 'h-11')}
-							/>
-							{@render fieldError(`${at}.label`)}
-						</div>
-						<div>
-							<label
-								for={fieldId(`${at}.description`)}
-								class="mb-1 block text-body-sm font-medium text-body"
+							<span class="min-w-0 flex-1 text-[15px] font-bold text-ink"
+								>{row.label || `Criterion ${i + 1}`}</span
 							>
-								{COPY.criterionDescription}
-							</label>
-							<textarea
-								id={fieldId(`${at}.description`)}
-								name="{at}.description"
-								bind:value={row.description}
-								rows="2"
-								readonly={locked}
-								aria-invalid={errors[`${at}.description`] ? true : undefined}
-								aria-describedby={describedBy(`${at}.description`)}
-								class={inputClass(`${at}.description`, 'block resize-y py-2')}></textarea>
-							{@render fieldError(`${at}.description`)}
-						</div>
-						<div>
-							<span class="mb-1 block text-body-sm font-medium text-body">{COPY.weight}</span>
-							<input type="hidden" name="{at}.weight" value={row.weight} />
-							{#if locked}
-								<p class="text-body-sm text-ink">
-									{WEIGHTS[row.weight - 1]?.label ?? row.weight}
-								</p>
-							{:else}
-								<SegmentedControl
-									mode="radio"
-									label="{COPY.weight} for {name}"
-									options={WEIGHTS}
-									value={String(row.weight)}
-									onchange={(value) => (row.weight = Number(value))}
-									invalid={Boolean(errors[`${at}.weight`])}
-									describedby={describedBy(`${at}.weight`)}
-								/>
+							{#if !locked}
+								<div class="ml-auto flex flex-wrap gap-1 max-sm:w-full max-sm:justify-between">
+									{@render iconButton({
+										id: `move-${row.uid}--1`,
+										label: `Move ${name} up`,
+										disabled: i === 0,
+										onclick: () => move(i, -1),
+										icon: 'up'
+									})}
+									{@render iconButton({
+										id: `move-${row.uid}-1`,
+										label: `Move ${name} down`,
+										disabled: i === rows.length - 1,
+										onclick: () => move(i, 1),
+										icon: 'down'
+									})}
+									{@render iconButton({
+										label: `Remove ${name}`,
+										disabled: rows.length <= RUBRIC_MIN,
+										onclick: () => remove(i),
+										icon: 'remove'
+									})}
+								</div>
 							{/if}
-							<p class="mt-1.5 text-caption text-helper">{COPY.weightHint}</p>
-							{@render fieldError(`${at}.weight`)}
 						</div>
-						<details class="group" open={Boolean(errors[`${at}.key`])}>
-							<summary
-								class="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-sm text-body-sm font-semibold text-muted outline-hidden hover:text-ink focus-visible:ring-2 focus-visible:ring-focus touch:min-h-11 [&::-webkit-details-marker]:hidden"
-							>
-								<ChevronRight
-									size={14}
-									aria-hidden="true"
-									class="transition-transform group-open:rotate-90 motion-reduce:transition-none"
-								/>
-								{COPY.advanced} · key <code class="font-mono text-caption">{row.key || '—'}</code>
-							</summary>
-							<div class="mt-2">
-								<label
-									for={fieldId(`${at}.key`)}
-									class="mb-1 block text-body-sm font-medium text-body">{COPY.key}</label
+
+						<div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_150px]">
+							<div>
+								<label for={fieldId(`${at}.label`)} class="mb-1 block text-base font-bold text-body"
+									>{COPY.label}</label
 								>
 								<input
-									id={fieldId(`${at}.key`)}
-									name="{at}.key"
-									value={row.key}
-									oninput={(e) => {
-										row.key = e.currentTarget.value;
-										row.keyEdited = true;
-									}}
+									id={fieldId(`${at}.label`)}
+									name="{at}.label"
+									value={row.label}
+									oninput={(e) => setLabel(row, e.currentTarget.value)}
 									readonly={locked}
-									autocomplete="off"
-									spellcheck="false"
-									aria-invalid={errors[`${at}.key`] ? true : undefined}
-									aria-describedby={[`${fieldId(`${at}.key`)}-hint`, describedBy(`${at}.key`)]
-										.filter(Boolean)
-										.join(' ')}
-									class={inputClass(`${at}.key`, 'h-11 font-mono sm:text-body-sm')}
+									aria-invalid={errors[`${at}.label`] ? true : undefined}
+									aria-describedby={describedBy(`${at}.label`)}
+									class={inputClass(`${at}.label`, 'h-11')}
 								/>
-								<p id="{fieldId(`${at}.key`)}-hint" class="mt-1.5 text-caption text-helper">
-									{COPY.keyHint}
-								</p>
-								{@render fieldError(`${at}.key`)}
+								{@render fieldError(`${at}.label`)}
 							</div>
-						</details>
-					</div>
-				</li>
-			{/each}
-		</ol>
+							<div>
+								{#if locked}
+									<span class="block text-base font-bold">{COPY.weight}</span>
+									<input type="hidden" name="{at}.weight" value={row.weight} />
+									<p class="mt-3">{WEIGHTS[row.weight - 1]?.label ?? row.weight}</p>
+								{:else}
+									<label for={fieldId(weightField)} class="mb-1 block text-base font-bold"
+										>{COPY.weight}</label
+									>
+									<select
+										name={weightField}
+										id={fieldId(weightField)}
+										bind:value={row.weight}
+										aria-invalid={errors[weightField] ? true : undefined}
+										aria-describedby={['weight-hint', describedBy(weightField)]
+											.filter(Boolean)
+											.join(' ')}
+										class={inputClass(weightField, 'h-11')}
+									>
+										{#each WEIGHTS as option (option.value)}<option value={option.value}
+												>{option.label}</option
+											>{/each}
+									</select>
+								{/if}
+								{@render fieldError(weightField)}
+							</div>
+							<div class="sm:col-span-2">
+								<label
+									for={fieldId(`${at}.description`)}
+									class="mb-1 block text-base font-bold text-body"
+								>
+									{COPY.criterionDescription}
+								</label>
+								<textarea
+									id={fieldId(`${at}.description`)}
+									name="{at}.description"
+									bind:value={row.description}
+									rows="2"
+									readonly={locked}
+									aria-invalid={errors[`${at}.description`] ? true : undefined}
+									aria-describedby={describedBy(`${at}.description`)}
+									class={inputClass(
+										`${at}.description`,
+										'block [field-sizing:content] min-h-16 resize-y py-2'
+									)}></textarea>
+								{@render fieldError(`${at}.description`)}
+							</div>
+							<details class="group min-w-0 sm:col-span-2" open={Boolean(errors[`${at}.key`])}>
+								<summary
+									class="inline-flex min-h-11 max-w-full cursor-pointer list-none flex-wrap items-center gap-1.5 rounded-sm text-body-sm font-semibold text-muted outline-hidden hover:text-ink focus-visible:ring-2 focus-visible:ring-focus touch:min-h-11 [&::-webkit-details-marker]:hidden"
+								>
+									<ChevronRight
+										size={14}
+										aria-hidden="true"
+										class="transition-transform group-open:rotate-90 motion-reduce:transition-none"
+									/>
+									{COPY.advanced} · key
+									<code class="min-w-0 font-mono text-caption">{row.key || '—'}</code>
+								</summary>
+								<div class="mt-2">
+									<label for={fieldId(`${at}.key`)} class="mb-1 block text-base font-bold text-body"
+										>{COPY.key}</label
+									>
+									<input
+										id={fieldId(`${at}.key`)}
+										name="{at}.key"
+										value={row.key}
+										oninput={(e) => {
+											row.key = e.currentTarget.value;
+											row.keyEdited = true;
+										}}
+										readonly={locked}
+										autocomplete="off"
+										spellcheck="false"
+										aria-invalid={errors[`${at}.key`] ? true : undefined}
+										aria-describedby={[`${fieldId(`${at}.key`)}-hint`, describedBy(`${at}.key`)]
+											.filter(Boolean)
+											.join(' ')}
+										class={inputClass(`${at}.key`, 'h-11 font-mono sm:text-body-sm')}
+									/>
+									<p id="{fieldId(`${at}.key`)}-hint" class="mt-1.5 text-caption text-helper">
+										{COPY.keyHint}
+									</p>
+									{@render fieldError(`${at}.key`)}
+								</div>
+							</details>
+						</div>
+					</li>
+				{/each}
+			</ol>
 
-		{#if !locked}
 			<div class="mt-3 flex items-center justify-between">
-				<Button onclick={add} disabled={rows.length >= RUBRIC_MAX}>
-					<Plus size={16} aria-hidden="true" />{COPY.add}
-				</Button>
+				{#if !locked}
+					<Button variant="secondary" onclick={add} disabled={rows.length >= RUBRIC_MAX}>
+						<Plus size={16} aria-hidden="true" />{COPY.add}
+					</Button>
+				{/if}
 				<span class="font-mono text-caption text-helper">{rows.length} / {RUBRIC_MAX}</span>
 			</div>
+		</section>
+
+		{#if errors.form}
+			<div
+				id="form-error"
+				tabindex="-1"
+				role="alert"
+				class="col-span-full flex items-start gap-2 rounded-input border border-danger bg-danger-tint p-3 text-body-sm text-danger-text"
+			>
+				<CircleAlert size={16} aria-hidden="true" class="mt-0.5 shrink-0" />
+				<p>{errors.form}</p>
+			</div>
 		{/if}
-	</section>
-
-	{#if errors.form}
-		<div
-			id="form-error"
-			tabindex="-1"
-			role="alert"
-			class="flex items-start gap-2 rounded-input border border-danger bg-danger-tint p-3 text-body-sm text-danger-text"
-		>
-			<CircleAlert size={16} aria-hidden="true" class="mt-0.5 shrink-0" />
-			<p>{errors.form}</p>
-		</div>
-	{/if}
-
-	<div
-		class="sticky bottom-0 z-10 -mx-4 border-t border-line bg-card px-4 py-3 pb-[calc(12px+env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6"
-	>
-		<div class="flex gap-3 sm:justify-end">
-			<Button href={cancelHref} class="max-sm:h-12 max-sm:flex-1">{COPY.cancel}</Button>
-			<Button type="submit" variant="primary" loading={saving} class="max-sm:h-12 max-sm:flex-[2]">
-				{#if mode === 'create'}{saving ? COPY.creating : COPY.create}{:else}{saving
-						? COPY.saving
-						: COPY.save}{/if}
-			</Button>
-		</div>
 	</div>
 </form>
