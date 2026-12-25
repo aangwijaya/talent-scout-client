@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AudioUpload } from './answer';
 import {
+	browserRecorderDeps,
 	createRecorder,
 	type RecorderDeps,
 	type RecorderLike,
@@ -58,6 +59,7 @@ const track: TrackLike = { stop: stopTrack, onended: null, onmute: null };
 /** What the microphone hears: `null` when the level cannot be measured. */
 let sound: number | null = 0.5;
 const closeMeter = vi.fn();
+const listen = vi.fn();
 
 function setup(upload: RecorderDeps['upload'], limitMs = 120_000) {
 	const deps: RecorderDeps = {
@@ -65,7 +67,7 @@ function setup(upload: RecorderDeps['upload'], limitMs = 120_000) {
 		createRecorder: (stream, options) => new FakeMediaRecorder(stream, options),
 		isTypeSupported: (type) => type === 'audio/webm;codecs=opus',
 		webkit: false,
-		openMeter: () => ({ level: () => sound, close: closeMeter }),
+		openMeter: vi.fn(() => ({ listen, level: () => sound, close: closeMeter })),
 		upload: vi.fn(upload),
 		now: () => clock
 	};
@@ -88,6 +90,7 @@ beforeEach(() => {
 	FakeMediaRecorder.writes = undefined;
 	stopTrack.mockReset();
 	closeMeter.mockReset();
+	listen.mockReset();
 	track.onended = null;
 	track.onmute = null;
 	sound = 0.5;
@@ -362,6 +365,139 @@ describe('a silent microphone', () => {
 	});
 });
 
+describe('the level meter', () => {
+	it('opens in the tap, before the permission prompt is answered, then hears the stream', async () => {
+		let allow: () => void = () => {};
+		const stream = { getTracks: () => [track] };
+		const { recorder, deps } = setup(ok);
+		vi.mocked(deps.getUserMedia).mockImplementation(
+			() => new Promise((r) => (allow = () => r(stream)))
+		);
+		const starting = recorder.start();
+		expect(deps.openMeter).toHaveBeenCalledTimes(1);
+		expect(listen).not.toHaveBeenCalled();
+		allow();
+		await starting;
+		expect(listen).toHaveBeenCalledExactlyOnceWith(stream);
+		expect(deps.openMeter).toHaveBeenCalledTimes(1);
+		expect(closeMeter).not.toHaveBeenCalled();
+	});
+
+	it('closes when the microphone is blocked', async () => {
+		const { recorder, deps } = setup(ok);
+		vi.mocked(deps.getUserMedia).mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+		await recorder.start();
+		expect(closeMeter).toHaveBeenCalledTimes(1);
+	});
+
+	it('closes when the recorder cannot start', async () => {
+		const { recorder, deps } = setup(ok);
+		deps.createRecorder = () => {
+			throw new DOMException('no', 'NotSupportedError');
+		};
+		await recorder.start();
+		expect(closeMeter).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('leaving the page right after Stop', () => {
+	it('frees the microphone and the meter at once, and keeps the whole recording', async () => {
+		FakeMediaRecorder.silentStop = true;
+		const { recorder, deps } = setup(ok);
+		await recorder.start();
+		FakeMediaRecorder.last?.emit(300);
+		const stopping = recorder.stop();
+		expect(stopTrack).not.toHaveBeenCalled();
+		recorder.releaseMicrophone();
+		expect(stopTrack).toHaveBeenCalledTimes(1);
+		expect(closeMeter).toHaveBeenCalledTimes(1);
+		// The recorder's last slice still counts.
+		FakeMediaRecorder.last?.emit(50);
+		FakeMediaRecorder.last?.onstop?.(new Event('stop'));
+		await stopping;
+		expect(vi.mocked(deps.upload).mock.calls[0][0].size).toBe(350);
+		expect(recorder.state.kind).toBe('review');
+		expect(closeMeter).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('the real browser dependencies', () => {
+	const IPHONE =
+		'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+	const CHROME =
+		'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+	const closeContext = vi.fn(async () => {});
+	const newContext = vi.fn();
+	let allow: () => void = () => {};
+
+	function browser(userAgent: string) {
+		closeContext.mockClear();
+		newContext.mockClear();
+		vi.stubGlobal('navigator', {
+			userAgent,
+			mediaDevices: {
+				getUserMedia: () =>
+					new Promise((resolve) => (allow = () => resolve({ getTracks: () => [track] })))
+			}
+		});
+		vi.stubGlobal(
+			'MediaRecorder',
+			class extends FakeMediaRecorder {
+				static isTypeSupported = () => true;
+			}
+		);
+		vi.stubGlobal(
+			'AudioContext',
+			class {
+				state = 'running';
+				close = closeContext;
+				constructor() {
+					newContext();
+				}
+				resume = async () => {};
+				createAnalyser = () => ({
+					fftSize: 0,
+					getByteTimeDomainData: (data: Uint8Array) => data.fill(128)
+				});
+				createMediaStreamSource = () => ({ connect() {} });
+			}
+		);
+		const deps = browserRecorderDeps(ok);
+		if (!deps) expect.unreachable('this browser can record');
+		return createRecorder(
+			{ ...deps, now: () => clock },
+			{ limitMs: () => 120_000, onChange: () => {} }
+		);
+	}
+	afterEach(() => vi.unstubAllGlobals());
+
+	it.each([
+		['an iPhone', IPHONE, 'audio/mp4'],
+		['Chrome', CHROME, 'audio/webm;codecs=opus']
+	])('%s records its own type, also when it supports every type', async (_, userAgent, type) => {
+		const recorder = browser(userAgent);
+		const starting = recorder.start();
+		allow();
+		await starting;
+		expect(FakeMediaRecorder.last?.options.mimeType).toBe(type);
+		recorder.dispose();
+	});
+
+	it('open the AudioContext in the tap, report silence, and close it at the end', async () => {
+		const recorder = browser(IPHONE);
+		const starting = recorder.start();
+		expect(newContext).toHaveBeenCalledTimes(1);
+		allow();
+		await starting;
+		advance(3_100);
+		expect(recorder.state).toMatchObject({ kind: 'recording', silent: true });
+		expect(closeContext).not.toHaveBeenCalled();
+		await recorder.stop();
+		expect(newContext).toHaveBeenCalledTimes(1);
+		expect(closeContext).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe('an upload that hangs', () => {
 	it('is cancelled after 45 seconds and retries the kept recording', async () => {
 		let answer: (r: UploadResult) => void = () => {};
@@ -442,6 +578,7 @@ describe('leaving voice', () => {
 		void recorder.start();
 		expect(deps.getUserMedia).toHaveBeenCalledTimes(1);
 		recorder.reset();
+		expect(closeMeter).toHaveBeenCalledTimes(1);
 		allow();
 		await starting;
 		expect(stopTrack).toHaveBeenCalled();

@@ -349,12 +349,28 @@ test('without DEMO_PASSWORD there is no demo card and no apply notice', async ({
 test('the run replay keeps readable buttons and a visible focus outline', async ({
 	page,
 	isMobile
-}) => {
+}, testInfo) => {
 	await page.goto(`/dashboard/runs/${SUCCEEDED_RUN_ID}`);
 	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page.getByText('Event 50 / 50')).toBeVisible();
 	await expectReadableReplay(page, isMobile);
+
+	await page.getByRole('button', { name: 'All events' }).press('Enter');
+	const events = page.getByRole('dialog', { name: 'All events' });
+	const close = events.getByRole('button', { name: 'Close' });
+	await close.focus();
+	await expect(close).toHaveCSS('outline', /2px/);
+	await expect(close).toHaveCSS('outline-style', 'solid');
+	await page.screenshot({ path: testInfo.outputPath('all-events-close.png') });
+	// The sheet's header is dark on phones and white on desktop.
+	const header = events.getByRole('heading', { name: 'All events' }).locator('..');
+	await expect(header).toHaveCSS(
+		'background-color',
+		isMobile ? 'rgb(18, 18, 23)' : 'rgb(255, 255, 255)'
+	);
+	if (isMobile) expect(await close.evaluate(contrastOf, 'outline')).toBeGreaterThanOrEqual(3);
+	else await expect(close).toHaveCSS('outline-color', 'rgb(84, 35, 231)');
 });
 
 test.describe('public demo', () => {
