@@ -15,7 +15,9 @@ export type VoiceFailure = {
 
 export const VOICE_COPY = {
 	noSpeech: "We didn't catch any speech. Check your microphone and try again.",
+	noData: "Your microphone didn't record anything. Please record again, or type your answer.",
 	transcription: "We couldn't transcribe that. Your recording is kept.",
+	uploadTimeout: 'Transcribing took too long. Your recording is kept.',
 	budget:
 		"You've used all the recording time for this interview, so you'll answer the rest in text.",
 	tooLong: 'That recording was too long or too large. Please record a shorter answer.',
@@ -51,6 +53,20 @@ export function uploadFailure(status: number, code: string | null): VoiceFailure
 	}
 	if (status === 410) return { kind: 'ended', message: VOICE_COPY.ended, next: 'reload' };
 	return { kind: 'other', message: VOICE_COPY.other, next: 'retry' };
+}
+
+/** The recorder ended without a single byte, so there is nothing to upload. */
+export function noDataFailure(): VoiceFailure {
+	return { kind: 'no_speech', message: VOICE_COPY.noData, next: 'record' };
+}
+
+export function uploadTimeout(): VoiceFailure {
+	return {
+		kind: 'transcription',
+		message: VOICE_COPY.uploadTimeout,
+		next: 'retry',
+		fallback: 'transcription_failed'
+	};
 }
 
 export function microphoneFailure(): VoiceFailure {
@@ -105,9 +121,20 @@ export function canAnswerByVoice(reason: FallbackReason, budgetSpent: boolean): 
 
 const MIME_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
 
-/** webm/opus where supported, `audio/mp4` on Safari; `undefined` lets the browser pick. */
-export function pickMimeType(isSupported: (type: string) => boolean): string | undefined {
-	return MIME_TYPES.find(isSupported);
+/**
+ * webm/opus where supported; `undefined` lets the browser pick. WebKit gets `audio/mp4`: newer
+ * versions record webm too, but have failed to play it (https://bugs.webkit.org/show_bug.cgi?id=245428).
+ */
+export function pickMimeType(
+	isSupported: (type: string) => boolean,
+	webkit = false
+): string | undefined {
+	return (webkit ? ['audio/mp4', ...MIME_TYPES] : MIME_TYPES).find(isSupported);
+}
+
+/** Safari, and every browser on an iPhone. Chromium also says AppleWebKit, but names Chrome. */
+export function isWebKit(userAgent: string): boolean {
+	return /AppleWebKit\//.test(userAgent) && !/Chrome\/|Chromium\//.test(userAgent);
 }
 
 export function formatClock(ms: number): string {

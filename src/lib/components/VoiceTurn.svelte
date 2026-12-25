@@ -30,7 +30,7 @@
 		type RecorderState,
 		type UploadResult
 	} from '$lib/voice/recorder';
-	import { createReader, type Reader } from '$lib/voice/speech';
+	import { browserSpeech, createReader, type Reader } from '$lib/voice/speech';
 	import AnswerBox from './AnswerBox.svelte';
 	import Button from './Button.svelte';
 	import type { EntryCounter } from './entry-counter';
@@ -92,6 +92,9 @@
 		heard: "What we heard (you can't edit it)",
 		play: 'Play your recording',
 		pause: 'Pause your recording',
+		silent: "We can't hear you. Check your microphone.",
+		interrupted: 'The microphone stopped, so we kept what was recorded until then.',
+		cannotPlay: "We can't play your recording here. You can still send it.",
 		send: 'Send answer',
 		rerecord: 'Re-record',
 		tryAgain: 'Try again',
@@ -112,11 +115,9 @@
 	let usedMs = $state(voice.used_seconds * 1000);
 	let textReason = $state<FallbackReason | null>(initialReason);
 	let notice = $state<VoiceFailure | null>(null);
-	// Raw: the stream must keep its identity across ticks, or the level meter restarts.
 	let rec = $state.raw<RecorderState>({ kind: 'idle' });
 	let reading = $state(false);
 	let canRead = $state(false);
-	let level = $state(0);
 	let questionAt = 0;
 	let spokenForm = $state<HTMLFormElement>();
 	let typedForm = $state<HTMLFormElement>();
@@ -130,7 +131,6 @@
 	const answerMs = $derived(voice.max_answer_seconds * 1000);
 	// A spent budget blocks new recordings only: the take under review can still be sent.
 	const inText = $derived(textReason !== null || (budgetSpent && rec.kind !== 'review'));
-	const stream = $derived(rec.kind === 'recording' ? rec.stream : null);
 	const reason = $derived<FallbackReason>(textReason ?? 'transcription_failed');
 	const showByVoice = $derived(inText && hasRecorder && canAnswerByVoice(reason, budgetSpent));
 	const status = $derived.by(() => {
@@ -144,10 +144,10 @@
 		form = inText ? typedForm : spokenForm;
 	});
 
-	async function upload(blob: Blob, type: string): Promise<UploadResult> {
+	async function upload(blob: Blob, type: string, signal: AbortSignal): Promise<UploadResult> {
 		const body = new FormData();
 		body.set('audio', new File([blob], 'answer', { type }));
-		const res = await fetch(uploadUrl, { method: 'POST', body });
+		const res = await fetch(uploadUrl, { method: 'POST', body, signal });
 		const json = await res.json().catch(() => null);
 		if (res.ok) return { ok: true, upload: json };
 		return { ok: false, status: res.status, code: json?.error?.code ?? null };
@@ -177,9 +177,10 @@
 		} else if (!textReason) {
 			toText('microphone_unavailable', microphoneFailure());
 		}
+		const { synth, Utterance } = browserSpeech();
 		reader = createReader(
-			'speechSynthesis' in window ? window.speechSynthesis : undefined,
-			'SpeechSynthesisUtterance' in window ? window.SpeechSynthesisUtterance : undefined,
+			synth,
+			Utterance,
 			(value) => (reading = value),
 			() => (canRead = true)
 		);
@@ -190,7 +191,19 @@
 		reader?.stop();
 	});
 
-	// Each new question: a fresh answer, read aloud once it has fully arrived.
+	/** Closing the tab runs no `onDestroy`, and speech can go on after the page is gone. */
+	function onPageHide() {
+		reader?.stop();
+		// A kept recording survives, in case the page comes back.
+		const kept =
+			rec.kind === 'uploading' ||
+			rec.kind === 'review' ||
+			(rec.kind === 'error' && rec.failure.next === 'retry');
+		if (!kept) recorder?.reset();
+	}
+
+	// Each new question: a fresh answer, read aloud once it has fully arrived. Also when recording
+	// was declined: docs/API.md keeps the interviewer read aloud there.
 	let seen: string | null = null;
 	$effect(() => {
 		if (!question?.complete || question.id === seen) return;
@@ -198,35 +211,6 @@
 		questionAt = performance.now();
 		recorder?.reset();
 		reader?.read(question.id, question.text);
-	});
-
-	// A live level for the meter while recording; only a new stream needs a new AudioContext.
-	$effect(() => {
-		if (!stream || typeof AudioContext === 'undefined') return;
-		let frame = 0;
-		let ctx: AudioContext | null = null;
-		try {
-			ctx = new AudioContext();
-			const analyser = ctx.createAnalyser();
-			analyser.fftSize = 256;
-			ctx.createMediaStreamSource(stream as MediaStream).connect(analyser);
-			const data = new Uint8Array(analyser.fftSize);
-			const loop = () => {
-				analyser.getByteTimeDomainData(data);
-				let sum = 0;
-				for (const v of data) sum += ((v - 128) / 128) ** 2;
-				level = Math.min(1, Math.sqrt(sum / data.length) * 4);
-				frame = requestAnimationFrame(loop);
-			};
-			loop();
-		} catch {
-			level = 0;
-		}
-		return () => {
-			cancelAnimationFrame(frame);
-			void ctx?.close();
-			level = 0;
-		};
 	});
 
 	function toText(next: FallbackReason, failure: VoiceFailure | null = null) {
@@ -248,8 +232,14 @@
 		else void recorder?.start();
 	}
 
+	function rerecord() {
+		reader?.stop();
+		void recorder?.rerecord();
+	}
+
 	const spokenSubmit: SubmitFunction = (input) => {
 		if (rec.kind !== 'review' || !recorder) return input.cancel();
+		reader?.stop();
 		input.formData.set(
 			'entry',
 			JSON.stringify(
@@ -266,6 +256,7 @@
 	};
 
 	const typedSubmit: SubmitFunction = (input) => {
+		reader?.stop();
 		input.formData.set('entry', JSON.stringify(typedEntry(entry.snapshot(), reason)));
 		return submit(input);
 	};
@@ -274,6 +265,7 @@
 	let audio = $state<HTMLAudioElement>();
 	let playing = $state(false);
 	let position = $state(0);
+	let cannotPlay = $state(false);
 	const audioUrl = $derived(rec.kind === 'review' ? URL.createObjectURL(rec.blob) : null);
 	$effect(() => {
 		const url = audioUrl;
@@ -281,16 +273,25 @@
 			if (url) URL.revokeObjectURL(url);
 			playing = false;
 			position = 0;
+			cannotPlay = false;
 		};
 	});
 	const playLength = $derived(rec.kind === 'review' ? rec.speakingMs : 0);
 
-	function togglePlay() {
+	async function togglePlay() {
 		if (!audio) return;
-		if (audio.paused) void audio.play();
-		else audio.pause();
+		if (!audio.paused) return audio.pause();
+		try {
+			await audio.play();
+			cannotPlay = false;
+		} catch (err) {
+			// A pause, or leaving the review, while it was still loading is not a failure.
+			if (!(err instanceof DOMException && err.name === 'AbortError')) cannotPlay = true;
+		}
 	}
 </script>
+
+<svelte:window onpagehide={onPageHide} />
 
 {#snippet failureBox(failure: VoiceFailure)}
 	<div
@@ -352,6 +353,11 @@
 		<p class="flex items-center gap-1.5 text-body-sm font-semibold text-success-text">
 			<Check size={16} aria-hidden="true" class="shrink-0" />{COPY.reviewStatus}
 		</p>
+		{#if rec.interrupted}
+			<p role="status" class="flex items-start gap-1.5 text-body-sm text-muted">
+				<MicOff size={16} aria-hidden="true" class="mt-0.5 shrink-0" />{COPY.interrupted}
+			</p>
+		{/if}
 		<div class="flex items-center gap-3">
 			<button
 				type="button"
@@ -383,8 +389,14 @@
 			onpause={() => (playing = false)}
 			onended={() => (playing = false)}
 			ontimeupdate={() => (position = (audio?.currentTime ?? 0) * 1000)}
+			onerror={() => (cannotPlay = true)}
 			preload="metadata"
 		></audio>
+		{#if cannotPlay}
+			<p role="status" class="flex items-start gap-1.5 text-body-sm text-warning-text">
+				<TriangleAlert size={16} aria-hidden="true" class="mt-0.5 shrink-0" />{COPY.cannotPlay}
+			</p>
+		{/if}
 		<div class="flex flex-col gap-1 border-t border-line pt-3">
 			<p class="text-body-sm font-semibold text-muted">{COPY.heard}</p>
 			<p class="text-base text-ink" data-testid="transcript">{rec.upload.transcript}</p>
@@ -414,11 +426,7 @@
 			</Button>
 		</form>
 		<div class="flex flex-wrap gap-2 *:flex-1">
-			<Button
-				variant="secondary"
-				disabled={locked || budgetSpent}
-				onclick={() => recorder?.rerecord()}
-			>
+			<Button variant="secondary" disabled={locked || budgetSpent} onclick={rerecord}>
 				<RefreshCw size={16} aria-hidden="true" />{COPY.rerecord}
 			</Button>
 			<Button variant="secondary" onclick={() => toText('chose_text')}>
@@ -451,7 +459,7 @@
 								class="w-1 bg-danger transition-[height] motion-reduce:transition-none"
 								style:height="{Math.max(
 									4,
-									Math.min(20, level * 20 * (1 - Math.abs(i - 2) * 0.2))
+									Math.min(20, rec.level * 20 * (1 - Math.abs(i - 2) * 0.2))
 								)}px"
 							></span>
 						{/each}
@@ -463,6 +471,14 @@
 							>{formatClock(rec.elapsedMs)} / {formatClock(rec.limitMs)}</span
 						>
 					</div>
+					{#if rec.silent}
+						<p
+							role="status"
+							class="flex items-start gap-1.5 text-body-sm font-semibold text-warning-text"
+						>
+							<MicOff size={16} aria-hidden="true" class="mt-0.5 shrink-0" />{COPY.silent}
+						</p>
+					{/if}
 				{/if}
 				<button
 					type="button"
@@ -501,11 +517,9 @@
 							{COPY.budget(formatClock(leftMs), formatClock(voice.max_total_seconds * 1000))}
 						</p>
 					{/if}
-					{#if rec.kind !== 'uploading'}
-						<Button variant="secondary" onclick={() => toText('chose_text')}>
-							<Keyboard size={16} aria-hidden="true" />{COPY.typeInstead}
-						</Button>
-					{/if}
+					<Button variant="secondary" onclick={() => toText('chose_text')}>
+						<Keyboard size={16} aria-hidden="true" />{COPY.typeInstead}
+					</Button>
 				{/if}
 			</div>
 		{/if}

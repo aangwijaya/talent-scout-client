@@ -739,7 +739,10 @@ test.describe('voice interview (mock)', () => {
 		await page.addInitScript((allowed) => {
 			const getUserMedia = async () => {
 				if (!allowed) throw new DOMException('denied', 'NotAllowedError');
-				return { getTracks: () => [{ stop() {} }] };
+				// A test can end the track through this handle, as a phone does.
+				const track = { stop() {}, onended: null, onmute: null };
+				Object.assign(window, { fakeTrack: track });
+				return { getTracks: () => [track] };
 			};
 			Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia } });
 			class FakeRecorder {
@@ -751,11 +754,19 @@ test.describe('voice interview (mock)', () => {
 				constructor(_: unknown, options: { mimeType?: string }) {
 					this.mimeType = options.mimeType ?? '';
 				}
-				start() {
+				slices: ReturnType<typeof setInterval> | undefined;
+				start(timeslice?: number) {
 					this.state = 'recording';
+					Object.assign(window, { fakeRecorder: this });
+					if (!timeslice) return;
+					this.slices = setInterval(
+						() => this.ondataavailable?.({ data: new Blob([new Uint8Array(4000)]) }),
+						timeslice
+					);
 				}
 				stop() {
 					this.state = 'inactive';
+					clearInterval(this.slices);
 					setTimeout(() => {
 						this.ondataavailable?.({ data: new Blob([new Uint8Array(4000)]) });
 						this.onstop?.();
@@ -895,18 +906,25 @@ test.describe('voice interview (mock)', () => {
 		expect(entryOf(form)).toMatchObject({ mode: 'typed', fallback_reason: 'transcription_failed' });
 	});
 
-	test('recording and review are announced; the level meter keeps one AudioContext', async ({
-		page
-	}) => {
+	/** Counts the contexts. `window.fakeSample` is what the meter reads: 128 is silence. */
+	async function fakeAudioContext(page: Page): Promise<void> {
 		await page.addInitScript(() => {
-			const counted = window as unknown as { audioContexts: number };
+			const counted = window as unknown as { audioContexts: number; fakeSample: number };
 			counted.audioContexts = 0;
+			counted.fakeSample = 0;
 			class FakeAudioContext {
+				state = 'running';
 				constructor() {
 					counted.audioContexts++;
 				}
+				resume() {
+					return Promise.resolve();
+				}
 				createAnalyser() {
-					return { fftSize: 256, getByteTimeDomainData() {} };
+					return {
+						fftSize: 256,
+						getByteTimeDomainData: (data: Uint8Array) => data.fill(counted.fakeSample)
+					};
 				}
 				createMediaStreamSource() {
 					return { connect() {} };
@@ -917,6 +935,33 @@ test.describe('voice interview (mock)', () => {
 			}
 			Object.defineProperty(window, 'AudioContext', { value: FakeAudioContext });
 		});
+	}
+
+	test('at 390x844 a silent microphone is reported while recording goes on', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await fakeAudioContext(page);
+		await fakeMicrophone(page);
+		await startVoice(page, 'Start with voice');
+		const hear = (sample: number) =>
+			page.evaluate((value) => Object.assign(window, { fakeSample: value }) && undefined, sample);
+		await hear(128);
+		await page.getByRole('button', { name: 'Start recording your answer' }).click();
+		const message = page.getByText("We can't hear you. Check your microphone.", { exact: true });
+		await expect(page.getByText('0:01 / 2:00')).toBeVisible();
+		await expect(message).toHaveCount(0);
+		await expect(message).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
+		await expectNoHorizontalScroll(page);
+		await page.screenshot({ path: 'test-results/voice-silent-390.png', fullPage: true });
+		await hear(0);
+		await expect(message).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
+	});
+
+	test('recording and review are announced; the level meter keeps one AudioContext', async ({
+		page
+	}) => {
+		await fakeAudioContext(page);
 		await fakeMicrophone(page);
 		await startVoice(page, 'Start with voice');
 		const status = page.getByTestId('voice-status');
@@ -936,6 +981,34 @@ test.describe('voice interview (mock)', () => {
 		).toBe(1);
 		await page.getByRole('button', { name: 'Stop recording' }).click();
 		await expect(status).toHaveText('Transcript ready. Review it, then send.');
+	});
+
+	test('at 390x844 a phone that ends the microphone leaves an answer to send', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await fakeMicrophone(page);
+		await startVoice(page, 'Start with voice');
+		await page.getByRole('button', { name: 'Start recording your answer' }).click();
+		await expect(page.getByText('0:02 / 2:00')).toBeVisible();
+		// The iPhone fault: the recorder dies with its track, and `onstop` never comes.
+		await page.evaluate(() => {
+			const { fakeTrack, fakeRecorder } = window as unknown as {
+				fakeTrack: { onended: ((e: Event) => void) | null };
+				fakeRecorder: { state: string; slices: number };
+			};
+			clearInterval(fakeRecorder.slices);
+			fakeRecorder.state = 'inactive';
+			fakeTrack.onended?.(new Event('ended'));
+		});
+		// A way on exists already while the page waits and transcribes.
+		await expect(page.getByRole('button', { name: 'Transcribing your answer' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Type instead' })).toBeVisible();
+		await expect(page.getByTestId('transcript')).toContainText(TRANSCRIPT);
+		await expect(page.getByText('The microphone stopped')).toBeVisible();
+		await expectNoHorizontalScroll(page);
+		await page.screenshot({ path: 'test-results/voice-interrupted-390.png', fullPage: true });
+		const form = await sendAnswer(page);
+		expect(form.get('audio_id')).toMatch(/^[0-9a-f-]{36}$/);
+		expect(entryOf(form)).toMatchObject({ mode: 'spoken' });
 	});
 
 	test('the time-up notice shows in a voice session too', async ({ page }) => {
@@ -1972,11 +2045,15 @@ test.describe('Swiss Paper recruiter', () => {
 			const sheet = await dialog.boundingBox();
 			expect((sheet?.x ?? 0) + (sheet?.width ?? 0)).toBeLessThanOrEqual(width);
 			await expectNoHorizontalScroll(page);
+			// Focus returns before the page handles `close`; an Enter in between is lost. A role
+			// locator skips the closed dialog, so wait for the element itself to go.
+			const closed = () => expect(page.locator('dialog')).toHaveCount(0);
 			await page.keyboard.press('Escape');
-			await expect(dialog).toHaveCount(0);
+			await closed();
 			await expect(all).toBeFocused();
 			await all.press('Enter');
 			await dialog.getByRole('button', { name: 'Close' }).press('Enter');
+			await closed();
 			await expect(all).toBeFocused();
 			await all.press('Enter');
 			await dialog.locator('ol[data-events] button').nth(6).press('Enter');
