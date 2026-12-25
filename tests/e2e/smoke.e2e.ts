@@ -739,7 +739,10 @@ test.describe('voice interview (mock)', () => {
 		await page.addInitScript((allowed) => {
 			const getUserMedia = async () => {
 				if (!allowed) throw new DOMException('denied', 'NotAllowedError');
-				return { getTracks: () => [{ stop() {} }] };
+				// A test can end the track through this handle, as a phone does.
+				const track = { stop() {}, onended: null, onmute: null };
+				Object.assign(window, { fakeTrack: track });
+				return { getTracks: () => [track] };
 			};
 			Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia } });
 			class FakeRecorder {
@@ -751,11 +754,19 @@ test.describe('voice interview (mock)', () => {
 				constructor(_: unknown, options: { mimeType?: string }) {
 					this.mimeType = options.mimeType ?? '';
 				}
-				start() {
+				slices: ReturnType<typeof setInterval> | undefined;
+				start(timeslice?: number) {
 					this.state = 'recording';
+					Object.assign(window, { fakeRecorder: this });
+					if (!timeslice) return;
+					this.slices = setInterval(
+						() => this.ondataavailable?.({ data: new Blob([new Uint8Array(4000)]) }),
+						timeslice
+					);
 				}
 				stop() {
 					this.state = 'inactive';
+					clearInterval(this.slices);
 					setTimeout(() => {
 						this.ondataavailable?.({ data: new Blob([new Uint8Array(4000)]) });
 						this.onstop?.();
@@ -902,8 +913,12 @@ test.describe('voice interview (mock)', () => {
 			const counted = window as unknown as { audioContexts: number };
 			counted.audioContexts = 0;
 			class FakeAudioContext {
+				state = 'running';
 				constructor() {
 					counted.audioContexts++;
+				}
+				resume() {
+					return Promise.resolve();
 				}
 				createAnalyser() {
 					return { fftSize: 256, getByteTimeDomainData() {} };
@@ -938,7 +953,35 @@ test.describe('voice interview (mock)', () => {
 		await expect(status).toHaveText('Transcript ready. Review it, then send.');
 	});
 
-	test('the time-up notice shows in a voice session too', async ({ page }) => {
+	test('at 390x844 a phone that ends the microphone leaves an answer to send', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await fakeMicrophone(page);
+		await startVoice(page, 'Start with voice');
+		await page.getByRole('button', { name: 'Start recording your answer' }).click();
+		await expect(page.getByText('0:02 / 2:00')).toBeVisible();
+		// The iPhone fault: the recorder dies with its track, and `onstop` never comes.
+		await page.evaluate(() => {
+			const { fakeTrack, fakeRecorder } = window as unknown as {
+				fakeTrack: { onended: ((e: Event) => void) | null };
+				fakeRecorder: { state: string; slices: number };
+			};
+			clearInterval(fakeRecorder.slices);
+			fakeRecorder.state = 'inactive';
+			fakeTrack.onended?.(new Event('ended'));
+		});
+		// A way on exists already while the page waits and transcribes.
+		await expect(page.getByRole('button', { name: 'Transcribing your answer' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Type instead' })).toBeVisible();
+		await expect(page.getByTestId('transcript')).toContainText(TRANSCRIPT);
+		await expect(page.getByText('The microphone stopped')).toBeVisible();
+		await expectNoHorizontalScroll(page);
+		await page.screenshot({ path: 'test-results/voice-interrupted-390.png', fullPage: true });
+		const form = await sendAnswer(page);
+		expect(form.get('audio_id')).toMatch(/^[0-9a-f-]{36}$/);
+		expect(entryOf(form)).toMatchObject({ mode: 'spoken' });
+	});
+
+	test('the time-up notice shows in a voice session too',async ({ page }) => {
 		await page.clock.install();
 		await fakeMicrophone(page);
 		await page.goto('/s/mock-voice-active');
