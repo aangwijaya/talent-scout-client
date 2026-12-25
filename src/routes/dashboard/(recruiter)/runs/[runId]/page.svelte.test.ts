@@ -127,6 +127,10 @@ describe('graph run page in the DOM', () => {
 		flushSync();
 		const now = document.querySelector('[data-film]')!.children[1];
 		expect(now.lastElementChild?.textContent).toBe('Failed');
+		button('All events').click();
+		flushSync();
+		const step = document.querySelectorAll('ol[data-steps] button')[1];
+		expect(step.textContent).toMatch(/Check plan\s*Failed/);
 	});
 
 	it.each([false, true])('replays real events with no sample text (phone: %s)', (small) => {
