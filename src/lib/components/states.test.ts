@@ -22,4 +22,10 @@ describe('InlineError', () => {
 			/<h1[^>]*>Couldn't load this page<\/h1>/
 		);
 	});
+
+	it('gives the message its own line on phones only when there is a button to wrap', () => {
+		const retry = render(InlineError, { props: { message: 'm', onretry: () => {} } }).body;
+		expect(retry).toContain('basis-48');
+		expect(render(InlineError, { props: { message: 'm' } }).body).not.toContain('basis-48');
+	});
 });

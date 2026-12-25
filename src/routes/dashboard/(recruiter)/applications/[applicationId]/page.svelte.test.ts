@@ -1,5 +1,6 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubDialog } from '$lib/components/dialog-stub';
 import { MOCK_APPLICATION_IDS, applications } from '$lib/server/api/fixtures';
 import type { ApplicationDetail, ApplicationStatus } from '$lib/server/api/types';
 
@@ -22,6 +23,7 @@ let instance: ReturnType<typeof mount> | undefined;
 
 beforeEach(() => {
 	vi.useFakeTimers();
+	stubDialog();
 	nav.invalidate.mockClear();
 	window.matchMedia = ((query: string) => ({ matches: false, media: query })) as never;
 	Element.prototype.scrollIntoView = () => {};
@@ -67,14 +69,15 @@ describe('review page auto-refresh', () => {
 		expect(nav.invalidate).toHaveBeenCalledTimes(2);
 	});
 
-	it('does not refresh while the decision panel is open', async () => {
+	it('does not refresh while the decision dialog is open', async () => {
 		const props = setup('review');
 		button('Shortlist').click();
 		await tick();
 		flushSync();
-		expect(document.getElementById('decision-note')).not.toBeNull();
+		expect(document.querySelector('dialog')?.open).toBe(true);
+		expect(document.activeElement).toBe(document.getElementById('decision-note'));
 
-		// The scoring restarts under an open panel: the panel keeps the page still.
+		// The scoring restarts under an open dialog: it keeps the page still.
 		props.data = { detail: withStatus('scoring') };
 		flushSync();
 		vi.advanceTimersByTime(45_000);
@@ -96,28 +99,49 @@ describe('review page auto-refresh', () => {
 	});
 });
 
-describe('review page jump to message', () => {
-	it('flashes the target in highlight with a warning outline, focuses it, and clears after 2 s', async () => {
+describe('review page jumps', () => {
+	it('focuses and marks the answer until "Back to score" returns to the same quote', async () => {
 		setup('review');
-		const link = [...document.querySelectorAll('a')].find((a) =>
-			a.textContent?.includes('Jump to message')
-		)!;
+		const quotes = [...document.querySelectorAll<HTMLAnchorElement>('a[id^="quote-"]')];
+		const link = quotes.at(-1)!;
+		const row = link.closest('details')!;
+		expect(row.open).toBe(false);
 		const target = document.getElementById(link.getAttribute('href')!.slice(1))!;
-		expect(target.classList).not.toContain('outline-warning');
+		expect(target.dataset.pointed).toBeUndefined();
 
 		link.click();
 		await tick();
 		flushSync();
-		expect(target.classList).toContain('bg-highlight!');
-		expect(target.classList).toContain('outline-warning');
+		expect(target.dataset.pointed).toBe('');
 		expect(document.activeElement).toBe(target);
+		vi.advanceTimersByTime(10_000);
+		flushSync();
+		expect(target.dataset.pointed).toBe('');
+		expect(tabState('Transcript')).toBe('true');
 
-		vi.advanceTimersByTime(1_999);
+		button('Back to score').click();
+		await tick();
 		flushSync();
-		expect(target.classList).toContain('outline-warning');
-		vi.advanceTimersByTime(1);
+		expect(document.activeElement).toBe(link);
+		expect(row.open).toBe(true);
+		expect(tabState('Scores')).toBe('true');
+		expect(target.dataset.pointed).toBeUndefined();
+		expect(button('Back to score')).toBeUndefined();
+	});
+
+	it('keeps rows the recruiter opened when the data refreshes', async () => {
+		const props = setup('review');
+		const rows = [...document.querySelectorAll<HTMLDetailsElement>('details[id^="criterion-"]')];
+		rows[0].open = false;
+		rows[1].open = true;
+		await tick();
+		props.data = { detail: withStatus('review') };
 		flushSync();
-		expect(target.classList).not.toContain('outline-warning');
-		expect(target.classList).not.toContain('bg-highlight!');
+		expect(rows.map(({ open }) => open)).toEqual([false, true, false]);
 	});
 });
+
+const tabState = (text: string) =>
+	[...document.querySelectorAll('[role="tab"]')]
+		.find((tab) => tab.textContent?.trim() === text)
+		?.getAttribute('aria-selected');

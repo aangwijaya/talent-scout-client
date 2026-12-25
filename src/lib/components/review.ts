@@ -1,11 +1,13 @@
 import type {
 	ApplicationStatus,
 	Message,
+	RubricCriterion,
 	Score,
 	SessionStatus,
 	SessionSummary,
 	Topic
 } from '$lib/server/api/types';
+import { sessionLabel } from './format';
 
 const MAX_ATTEMPTS = 3;
 const MINUTE_MS = 60_000;
@@ -67,10 +69,20 @@ export function firstName(name: string): string {
 	return name.trim().split(/\s+/)[0];
 }
 
-export function speakerLabel(message: Message, applicantName: string): string {
-	if (message.role === 'applicant') return firstName(applicantName);
-	if (message.role === 'system') return 'System';
-	return `AI interviewer · ${kindLabels[message.kind]}`;
+/** Who wrote a message, and for the AI what kind of message it is. */
+export function speakerLabel(
+	message: Message,
+	applicantName: string
+): { name: string; kind: string | null } {
+	if (message.role === 'applicant') return { name: applicantName, kind: null };
+	if (message.role === 'system') return { name: 'System', kind: null };
+	return { name: 'AI interviewer', kind: kindLabels[message.kind] };
+}
+
+/** "Answer 2" counts the applicant's answers only: message id to 1-based position. */
+export function answerNumbers(messages: readonly Message[]): Map<string, number> {
+	const answers = messages.filter(({ role }) => role === 'applicant');
+	return new Map(answers.map(({ id }, index) => [id, index + 1]));
 }
 
 export type TopicGroup<M extends Message = Message> = { topic: Topic | null; messages: M[] };
@@ -99,49 +111,60 @@ function plural(count: number, one: string, many: string): string {
 	return `${count} ${count === 1 ? one : many}`;
 }
 
-/** "Session completed · 2 questions · 15 min", leaving out what is unknown. */
-export function sessionMeta(session: SessionSummary | null): string | null {
+/** The session's facts for the header; `minutes` is `null` until it has ended. */
+export function sessionFacts(session: SessionSummary | null) {
 	if (!session) return null;
-	const parts = [
-		`Session ${session.finish_reason === 'failed' ? 'failed' : session.status}`,
-		plural(session.question_count, 'question', 'questions')
-	];
-	if (session.started_at && session.ended_at) {
-		const ms = Date.parse(session.ended_at) - Date.parse(session.started_at);
-		parts.push(`${Math.max(0, Math.round(ms / MINUTE_MS))} min`);
-	}
-	return parts.join(' · ');
+	const { started_at, ended_at } = session;
+	const ms = started_at && ended_at ? Date.parse(ended_at) - Date.parse(started_at) : null;
+	return {
+		status: session.finish_reason === 'failed' ? 'Failed' : sessionLabel(session.status),
+		questions: plural(session.question_count, 'question', 'questions'),
+		minutes: ms === null ? null : `${Math.max(0, Math.round(ms / MINUTE_MS))} min`
+	};
 }
 
 export function formatCost(usd: number): string {
 	return `$${usd.toFixed(4)}`;
 }
 
-function listNames(labels: readonly string[]): string {
-	const quoted = labels.map((label) => `“${label}”`);
-	return quoted.length === 1 ? quoted[0] : `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)}`;
-}
-
-/** The warning Notice for criteria the scorer couldn't rate; `lead` is the bold count sentence. */
-export function manualReviewNotice(labels: readonly string[]) {
-	if (labels.length === 0) return null;
-	const one = labels.length === 1;
-	return {
-		lead: one ? '1 criterion needs your review.' : `${labels.length} criteria need your review.`,
-		detail: `The scorer couldn’t rate ${listNames(labels)} from the interview, so ${one ? 'it is' : 'they are'} left out of the overall score. Read the transcript and decide.`
-	};
-}
-
-/** "1 needs review" / "2 need review" for the Scores tab. */
-export function reviewCount(count: number): string | null {
-	if (count === 0) return null;
-	return `${count} ${count === 1 ? 'needs' : 'need'} review`;
-}
-
 const WEIGHTS: Record<number, string> = { 1: 'Low', 2: 'Normal', 3: 'High' };
 
 export function weightLabel(weight: number): string {
-	return `${WEIGHTS[weight] ?? `×${weight}`} weight`;
+	const word = WEIGHTS[weight];
+	return `${word ? `${word} weight` : 'Weight'} ×${weight}`;
+}
+
+/**
+ * The overall score written out from the real scores and weights, or `null` when there is none
+ * or when the written-out result would not match the server's.
+ */
+export function scoreCalculation(
+	rubric: readonly RubricCriterion[],
+	scores: readonly Score[],
+	overall: number | null
+) {
+	if (overall === null) return null;
+	const byKey = new Map(scores.map((score) => [score.rubric_key, score]));
+	const rated: { score: number; weight: number }[] = [];
+	const excluded: string[] = [];
+	for (const { key, label, weight } of rubric) {
+		const found = byKey.get(key);
+		if (found?.status === 'valid' && found.score !== null) {
+			rated.push({ score: found.score, weight });
+		} else excluded.push(label);
+	}
+	const weights = rated.reduce((sum, { weight }) => sum + weight, 0);
+	if (weights === 0) return null;
+	const value = rated.reduce((sum, { score, weight }) => sum + score * weight, 0) / weights;
+	// The server rounds to two decimals.
+	if (Math.abs(value - overall) > 0.005 + 1e-9) return null;
+
+	const terms = rated.map(({ score, weight }) => `${score} × ${weight}`).join(' + ');
+	const exact = (digits: number) => Math.abs(value - Number(value.toFixed(digits))) < 1e-9;
+	const result = exact(2)
+		? `= ${value.toFixed(2)}`
+		: `${exact(3) ? '=' : '≈'} ${value.toFixed(3)}, rounded to ${overall.toFixed(2)}`;
+	return { value, excluded, formula: `(${terms}) ÷ ${weights} ${result}` };
 }
 
 /** The interview or the scoring is still running, so the page refreshes itself. */

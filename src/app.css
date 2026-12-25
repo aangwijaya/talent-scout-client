@@ -221,6 +221,7 @@
 
 .job-editor,
 .applicant,
+.review,
 .swiss-markdown {
 	--color-ink: var(--color-swiss-ink);
 	--color-body: var(--color-swiss-body);
@@ -244,7 +245,7 @@
 .job-editor {
 	--color-danger-text: var(--color-swiss-danger-on-blush);
 }
-:is(.job-editor, .applicant) :focus-visible {
+:is(.job-editor, .applicant, .review) :focus-visible {
 	outline: 2px solid var(--color-swiss-focus);
 	outline-offset: 2px;
 	box-shadow: none;
@@ -291,6 +292,61 @@
 .interview-sheet :is(button, textarea) {
 	@apply scroll-mt-28 lg:scroll-mt-6;
 }
+.applicant [role='alert'] {
+	border-radius: 0;
+}
+/* "Try again" sits under its message on a narrow phone, and the timer must not cover that either. */
+.interview-sheet [role='alert'] button {
+	@apply scroll-mt-56 lg:scroll-mt-6;
+}
+
+/* The recruiter's review of one application. */
+.review {
+	--radius-card: 0px;
+	--color-success-text: var(--color-swiss-success-text);
+	--color-success-tint: var(--color-swiss-card);
+	--color-warning-tint: var(--color-swiss-card);
+}
+.review [data-notice] {
+	border: 1px solid var(--color-swiss-line);
+}
+/* On ink the violet outline would not show. */
+.review .review-dark :focus-visible {
+	outline-color: var(--color-swiss-highlight);
+}
+.review-columns {
+	@apply lg:grid lg:grid-cols-[minmax(0,1.53fr)_minmax(360px,1fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-[4%];
+}
+.review-paper {
+	@apply border border-swiss-line bg-swiss-card px-3.5 pb-2.5 lg:px-[22px] lg:pb-3;
+	box-shadow: 0 8px 22px color-mix(in srgb, var(--color-swiss-ink) 8%, transparent);
+}
+.review-paper h2 {
+	@apply mt-[17px] mb-2 text-[22px] leading-tight font-extrabold tracking-[-0.04em] text-swiss-ink lg:mt-[21px] lg:text-[24px];
+}
+.review-paper details {
+	@apply border-t border-swiss-line;
+}
+/* No line under the sheet's own heading. */
+.review-paper > h2 + details,
+.review-paper > h2 + p + section > details {
+	border-top: 0;
+}
+.review-paper summary {
+	@apply flex min-h-[58px] cursor-pointer list-none items-center gap-2.5 py-2 text-base leading-[1.3] font-bold text-swiss-ink lg:text-[17px];
+}
+.review-paper summary::-webkit-details-marker {
+	display: none;
+}
+.review-paper details[open] > summary {
+	color: var(--color-swiss-brand);
+}
+.review-paper details[open] > summary > svg {
+	transform: rotate(180deg);
+}
+.review-body {
+	@apply flex flex-col gap-3 pb-[18px] text-[15px] leading-[1.48] text-swiss-ink;
+}
 @media (width >=64rem) {
 	.job-details::before,
 	.apply-stack::before {
@@ -308,14 +364,18 @@
 	}
 }
 @media (width <64rem) {
-	.job-editor {
+	:is(.job-editor, .review) {
 		padding-bottom: calc(48px + env(safe-area-inset-bottom));
 	}
-	.job-editor :is(button, a, summary) {
+	:is(.job-editor, .review) :is(button, a, summary) {
 		min-height: 44px;
 		min-width: 44px;
 	}
-	.job-editor :is(input, textarea, select, button, a, summary, [tabindex]) {
+	:is(.job-editor, .review) :is(input, textarea, select, button, a, summary, [tabindex]) {
 		scroll-margin-bottom: calc(86px + env(safe-area-inset-bottom));
+	}
+	/* Clear of the sticky tabs. */
+	.review-columns :is(input, button, a, summary, [tabindex]) {
+		scroll-margin-top: 60px;
 	}
 }

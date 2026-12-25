@@ -34,7 +34,7 @@ describe('answerMode', () => {
 			entry: { ...entry, mode: 'spoken' as const },
 			audio: { duration_ms: 42_400, language: 'en', status: 'available' as const }
 		};
-		expect(answerMode(message)).toEqual({ kind: 'spoken', caption: '0:42 · en' });
+		expect(answerMode(message)).toEqual({ kind: 'spoken', caption: 'English' });
 	});
 
 	it.each([

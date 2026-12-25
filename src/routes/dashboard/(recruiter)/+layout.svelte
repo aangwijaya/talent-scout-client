@@ -33,6 +33,15 @@
 					page.route.id === '/dashboard/(recruiter)/jobs/[jobId]'))
 	);
 
+	const review = $derived(
+		skeleton === 'review' ||
+			(!skeleton &&
+				!page.error &&
+				page.route.id === '/dashboard/(recruiter)/applications/[applicationId]')
+	);
+
+	const swiss = $derived(listing || editor || review);
+
 	// Applications and graph runs share the same "failed" status.
 	setContext(
 		'applicationBadge',
@@ -40,12 +49,12 @@
 	);
 </script>
 
-<div class={['min-h-dvh', listing || editor ? 'bg-swiss-canvas text-swiss-ink' : 'bg-canvas']}>
+<div class={['min-h-dvh', swiss ? 'bg-swiss-canvas text-swiss-ink' : 'bg-canvas']}>
 	<RecruiterNav compact={fullWidth} />
 	<main
 		class={fullWidth
 			? ''
-			: listing || editor
+			: swiss
 				? 'mx-auto w-[90%] max-w-[1200px] pt-[26px] pb-16 min-[1350px]:max-w-[1320px] sm:w-[89%]'
 				: 'mx-auto max-w-[1200px] p-4 sm:p-6'}
 	>

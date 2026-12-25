@@ -144,9 +144,10 @@ test('apply, finish the screening chat, then review the application', async ({ p
 		// Below `lg` the review page shows one tab at a time.
 		const scoresTab = page.getByRole('tab', { name: /scores/i });
 		if (await scoresTab.isVisible()) await scoresTab.click();
-		const scoreCard = page.getByRole('article', { name: 'Frontend depth' });
-		await expect(scoreCard).toBeVisible();
-		await expect(page.getByRole('article', { name: 'Communication' })).toBeVisible();
+		await expect(page.locator('#criterion-frontend_depth')).toContainText('4 / 5');
+		await expect(page.locator('#criterion-communication')).toBeVisible();
+		const insightsTab = page.getByRole('tab', { name: 'Insights' });
+		if (await insightsTab.isVisible()) await insightsTab.click();
 		await expect(page.getByRole('region', { name: 'Answer authenticity' })).toContainText(
 			'Likely concern'
 		);
@@ -217,10 +218,10 @@ test('a voice application: play a spoken answer and read the Spoken English card
 		/ of 0:42$/
 	);
 
-	const scoresTab = page.getByRole('tab', { name: /scores/i });
-	if (await scoresTab.isVisible()) await scoresTab.click();
+	const insightsTab = page.getByRole('tab', { name: 'Insights' });
+	if (await insightsTab.isVisible()) await insightsTab.click();
+	await expect(page.getByText('Advisory only · No impact on the score')).toBeVisible();
 	const card = page.getByRole('region', { name: 'Spoken English' });
-	await expect(card).toContainText('Advisory');
 	await expect(card).toContainText('132 wpm');
 	await expect(card).toContainText('1 spoken, 1 typed · English');
 	await expect(card).toContainText("It doesn't change the scores and never rejects anyone.");
@@ -256,7 +257,7 @@ test('review page: tabs by keyboard, jump focuses the message, no nested scroll 
 		await expect(scoresTab).toBeHidden();
 	}
 
-	const jump = page.getByRole('link', { name: 'Jump to message →' }).first();
+	const jump = page.getByRole('link', { name: /Jump to answer/ }).first();
 	const id = (await jump.getAttribute('href'))?.slice(1) ?? '';
 	await jump.click();
 	if (isMobile) await expect(transcriptTab).toHaveAttribute('aria-selected', 'true');
@@ -1413,6 +1414,17 @@ test.describe('Swiss Paper applicant', () => {
 				expect(right.x).toBeGreaterThan(left.right);
 				expect(Math.abs(right.width - 655)).toBeLessThanOrEqual(3);
 				expect(Math.abs(right.y - 100)).toBeLessThanOrEqual(3);
+				const offset = await page.locator('.apply-stack').evaluate((el) => {
+					const { backgroundColor, display, width, height } = getComputedStyle(el, '::before');
+					return {
+						backgroundColor,
+						shown: display !== 'none' && parseFloat(width) > 0 && parseFloat(height) > 0
+					};
+				});
+				expect(offset, 'the pink sheet behind the interview').toEqual({
+					backgroundColor: 'rgb(253, 224, 248)',
+					shown: true
+				});
 			}
 		});
 
@@ -1562,6 +1574,24 @@ test.describe('Swiss Paper applicant', () => {
 		await expectNoHorizontalScroll(page);
 	});
 
+	test('the "Try again" box at 320px keeps whole words, clear of the timer', async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		const token = interview('many');
+		await page.goto(sessionUrl(token));
+		await expect(answer(page)).toBeEnabled();
+		await push(page, token, 'error', { code: 'llm', message: 'x', retryable: true });
+		const text = page.getByText('The interviewer ran into a temporary problem.');
+		const retry = page.getByRole('button', { name: 'Try again' });
+		const alert = page.getByRole('alert').filter({ has: retry });
+		await expect(alert).toHaveCSS('border-radius', '0px');
+		expect((await box(retry)).y).toBeGreaterThanOrEqual((await box(text)).bottom);
+		expect((await box(text)).width).toBeGreaterThan(150);
+		await retry.focus();
+		await expect(alert).toBeInViewport({ ratio: 1 });
+		expect((await box(alert)).y).toBeGreaterThanOrEqual((await box(timer(page))).bottom);
+		await expectNoHorizontalScroll(page);
+	});
+
 	test('the text interview works with the keyboard alone', async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.goto('/s/mock-invited');
@@ -1582,6 +1612,215 @@ test.describe('Swiss Paper applicant', () => {
 		await page.keyboard.press('Shift+Tab');
 		await page.keyboard.press('Enter');
 		await expect(page.getByRole('log').getByText('A typed answer')).toBeVisible();
+	});
+});
+
+test.describe('Swiss Paper review', () => {
+	test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
+
+	const NEEDS_MANUAL_ID = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed';
+	const INVITED_ID = '6ec0bd7f-11c0-43da-975e-2a8ad9ebae0b';
+	const dialog = (page: Page) => page.getByRole('dialog');
+	const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
+
+	async function open(page: Page, id: string, width: number, height: number) {
+		await page.setViewportSize({ width, height });
+		await page.goto(`/dashboard/applications/${id}`);
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page.locator('.review h1')).toBeVisible();
+	}
+
+	async function edges(locator: Locator) {
+		return locator.evaluate((el) => {
+			const { top, bottom, left, right } = el.getBoundingClientRect();
+			return { top, bottom, left, right };
+		});
+	}
+
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 568]
+	]) {
+		const desktop = width === 1440;
+
+		test(`review at ${width}x${height} follows the reference`, async ({ page }, testInfo) => {
+			await open(page, REVIEW_APPLICATION_ID, width, height);
+			const capture = (name: string) =>
+				page.screenshot({
+					path: testInfo.outputPath(`${name}.png`),
+					animations: 'disabled',
+					fullPage: true
+				});
+			const score = page.getByRole('region', { name: 'Overall score' });
+			await expect(score.locator('> div')).toHaveCSS('background-color', 'rgb(18, 18, 23)');
+			await expectNoHorizontalScroll(page);
+			await capture('transcript');
+			if (desktop) {
+				const transcript = await edges(page.locator('#panel-transcript'));
+				expect((await edges(score)).left).toBeGreaterThan(transcript.right);
+				await expect(page.getByRole('tab')).toHaveCount(0);
+				for (const name of ['Scores', 'Answer authenticity']) {
+					await page.getByRole('link', { name, exact: true }).click();
+					const id = name === 'Scores' ? 'scores' : 'authenticity';
+					await expect(page.locator(`#${id}`)).toBeFocused();
+					await expect(page.locator(`#${id}`)).toBeInViewport();
+				}
+				await expect(page.getByRole('link', { name: 'Spoken English' })).toHaveCount(0);
+			} else {
+				const bar = page.locator('.job-actions');
+				await expect(bar).toHaveCSS('position', 'fixed');
+				for (const name of ['Scores', 'Insights']) {
+					await tab(page, name).click();
+					await expectNoHorizontalScroll(page);
+					await capture(name.toLowerCase());
+				}
+				const small = await page
+					.locator('.review :is(a, button, summary, input:not([type=hidden])):visible')
+					.evaluateAll((nodes) =>
+						nodes
+							.filter((el) => {
+								const { width, height } = el.getBoundingClientRect();
+								return width < 44 || height < 44;
+							})
+							.map((el) => el.outerHTML)
+					);
+				expect(small).toEqual([]);
+			}
+		});
+
+		test(`needs review, voice and invite states at ${width}x${height}`, async ({
+			page
+		}, testInfo) => {
+			await open(page, NEEDS_MANUAL_ID, width, height);
+			const see = page.getByRole('link', { name: /See why/ });
+			await see.click();
+			const row = page.locator('details[id^="criterion-"]').filter({ hasText: 'Needs review' });
+			await expect(row).toHaveAttribute('open', '');
+			await expect(row.locator('summary')).toBeFocused();
+			for (const [name, id] of [
+				['needs-review', NEEDS_MANUAL_ID],
+				['voice', VOICE_APPLICATION_ID],
+				['voice-deleted', 'f2b8d4a1-6c3e-4d9f-8a27-4e3b9c8d5f62'],
+				['in-session', '7d444840-9dc0-41d8-b6f8-0a2c1d7e5f40'],
+				['shortlisted', '110ec58a-a0f2-4ac4-8393-c866d813b8d1'],
+				['failed', 'c9bf9e57-1685-4c89-bafb-ff5af830be8a'],
+				['invited', INVITED_ID]
+			]) {
+				await page.goto(`/dashboard/applications/${id}`);
+				await expect(page.locator('.review h1')).toBeVisible();
+				await expectNoHorizontalScroll(page);
+				await page.screenshot({
+					path: testInfo.outputPath(`${name}.png`),
+					animations: 'disabled',
+					fullPage: true
+				});
+			}
+		});
+
+		test(`long names, emails, quotes and answers wrap at ${width}x${height}`, async ({ page }) => {
+			await open(page, REVIEW_APPLICATION_ID, width, height);
+			await page
+				.locator(
+					'.review :is(h1, header p span, [data-pointed], blockquote, mark, summary, .review-body p)'
+				)
+				.evaluateAll((nodes) => nodes.forEach((el) => el.prepend('LongWord'.repeat(20))));
+			await page
+				.locator('#panel-transcript p')
+				.evaluateAll((nodes) => nodes.forEach((el) => el.prepend('LongWord'.repeat(20))));
+			await expectNoHorizontalScroll(page);
+			if (desktop) return;
+			for (const name of ['Scores', 'Insights']) {
+				await tab(page, name).click();
+				await expectNoHorizontalScroll(page);
+			}
+		});
+
+		test(`Jump to answer and Back to score at ${width}x${height}`, async ({ page }) => {
+			await open(page, REVIEW_APPLICATION_ID, width, height);
+			if (!desktop) await tab(page, 'Scores').click();
+			const link = page.getByRole('link', { name: /Jump to answer/ }).first();
+			const id = (await link.getAttribute('href'))!.slice(1);
+			await link.press('Enter');
+			const target = page.locator(`[id="${id}"]`);
+			await expect(target).toBeFocused();
+			await expect(target).toHaveAttribute('data-pointed', '');
+			const back = page.getByRole('button', { name: 'Back to score' });
+			await back.press('Enter');
+			await expect(link).toBeFocused();
+			await expect(link).toBeInViewport({ ratio: 1 });
+			if (!desktop) await expect(tab(page, 'Scores')).toHaveAttribute('aria-selected', 'true');
+		});
+	}
+
+	test('the bottom bar never covers a focused control or the last content', async ({ page }) => {
+		await open(page, REVIEW_APPLICATION_ID, 390, 400);
+		const bar = page.locator('.job-actions');
+		for (const name of ['Transcript', 'Scores', 'Insights']) {
+			await tab(page, name).click();
+			await tab(page, name).focus();
+			for (let i = 0; i < 40; i++) {
+				await page.keyboard.press('Tab');
+				const covered = await page.evaluate(() => {
+					const el = document.activeElement;
+					if (!el || el === document.body || !el.closest('[role=tabpanel]')) return null;
+					const bottom = el.getBoundingClientRect().bottom;
+					return bottom - document.querySelector('.job-actions')!.getBoundingClientRect().top;
+				});
+				if (covered === null) break;
+				expect(covered, `${name}, control ${i}`).toBeLessThanOrEqual(0);
+			}
+			await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+			const panel = page.locator('[role=tabpanel]:visible');
+			expect((await edges(panel)).bottom).toBeLessThanOrEqual((await edges(bar)).top);
+		}
+	});
+
+	// The same locators as `integration.int.ts`, which only runs in CI.
+	test('a new invite link shows as text the recruiter can copy', async ({ page }) => {
+		await open(page, INVITED_ID, 1440, 900);
+		await page.getByRole('button', { name: 'Get invite link' }).click();
+		const notice = page.getByRole('status').filter({ hasText: 'New invite link' });
+		const link = notice.getByText(/^\s*https?:\/\/[^/\s]+\/s\/[^/\s]+\s*$/);
+		await expect(link).toBeVisible();
+		await expect(notice.getByRole('button', { name: 'Copy' })).toBeVisible();
+	});
+
+	test('the decision dialog closes on Escape and Cancel, and an error keeps the note', async ({
+		page
+	}, testInfo) => {
+		await open(page, NEEDS_MANUAL_ID, 390, 844);
+		const reject = page.getByRole('button', { name: 'Reject', exact: true });
+		const shortlist = page.getByRole('button', { name: 'Shortlist', exact: true });
+		await reject.press('Enter');
+		await expect(dialog(page)).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(dialog(page)).toHaveCount(0);
+		await expect(reject).toBeFocused();
+
+		await shortlist.press('Enter');
+		await dialog(page).getByRole('button', { name: 'Cancel' }).press('Enter');
+		await expect(dialog(page)).toHaveCount(0);
+		await expect(shortlist).toBeFocused();
+
+		await shortlist.press('Enter');
+		const note = dialog(page).getByLabel(/^Note/);
+		await expect(note).toBeFocused();
+		await note.fill('Clear answers');
+		await expect(dialog(page).getByText('13 / 1000')).toBeVisible();
+		await page.route('**/*decide*', (route) => route.abort());
+		await dialog(page).getByRole('button', { name: 'Confirm shortlist' }).click();
+		await expect(dialog(page).getByRole('alert')).toContainText("Couldn't save the decision");
+		await expect(note).toHaveValue('Clear answers');
+		await page.screenshot({ path: testInfo.outputPath('dialog-error.png') });
+
+		await page.unroute('**/*decide*');
+		await dialog(page).getByRole('button', { name: 'Confirm shortlist' }).click();
+		await expect(dialog(page)).toHaveCount(0);
+		await expect(page.getByText('“Clear answers”')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Change to reject' })).toBeFocused();
+		await expect(page.locator('.job-actions')).toHaveCount(0);
 	});
 });
 

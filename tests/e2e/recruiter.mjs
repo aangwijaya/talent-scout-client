@@ -4,7 +4,9 @@ export default async function recruiter(page, side, state) {
 	await page.getByLabel('Password', { exact: true }).fill('mock-password');
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await page.waitForURL(
-		state === 'jobs' ? /\/dashboard\/jobs$/ : /\/dashboard\/jobs\/[^/]+(?:\/edit)?$/
+		state === 'jobs'
+			? /\/dashboard\/jobs$/
+			: /\/dashboard\/(?:jobs\/[^/]+(?:\/edit)?|applications\/[^/]+)$/
 	);
 	await page.locator('main h1').waitFor();
 }

@@ -1,6 +1,4 @@
 <script lang="ts">
-	import Info from '@lucide/svelte/icons/info';
-	import Mic from '@lucide/svelte/icons/mic';
 	import type { Fluency } from '$lib/server/api/types';
 	import AdvisoryCard from './AdvisoryCard.svelte';
 	import { FLUENCY_ADVISORY, FLUENCY_UNAVAILABLE, fluencyView } from './voice-review';
@@ -14,28 +12,24 @@
 </script>
 
 <AdvisoryCard
-	icon={Mic}
+	id="spoken-english"
 	title="Spoken English"
 	headingId="fluency-heading"
-	short={view ? 'Advisory' : 'Not available'}
-	class="border-line"
+	level={view ? undefined : 'Not available'}
 >
 	{#if fluency && view}
-		<p class="text-body-sm text-body">{fluency.summary}</p>
-		<dl class="grid grid-cols-2 gap-2">
+		<p>{fluency.summary}</p>
+		<dl class="grid grid-cols-2 gap-px border border-swiss-line bg-swiss-line">
 			{#each view.metrics as metric (metric.label)}
-				<div class="flex flex-col rounded-card bg-subtle px-3 py-2">
-					<dt class="text-caption text-muted">{metric.label}</dt>
-					<dd class="text-base font-semibold text-ink tabular-nums">{metric.value}</dd>
+				<div class="flex flex-col bg-swiss-card px-3.5 py-2.5">
+					<dt class="text-body-sm text-swiss-muted">{metric.label}</dt>
+					<dd class="text-[21px] leading-tight font-bold tabular-nums">{metric.value}</dd>
 				</div>
 			{/each}
 		</dl>
-		<p class="text-caption text-helper">{view.counts}</p>
-		<p class="text-caption text-helper">{FLUENCY_ADVISORY}</p>
+		<p class="text-body-sm text-swiss-muted">{view.counts}</p>
+		<p class="text-body-sm text-swiss-muted">{FLUENCY_ADVISORY}</p>
 	{:else}
-		<p class="text-body-sm font-semibold text-muted">Not available</p>
-		<p class="flex items-start gap-2 text-body-sm text-muted">
-			<Info size={16} aria-hidden="true" class="mt-0.5 shrink-0" />{FLUENCY_UNAVAILABLE}
-		</p>
+		<p>{FLUENCY_UNAVAILABLE}</p>
 	{/if}
 </AdvisoryCard>

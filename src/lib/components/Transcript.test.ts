@@ -28,7 +28,8 @@ const transcript = (messages: RecruiterMessage[]) =>
 			topics: [],
 			scores: [],
 			applicantName: 'Rani Putri',
-			highlighted: null,
+			pointed: null,
+			onback: () => {},
 			audioSrc: (id: string) => `/audio/${id}`
 		}
 	}).body;
@@ -58,8 +59,9 @@ describe('Transcript in a voice session', () => {
 	it('gives every answer a mode chip with its caption', () => {
 		expect(body.match(/data-mode="spoken"/g)).toHaveLength(2);
 		expect(body.match(/data-mode="typed"/g)).toHaveLength(4);
-		expect(body).toContain('0:42 · en');
-		expect(body).toContain('0:12 · id');
+		expect(body).toMatch(/Spoken · English/);
+		// The player shows the length; without one the words do.
+		expect(body).toMatch(/Spoken · Indonesian · 0:12/);
 		for (const label of [
 			'Chose to type',
 			'Declined recording',
@@ -89,6 +91,34 @@ describe('Transcript in a text session', () => {
 		expect(body.match(/data-mode="typed"/g)).toHaveLength(2);
 		expect(body).not.toContain('<audio');
 		expect(body).toContain('Mostly typed: 40 characters typed, 0 pasted, in 9 s');
+	});
+
+	it('marks quotes with ink on Lemon Zest and offers "Back to score" on the pointed answer only', () => {
+		const answer = message({ content: 'I moved the state out.', entry });
+		const other = message({ content: 'Something else.', entry });
+		const body = render(Transcript, {
+			props: {
+				messages: [answer, other],
+				topics: [],
+				scores: [
+					{
+						rubric_key: 'k',
+						score: 4,
+						rationale: '',
+						status: 'valid',
+						attempts: 1,
+						evidence: [{ message_id: answer.id, quote: 'moved the state' }]
+					}
+				],
+				applicantName: 'Rani Putri',
+				pointed: { messageId: answer.id, quote: 'moved the state' },
+				onback: () => {},
+				audioSrc: (id: string) => id
+			}
+		}).body;
+		expect(body).toMatch(/<mark[^>]*bg-swiss-highlight[^>]*text-swiss-ink[^>]*>moved the state</);
+		expect(body.match(/Back to score/g)).toHaveLength(1);
+		expect(body.indexOf('Back to score')).toBeLessThan(body.indexOf('Something else.'));
 	});
 
 	it('scrolls with the page: no nested scroll box', () => {

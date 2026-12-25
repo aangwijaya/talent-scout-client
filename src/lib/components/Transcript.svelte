@@ -1,10 +1,18 @@
 <script lang="ts">
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import Mic from '@lucide/svelte/icons/mic';
 	import type { RecruiterMessage, Score, Topic } from '$lib/server/api/types';
+	import { formatClock } from '$lib/voice/answer';
 	import AnswerPlayer from './AnswerPlayer.svelte';
-	import InterviewerAvatar from './InterviewerAvatar.svelte';
-	import StatusBadge from './StatusBadge.svelte';
 	import { entryLine } from './authenticity';
-	import { evidenceByMessage, groupByTopic, highlight, speakerLabel } from './review';
+	import {
+		answerNumbers,
+		evidenceByMessage,
+		groupByTopic,
+		highlight,
+		speakerLabel
+	} from './review';
 	import { answerMode } from './voice-review';
 
 	type Props = {
@@ -12,132 +20,144 @@
 		topics: readonly Topic[];
 		scores: readonly Score[];
 		applicantName: string;
-		/** The message a "Jump to message" link pointed at; highlighted for 2 seconds. */
-		highlighted: string | null;
+		/** The answer and quote a "Jump to answer" link pointed at, until "Back to score". */
+		pointed: { messageId: string; quote: string } | null;
+		onback: () => void;
 		/** The BFF route that streams a spoken answer's recording. */
 		audioSrc: (messageId: string) => string;
 	};
 
-	let { messages, topics, scores, applicantName, highlighted, audioSrc }: Props = $props();
+	let { messages, topics, scores, applicantName, pointed, onback, audioSrc }: Props = $props();
 
 	const groups = $derived(groupByTopic(messages, topics));
 	const quotes = $derived(evidenceByMessage(scores));
-	/** "Answer 2" in the player labels counts the applicant's answers only. */
-	const answerNumbers = $derived(
-		new Map(
-			messages.filter(({ role }) => role === 'applicant').map(({ id }, index) => [id, index + 1])
-		)
-	);
+	const numbers = $derived(answerNumbers(messages));
 
-	// A jumped-to bubble turns `highlight` with a 2px `warning` outline; colour fades only with motion.
-	const BOX =
-		'scroll-mt-4 px-4 py-3 text-base leading-[1.55] whitespace-pre-line outline-2 outline-offset-2 [overflow-wrap:anywhere] focus-visible:outline-focus motion-safe:transition-colors';
+	/** "Spoken · English", "Typed · Chose to type"; the length only when no player shows it. */
+	function modeText(message: RecruiterMessage): string {
+		const mode = answerMode(message);
+		const { audio } = message;
+		return [
+			mode?.kind === 'spoken' ? 'Spoken' : 'Typed',
+			mode?.caption,
+			audio && audio.status !== 'available' && formatClock(audio.duration_ms)
+		]
+			.filter(Boolean)
+			.join(' · ');
+	}
+
+	const BUBBLE =
+		'max-w-full scroll-mt-20 px-3.5 py-[13px] text-base leading-[1.52] outline-offset-3 lg:px-5 lg:py-[17px] lg:text-[17px]';
+	const BY_LINE = 'flex max-w-full flex-wrap items-center gap-x-2 text-body-sm text-swiss-muted';
 </script>
 
 {#snippet answerText(message: RecruiterMessage)}
 	{#each highlight(message.content, quotes.get(message.id) ?? []) as segment, i (i)}
-		{#if segment.quoted}<mark class="rounded-sm bg-highlight text-ink">{segment.text}</mark
+		{#if segment.quoted}<mark
+				class={[
+					'bg-swiss-highlight box-decoration-clone px-0.5 text-swiss-ink',
+					pointed?.messageId === message.id &&
+						segment.text.includes(pointed.quote) &&
+						'underline decoration-2 underline-offset-3'
+				]}>{segment.text}</mark
 			>{:else}{segment.text}{/if}
 	{/each}
 {/snippet}
 
-<section class="flex flex-col gap-4" aria-labelledby="transcript-heading">
-	<header class="flex flex-wrap items-center justify-between gap-2">
-		<h2 id="transcript-heading" class="text-subheading font-bold text-ink">Transcript</h2>
-		{#if quotes.size > 0}
-			<p class="flex items-center gap-2 text-caption text-helper">
-				Quoted as evidence:
-				<mark class="rounded-sm bg-highlight px-0.5 text-ink">sample</mark>
-			</p>
-		{/if}
-	</header>
+<section class="flex flex-col gap-[18px]" aria-labelledby="transcript-heading">
+	<h2
+		id="transcript-heading"
+		class="text-[27px] leading-tight font-extrabold tracking-[-0.04em] text-swiss-ink max-lg:sr-only"
+	>
+		Transcript
+	</h2>
 
 	{#each groups as group, index (index)}
 		{#if group.topic}
-			<div
-				class="flex items-center gap-3"
-				role="separator"
-				aria-label="Topic {group.topic.position}"
-			>
-				<span class="h-px flex-1 bg-line" aria-hidden="true"></span>
-				<span
-					class="min-w-0 text-center text-caption font-bold tracking-[0.4px] [overflow-wrap:anywhere] text-muted uppercase"
-				>
-					Topic {group.topic.position} · {group.topic.title}
-				</span>
-				<span class="h-px flex-1 bg-line" aria-hidden="true"></span>
+			<div class="mt-2 flex items-center gap-3">
+				<h3 class="min-w-0 text-body-sm font-bold text-swiss-muted">{group.topic.title}</h3>
+				<span class="h-px min-w-4 flex-1 bg-swiss-line" aria-hidden="true"></span>
 			</div>
 		{/if}
 		{#each group.messages as message (message.id)}
-			{@const lit = highlighted === message.id}
+			{@const speaker = speakerLabel(message, applicantName)}
+			{@const isPointed = pointed?.messageId === message.id}
 			{#if message.role === 'applicant'}
-				{@const mode = answerMode(message)}
-				{@const spoken = mode?.kind === 'spoken'}
+				{@const spoken = message.entry?.mode === 'spoken'}
 				{@const line = spoken ? null : entryLine(message.entry)}
-				<div class="flex flex-col items-end gap-1.5">
-					<p class="text-caption font-semibold text-muted">
-						{speakerLabel(message, applicantName)}
+				<div class="flex w-[94%] flex-col items-end gap-1.5 self-end lg:w-[88%]">
+					<p class={[BY_LINE, 'justify-end']}>
+						<span class="min-w-0 font-bold text-swiss-ink">{speaker.name}</span>
+						<span data-mode={spoken ? 'spoken' : 'typed'}>{modeText(message)}</span>
+						{#if spoken}<Mic size={15} aria-hidden="true" class="text-swiss-stroke" />{/if}
 					</p>
-					{#if message.audio}
-						<div class="w-full max-w-[85%]">
+					<div
+						id={message.id}
+						tabindex="-1"
+						data-pointed={isPointed ? '' : undefined}
+						class={[
+							BUBBLE,
+							'review-dark rounded-[16px_2px_16px_16px] bg-swiss-ink text-swiss-card',
+							message.audio && 'w-full',
+							isPointed && 'outline-2 outline-orchid'
+						]}
+					>
+						{#if message.audio}
 							<AnswerPlayer
 								src={audioSrc(message.id)}
 								audio={message.audio}
-								number={answerNumbers.get(message.id) ?? 0}
+								number={numbers.get(message.id) ?? 0}
 							/>
-						</div>
+						{/if}
+						<p class="whitespace-pre-line">{@render answerText(message)}</p>
+					</div>
+					{#if line}
+						<p class={['text-right text-body-sm', line.pasted ? 'font-bold' : 'text-swiss-muted']}>
+							{line.text}
+						</p>
 					{/if}
-					<p
-						id={message.id}
-						tabindex="-1"
-						class={[
-							'max-w-[85%] rounded-[20px_6px_20px_20px] bg-wash text-ink',
-							BOX,
-							lit ? 'bg-highlight! outline-warning' : 'outline-transparent'
-						]}
-					>
-						{@render answerText(message)}
-					</p>
-					<p class="flex max-w-[85%] flex-wrap items-center justify-end gap-x-2 gap-y-1">
-						<span data-mode={spoken ? 'spoken' : 'typed'} class="contents">
-							<StatusBadge status={spoken ? 'spoken' : 'typed'} />
-						</span>
-						{#if mode?.caption}
-							<span class={['text-caption text-helper', spoken && 'font-mono']}>
-								{mode.caption}
-							</span>
-						{/if}
-						{#if line}
-							<span
-								class={[
-									'text-body-sm',
-									line.pasted ? 'font-medium text-warning-text' : 'text-muted'
-								]}
-							>
-								{line.text}
-							</span>
-						{/if}
-					</p>
+					{#if isPointed}
+						<button
+							type="button"
+							onclick={onback}
+							class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-body-sm font-bold text-swiss-brand hover:underline"
+						>
+							<ArrowLeft size={16} aria-hidden="true" />Back to score
+						</button>
+					{/if}
 				</div>
 			{:else}
-				<div class="flex items-start gap-2.5">
-					{#if message.role === 'assistant'}<InterviewerAvatar />{/if}
-					<div class="flex min-w-0 flex-1 flex-col items-start gap-1">
-						<p class="text-caption font-semibold text-muted">
-							{speakerLabel(message, applicantName)}
-						</p>
-						<p
-							id={message.id}
-							tabindex="-1"
-							class={[
-								'max-w-[88%] rounded-[6px_20px_20px_20px] border border-line bg-card text-body',
-								BOX,
-								lit ? 'bg-highlight! outline-warning' : 'outline-transparent'
-							]}
-						>
-							{message.content}
-						</p>
+				<div class="flex w-[94%] flex-col items-start gap-1.5 not-first:mt-1 lg:w-[88%]">
+					<p class={BY_LINE}>
+						<span class="inline-flex items-center gap-1.5 font-bold text-swiss-ink">
+							{#if message.role === 'assistant'}
+								<MessageSquare size={15} aria-hidden="true" class="text-swiss-stroke" />
+							{/if}
+							{speaker.name}
+						</span>
+						{#if speaker.kind}<span>{speaker.kind}</span>{/if}
+					</p>
+					<div
+						id={message.id}
+						tabindex="-1"
+						data-pointed={isPointed ? '' : undefined}
+						class={[
+							BUBBLE,
+							'rounded-[2px_16px_16px_16px] border border-swiss-line bg-swiss-card text-swiss-ink',
+							isPointed && 'outline-2 outline-orchid'
+						]}
+					>
+						<p class="whitespace-pre-line">{message.content}</p>
 					</div>
+					{#if isPointed}
+						<button
+							type="button"
+							onclick={onback}
+							class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-body-sm font-bold text-swiss-brand hover:underline"
+						>
+							<ArrowLeft size={16} aria-hidden="true" />Back to score
+						</button>
+					{/if}
 				</div>
 			{/if}
 		{/each}

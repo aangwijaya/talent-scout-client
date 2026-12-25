@@ -39,4 +39,12 @@ describe('RouteSkeleton', () => {
 		expect(body).toContain('motion-safe:animate-pulse');
 		expect(body).not.toMatch(/[\s"]animate-pulse/);
 	});
+
+	it('shapes the review skeleton like the page, on the Swiss roles', () => {
+		const body = render(RouteSkeleton, { props: { kind: 'review' } }).body;
+		expect(body).toContain('review-columns');
+		expect(body).toContain('bg-swiss-ink');
+		expect(body).toContain('job-actions');
+		expect(body).not.toMatch(/bg-subtle|bg-card|rounded-panel/);
+	});
 });
