@@ -202,9 +202,11 @@ describe('VoiceTurn reading aloud', () => {
 		expect(button('Reading aloud. Tap to stop.')).toBeDefined();
 	});
 
-	it('speaks nothing after "Answer in text instead"', () => {
+	// docs/API.md, POST /sessions/{token}/start: "the interviewer is still read aloud".
+	it('still reads the question when recording was declined', () => {
 		show(false);
-		expect(utterances).toEqual([]);
+		expect(document.querySelector('textarea')).not.toBeNull();
+		expect(utterances.map((u) => u.text)).toEqual([QUESTION]);
 	});
 
 	it('stops on Send, on Re-record and when the page is left', async () => {
