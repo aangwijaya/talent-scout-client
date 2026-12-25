@@ -87,4 +87,18 @@ describe('Dialog', () => {
 		flushSync();
 		expect(dialog.open).toBe(true);
 	});
+
+	// A browser moves focus back at once but sends `close` later, so a key press fits in between.
+	it('ignores the late close event of an earlier close once it is open again', () => {
+		const { opener, onclose, dialog } = setup();
+		vi.spyOn(dialog, 'close').mockImplementation(() => dialog.removeAttribute('open'));
+		const { open, close } = instance as { open: () => void; close: () => void };
+		close();
+		expect(onclose).toHaveBeenCalledOnce();
+		expect(document.activeElement).toBe(opener);
+		open();
+		dialog.dispatchEvent(new Event('close'));
+		expect(onclose).toHaveBeenCalledOnce();
+		expect(document.activeElement).toBe(document.querySelector('[aria-label="Field"]'));
+	});
 });

@@ -1941,6 +1941,23 @@ test.describe('Swiss Paper review', () => {
 		await expect(notice.getByRole('button', { name: 'Copy' })).toBeVisible();
 	});
 
+	test('the decision dialog stays when it reopens right after Cancel', async ({ page }) => {
+		await open(page, NEEDS_MANUAL_ID, 390, 844);
+		const note = dialog(page).getByLabel(/^Note/);
+		await page.getByRole('button', { name: 'Shortlist', exact: true }).press('Enter');
+		await expect(note).toBeFocused();
+		// Both clicks in one task: the browser sends its `close` event only after the second one.
+		await page.evaluate(async () => {
+			const button = (name: string) =>
+				[...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
+			const opener = button('Shortlist');
+			button('Cancel').click();
+			opener.click();
+			await new Promise((done) => setTimeout(done, 200));
+		});
+		await expect(note).toBeFocused();
+	});
+
 	test('the decision dialog closes on Escape and Cancel, and an error keeps the note', async ({
 		page
 	}, testInfo) => {
@@ -2061,15 +2078,11 @@ test.describe('Swiss Paper recruiter', () => {
 			const sheet = await dialog.boundingBox();
 			expect((sheet?.x ?? 0) + (sheet?.width ?? 0)).toBeLessThanOrEqual(width);
 			await expectNoHorizontalScroll(page);
-			// Focus returns before the page handles `close`; an Enter in between is lost. A role
-			// locator skips the closed dialog, so wait for the element itself to go.
-			const closed = () => expect(page.locator('dialog')).toHaveCount(0);
 			await page.keyboard.press('Escape');
-			await closed();
+			await expect(dialog).toHaveCount(0);
 			await expect(all).toBeFocused();
 			await all.press('Enter');
 			await dialog.getByRole('button', { name: 'Close' }).press('Enter');
-			await closed();
 			await expect(all).toBeFocused();
 			await all.press('Enter');
 			await dialog.locator('ol[data-events] button').nth(6).press('Enter');
