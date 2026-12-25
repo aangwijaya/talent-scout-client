@@ -31,6 +31,41 @@ describe('NodeDetail', () => {
 		expect(body.replace(/<[^>]*>/g, '')).not.toMatch(/\bnode\b/i);
 	});
 
+	it('shows every fact of a step with its label', () => {
+		const body = render(NodeDetail, {
+			props: {
+				node: {
+					...run.nodes.scorer,
+					visual: 'failed',
+					runs: 3,
+					attempt: 2,
+					maxAttempts: 4,
+					durationMs: 2500,
+					costUsd: 0.0123,
+					tokensIn: 1234,
+					tokensOut: 56,
+					inputSummary: 'the transcript',
+					outputSummary: 'four scores',
+					error: 'llm_unavailable'
+				},
+				applicationId: null
+			}
+		}).body.replace(/<!--.*?-->/g, '');
+		const facts = [...body.matchAll(/<dt[^>]*>([^<]*)<\/dt>\s*<dd[^>]*>([^<]*)<\/dd>/g)].map(
+			([, label, value]) => [label, value.trim()]
+		);
+		expect(facts).toEqual([
+			['Attempt', '2 of 4'],
+			['Runs so far', '3'],
+			['Duration', '2.50 s'],
+			['Cost', '$0.01230'],
+			['Tokens', '1,234 in · 56 out'],
+			['Input', 'the transcript'],
+			['Last output', 'four scores'],
+			['Error', 'llm_unavailable']
+		]);
+	});
+
 	describe('retry notice names the sender by reason (EVENTS.md §4 loop.retry)', () => {
 		const retryText = (
 			id: NodeId,

@@ -18,17 +18,21 @@
 	let dialog: HTMLDialogElement;
 	let closeButton: HTMLButtonElement;
 	let opener: HTMLElement | null = null;
+	let opened = false;
 	let pressedBackdrop = false;
 
 	/** Opens as a modal (the page behind is inert) and focuses `[data-autofocus]` or Close. */
 	export function open(from: EventTarget | null = document.activeElement) {
 		opener = from instanceof HTMLElement ? from : null;
 		dialog.showModal();
+		opened = true;
 		(dialog.querySelector<HTMLElement>('[data-autofocus]') ?? closeButton).focus();
 	}
 
 	export function close() {
-		if (dialog.open) dialog.close();
+		if (!dialog.open) return;
+		dialog.close();
+		handleClose();
 	}
 
 	function onkeydown(event: KeyboardEvent) {
@@ -37,7 +41,13 @@
 		close();
 	}
 
+	/**
+	 * Runs once per close, right away: the browser sends its `close` event later, when a quick key
+	 * press may have opened the dialog again.
+	 */
 	function handleClose() {
+		if (!opened || dialog.open) return;
+		opened = false;
 		opener?.focus();
 		opener = null;
 		onclose?.();
@@ -80,7 +90,7 @@
 			class={[
 				'flex size-11 cursor-pointer items-center justify-center rounded-full text-swiss-brand outline-hidden hover:bg-swiss-wash focus-visible:ring-2 focus-visible:ring-swiss-focus',
 				sheet
-					? 'sticky top-3 z-20 float-right mr-3 max-lg:text-paper max-lg:hover:bg-paper/10 max-lg:focus-visible:ring-lemon-zest'
+					? 'sticky top-3 z-20 float-right mr-3 max-lg:text-paper max-lg:hover:bg-paper/10 max-lg:focus-visible:!outline-lemon-zest'
 					: 'absolute top-2 right-2 sm:top-3 sm:right-3'
 			]}
 		>

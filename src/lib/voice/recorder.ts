@@ -40,6 +40,7 @@ export type RecorderLike = {
 	stop(): void;
 };
 export type Meter = {
+	listen(stream: StreamLike): void;
 	/** 0 to 1, or `null` while the browser does not measure. */
 	level(): number | null;
 	close(): void;
@@ -55,7 +56,8 @@ export type RecorderDeps = {
 	): RecorderLike;
 	isTypeSupported(type: string): boolean;
 	webkit: boolean;
-	openMeter(stream: StreamLike): Meter | null;
+	/** Called in the tap, before the permission prompt: iOS keeps a later AudioContext suspended. */
+	openMeter(): Meter | null;
 	upload(blob: Blob, type: string, signal: AbortSignal): Promise<UploadResult>;
 	now(): number;
 };
@@ -92,7 +94,6 @@ type Options = {
 type Media = {
 	recorder: RecorderLike;
 	stream: StreamLike;
-	meter: Meter | null;
 	ticker: ReturnType<typeof setInterval>;
 	/** Resolves on `onstop`, also when the browser stops the recorder by itself. */
 	stopped: Promise<void>;
@@ -133,6 +134,7 @@ export function createRecorder(deps: RecorderDeps, { limitMs, onChange }: Option
 	let firstStartedAt: number | null = null;
 	let take: Take | null = null;
 	let media: Media | null = null;
+	let meter: Meter | null = null;
 	let starting = false;
 	let stopping: Promise<void> | null = null;
 	let sending: AbortController | null = null;
@@ -145,11 +147,16 @@ export function createRecorder(deps: RecorderDeps, { limitMs, onChange }: Option
 		if (!disposed) onChange(next);
 	}
 
+	function closeMeter() {
+		meter?.close();
+		meter = null;
+	}
+
 	function release() {
+		closeMeter();
 		if (!media) return;
 		clearInterval(media.ticker);
 		silence(media.recorder);
-		media.meter?.close();
 		stopTracks(media.stream);
 		media = null;
 	}
@@ -208,12 +215,14 @@ export function createRecorder(deps: RecorderDeps, { limitMs, onChange }: Option
 		if (state.kind === 'recording' || state.kind === 'uploading' || media || starting) return;
 		const mine = run;
 		starting = true;
+		meter = deps.openMeter();
 		let stream: StreamLike;
 		try {
 			stream = await deps.getUserMedia();
 		} catch {
 			if (run !== mine) return;
 			starting = false;
+			closeMeter();
 			set({ kind: 'error', failure: microphoneFailure() });
 			return;
 		}
@@ -223,8 +232,8 @@ export function createRecorder(deps: RecorderDeps, { limitMs, onChange }: Option
 		try {
 			record(stream);
 		} catch {
-			if (media) release();
-			else stopTracks(stream);
+			if (!media) stopTracks(stream);
+			release();
 			set({ kind: 'error', failure: noDataFailure() });
 		}
 	}
@@ -254,7 +263,7 @@ export function createRecorder(deps: RecorderDeps, { limitMs, onChange }: Option
 			track.onmute = () => void stop(true);
 		}
 
-		const meter = deps.openMeter(stream);
+		meter?.listen(stream);
 		let heard = false;
 		let measuredFrom: number | null = null;
 		const tick = () => {
@@ -272,7 +281,6 @@ export function createRecorder(deps: RecorderDeps, { limitMs, onChange }: Option
 		media = {
 			recorder,
 			stream,
-			meter,
 			ticker: setInterval(tick, TICK_MS),
 			stopped,
 			elapsedMs,
@@ -330,6 +338,12 @@ export function createRecorder(deps: RecorderDeps, { limitMs, onChange }: Option
 		},
 		start,
 		stop: () => stop(),
+		/** While `stop()` still waits for the recorder: its last slice can arrive without them. */
+		releaseMicrophone() {
+			if (!stopping || !media) return;
+			closeMeter();
+			stopTracks(media.stream);
+		},
 		/** Re-sends the kept recording after a failed transcription. */
 		async retry() {
 			if (state.kind === 'error' && take) await upload(take);
@@ -359,33 +373,41 @@ export function createRecorder(deps: RecorderDeps, { limitMs, onChange }: Option
 export type Recorder = ReturnType<typeof createRecorder>;
 
 /** The level meter is a help only: without it the recording goes on. */
-function openMeter(stream: StreamLike): Meter | null {
+function openMeter(): Meter | null {
 	if (typeof AudioContext === 'undefined') return null;
-	let close = () => {};
+	let ctx: AudioContext;
 	try {
-		const ctx = new AudioContext();
-		close = () => void ctx.close().catch(() => {});
-		// iOS can start it suspended, because the permission prompt came after the tap.
-		void ctx.resume().catch(() => {});
-		const analyser = ctx.createAnalyser();
-		analyser.fftSize = 2048;
-		ctx.createMediaStreamSource(stream as MediaStream).connect(analyser);
-		const data = new Uint8Array(analyser.fftSize);
-		return {
-			level() {
-				// A suspended context reads as silence, which would blame the microphone.
-				if (ctx.state !== 'running') return null;
-				analyser.getByteTimeDomainData(data);
-				let sum = 0;
-				for (const v of data) sum += ((v - 128) / 128) ** 2;
-				return Math.min(1, Math.sqrt(sum / data.length) * 4);
-			},
-			close
-		};
+		ctx = new AudioContext();
 	} catch {
-		close();
 		return null;
 	}
+	const resume = () => void ctx.resume().catch(() => {});
+	resume();
+	let analyser: AnalyserNode | null = null;
+	const data = new Uint8Array(2048);
+	return {
+		listen(stream) {
+			try {
+				const node = ctx.createAnalyser();
+				node.fftSize = data.length;
+				ctx.createMediaStreamSource(stream as MediaStream).connect(node);
+				analyser = node;
+				// The permission prompt can have suspended it.
+				resume();
+			} catch {
+				// No level: the recording goes on.
+			}
+		},
+		level() {
+			// A suspended context reads as silence, which would blame the microphone.
+			if (!analyser || ctx.state !== 'running') return null;
+			analyser.getByteTimeDomainData(data);
+			let sum = 0;
+			for (const v of data) sum += ((v - 128) / 128) ** 2;
+			return Math.min(1, Math.sqrt(sum / data.length) * 4);
+		},
+		close: () => void ctx.close().catch(() => {})
+	};
 }
 
 /** Real browser dependencies; `null` when this browser cannot record. */

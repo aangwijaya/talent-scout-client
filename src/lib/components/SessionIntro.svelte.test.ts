@@ -51,13 +51,12 @@ const tap = (consent: 'true' | 'false') =>
 	document.querySelector<HTMLButtonElement>(`button[value="${consent}"]`)!.click();
 
 describe('SessionIntro reading aloud', () => {
-	it('is unlocked by the tap on "Start with voice"', () => {
-		tap('true');
+	// Also in text: docs/API.md keeps the interviewer read aloud when recording is declined.
+	it.each([
+		['Start with voice', 'true'],
+		['Answer in text instead', 'false']
+	] as const)('is unlocked by the tap on "%s"', (_, consent) => {
+		tap(consent);
 		expect(speak).toHaveBeenCalledOnce();
-	});
-
-	it('stays untouched by "Answer in text instead"', () => {
-		tap('false');
-		expect(speak).not.toHaveBeenCalled();
 	});
 });

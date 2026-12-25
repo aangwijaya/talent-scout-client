@@ -86,6 +86,18 @@ describe('GraphView', () => {
 		expect(step(draw(runAt(MOCK_RUN_ID)), 'recruiter_gate')).toContain('Your review');
 	});
 
+	it('writes the status word under every step', () => {
+		const run = runAt(MOCK_NODE_FAILED_RUN_ID);
+		const body = draw(run);
+		const steps = runSteps(run);
+		expect(new Set(steps.map(({ status }) => status)).size).toBeGreaterThan(1);
+		for (const { id, status } of steps) {
+			// The drawn text only: the `aria-label` names the status too.
+			const words = [...step(body, id).matchAll(/>([^<]+)</g)].map(([, text]) => text.trim());
+			expect(words.filter(Boolean).at(-1), id).toBe(status);
+		}
+	});
+
 	it('draws taken, latest and retry lines differently', () => {
 		const loop = count(
 			MOCK_PLANNER_RETRY_RUN_ID,

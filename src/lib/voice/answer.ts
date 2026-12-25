@@ -4,6 +4,18 @@ import type { AudioUploadResponse, FallbackReason, MessageEntry } from '$lib/ser
 
 export type AudioUpload = AudioUploadResponse;
 
+/** A 200 can still arrive cut off, or without a transcript to send. */
+export function isAudioUpload(json: unknown): json is AudioUpload {
+	if (typeof json !== 'object' || json === null) return false;
+	const { audio_id, transcript, duration_ms } = json as Partial<Record<keyof AudioUpload, unknown>>;
+	return (
+		typeof audio_id === 'string' &&
+		typeof transcript === 'string' &&
+		transcript.trim() !== '' &&
+		Number.isFinite(duration_ms)
+	);
+}
+
 export type VoiceFailure = {
 	kind: 'no_speech' | 'transcription' | 'budget' | 'too_long' | 'microphone' | 'ended' | 'other';
 	message: string;

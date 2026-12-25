@@ -106,6 +106,33 @@ describe('graph run page in the DOM', () => {
 		expect(document.body.textContent).toMatch(/Event\s+2 \//);
 	});
 
+	it('shows the time of every event in All events', () => {
+		openRunning();
+		vi.advanceTimersByTime(10 * 60_000);
+		flushSync();
+		button('All events').click();
+		flushSync();
+		const times = [...document.querySelectorAll('ol[data-events] button')].map(
+			(row) => row.lastElementChild?.textContent
+		);
+		expect(times).toHaveLength(50);
+		expect(times[0]).toBe('+0:00');
+		for (const time of times) expect(time).toMatch(/^\+\d+:\d\d$/);
+	});
+
+	it('phones write the status word under the step', () => {
+		phone = true;
+		openRunning(MOCK_PLANNER_FAILED_RUN_ID);
+		vi.advanceTimersByTime(10 * 60_000);
+		flushSync();
+		const now = document.querySelector('[data-film]')!.children[1];
+		expect(now.lastElementChild?.textContent).toBe('Failed');
+		button('All events').click();
+		flushSync();
+		const step = document.querySelectorAll('ol[data-steps] button')[1];
+		expect(step.textContent).toMatch(/Check plan\s*Failed/);
+	});
+
 	it.each([false, true])('replays real events with no sample text (phone: %s)', (small) => {
 		phone = small;
 		openRunning();

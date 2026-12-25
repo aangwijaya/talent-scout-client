@@ -143,6 +143,7 @@
 						value="false"
 						variant="secondary"
 						class="w-full"
+						onclick={unlockReading}
 						{disabled}
 					>
 						{COPY.startText}

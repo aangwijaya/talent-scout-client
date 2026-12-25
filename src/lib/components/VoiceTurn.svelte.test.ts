@@ -25,6 +25,8 @@ let uploadSignal: AbortSignal | null | undefined;
 
 class FakeMediaRecorder {
 	static isTypeSupported = () => true;
+	/** The iOS fault: `stop()` works, but its last events never come. */
+	static silentStop = false;
 	state = 'inactive';
 	mimeType = 'audio/mp4';
 	ondataavailable: ((e: { data: Blob }) => void) | null = null;
@@ -34,6 +36,7 @@ class FakeMediaRecorder {
 	}
 	stop() {
 		this.state = 'inactive';
+		if (FakeMediaRecorder.silentStop) return;
 		this.ondataavailable?.({ data: new Blob(['sound']) });
 		this.onstop?.();
 	}
@@ -100,6 +103,7 @@ beforeEach(() => {
 	utterances = [];
 	cancelSpeech.mockReset();
 	uploadSignal = undefined;
+	FakeMediaRecorder.silentStop = false;
 	vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
 	Object.defineProperty(navigator, 'mediaDevices', {
 		configurable: true,
@@ -150,6 +154,55 @@ describe('VoiceTurn while transcribing', () => {
 	});
 });
 
+describe('VoiceTurn when the upload succeeds without a usable answer', () => {
+	const whole = { audio_id: 'a1', transcript: TRANSCRIPT, language: 'en', duration_ms: 1000 };
+	it.each([
+		['a response that is cut off', '{"audio_id":"a1","transcr'],
+		['an empty response', ''],
+		['a response without a transcript', JSON.stringify({ ...whole, transcript: undefined })],
+		['an empty transcript', JSON.stringify({ ...whole, transcript: ' ' })]
+	])('%s offers Try again with the kept recording', async (_, body) => {
+		show();
+		await recordToUpload();
+		respond(new Response(body, { status: 200 }));
+		await vi.waitFor(() => expect(text()).toContain('Your recording is kept.'));
+		await click('Try again');
+		const sent = vi
+			.mocked(fetch)
+			.mock.calls.map(([, init]) => (init?.body as FormData).get('audio') as File);
+		expect(sent.map(({ size }) => size)).toEqual(['sound'.length, 'sound'.length]);
+		respond(transcribed());
+		await vi.waitFor(() => expect(text()).toContain(TRANSCRIPT));
+	});
+});
+
+describe('VoiceTurn when it goes away', () => {
+	it('drops the recorder and the speech', async () => {
+		show();
+		await click('Start recording your answer');
+		await vi.waitFor(() => expect(button('Stop recording')).toBeDefined());
+		cancelSpeech.mockClear();
+		void unmount(instance!);
+		instance = undefined;
+		expect(track.stop).toHaveBeenCalled();
+		expect(cancelSpeech).toHaveBeenCalled();
+		await new Promise((r) => setTimeout(r));
+		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it('right after Stop, the page frees the microphone at once and keeps the recording', async () => {
+		FakeMediaRecorder.silentStop = true;
+		show();
+		await click('Start recording your answer');
+		await click('Stop recording');
+		expect(track.stop).not.toHaveBeenCalled();
+		window.dispatchEvent(new Event('pagehide'));
+		expect(track.stop).toHaveBeenCalled();
+		flushSync();
+		expect(button('Transcribing your answer')).toBeDefined();
+	});
+});
+
 describe('VoiceTurn when the phone takes the microphone', () => {
 	it('keeps the recording, says so, and offers to send it', async () => {
 		show();
@@ -175,6 +228,16 @@ describe('VoiceTurn review player', () => {
 		expect(text()).not.toContain(MESSAGE);
 		await click('Play your recording');
 		await vi.waitFor(() => expect(text()).toContain(MESSAGE));
+		expect(button('Send answer')?.disabled).toBe(false);
+	});
+
+	it('says so too when the recording cannot load', async () => {
+		show();
+		await recordToReview();
+		expect(text()).not.toContain(MESSAGE);
+		document.querySelector('audio')!.dispatchEvent(new Event('error'));
+		flushSync();
+		expect(text()).toContain(MESSAGE);
 		expect(button('Send answer')?.disabled).toBe(false);
 	});
 
@@ -207,6 +270,13 @@ describe('VoiceTurn reading aloud', () => {
 		show(false);
 		expect(document.querySelector('textarea')).not.toBeNull();
 		expect(utterances.map((u) => u.text)).toEqual([QUESTION]);
+	});
+
+	it('stops on Type instead', async () => {
+		show();
+		cancelSpeech.mockClear();
+		await click('Type instead');
+		expect(cancelSpeech).toHaveBeenCalled();
 	});
 
 	it('stops on Send, on Re-record and when the page is left', async () => {
