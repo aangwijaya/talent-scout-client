@@ -2045,11 +2045,15 @@ test.describe('Swiss Paper recruiter', () => {
 			const sheet = await dialog.boundingBox();
 			expect((sheet?.x ?? 0) + (sheet?.width ?? 0)).toBeLessThanOrEqual(width);
 			await expectNoHorizontalScroll(page);
+			// Focus returns before the page handles `close`; an Enter in between is lost. A role
+			// locator skips the closed dialog, so wait for the element itself to go.
+			const closed = () => expect(page.locator('dialog')).toHaveCount(0);
 			await page.keyboard.press('Escape');
-			await expect(dialog).toHaveCount(0);
+			await closed();
 			await expect(all).toBeFocused();
 			await all.press('Enter');
 			await dialog.getByRole('button', { name: 'Close' }).press('Enter');
+			await closed();
 			await expect(all).toBeFocused();
 			await all.press('Enter');
 			await dialog.locator('ol[data-events] button').nth(6).press('Enter');
