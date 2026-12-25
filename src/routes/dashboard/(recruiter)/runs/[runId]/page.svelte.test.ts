@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubDialog } from '$lib/components/dialog-stub';
-import { MOCK_RUN_ID, mockRunEvents } from '$lib/mock';
+import { MOCK_PLANNER_FAILED_RUN_ID, MOCK_RUN_ID, mockRunEvents } from '$lib/mock';
 import { graphRunSnapshot } from '$lib/server/api/fixtures';
 
 vi.mock('$app/paths', () => ({
@@ -40,15 +40,15 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-/** The complete mock run, opened while it is still running, so its events arrive gradually. */
-function openRunning() {
-	const snapshot = graphRunSnapshot(MOCK_RUN_ID);
+/** A complete mock run, opened while it is still running, so its events arrive gradually. */
+function openRunning(runId = MOCK_RUN_ID) {
+	const snapshot = graphRunSnapshot(runId);
 	if (!snapshot) expect.unreachable('the run fixture');
 	instance = mount(Page, {
 		target: document.body,
 		props: {
 			data: { run: { ...snapshot, status: 'running' }, stream: null, from: null },
-			params: { runId: MOCK_RUN_ID }
+			params: { runId }
 		} as never
 	});
 	flushSync();
@@ -120,6 +120,30 @@ describe('graph run page in the DOM', () => {
 		button('Restart').click();
 		flushSync();
 		expect(document.body.textContent).toMatch(/Event\s+1 \/ 50/);
+	});
+
+	it.each([false, true])('a failed run marks the step that failed (phone: %s)', (small) => {
+		phone = small;
+		openRunning(MOCK_PLANNER_FAILED_RUN_ID);
+		vi.advanceTimersByTime(10 * 60_000);
+		flushSync();
+		const detail = () => document.querySelector('[aria-label="Step detail"]')?.textContent;
+		const current = () =>
+			[...document.querySelectorAll('[aria-current="step"]')].map((step) =>
+				step.getAttribute('data-step')
+			);
+		const next = document.querySelector<HTMLButtonElement>('[aria-label="Next event"]')!;
+		expect(next.disabled).toBe(true);
+		expect(detail()).toContain('Check plan');
+		expect(detail()).toContain('Failed');
+		if (!small) expect(current()).toEqual(['plan_check']);
+
+		// One event back is the last skipped step: that event still marks its own step.
+		document.querySelector<HTMLButtonElement>('[aria-label="Previous event"]')!.click();
+		flushSync();
+		expect(detail()).toContain('Skipped');
+		expect(detail()).not.toContain('Check plan');
+		if (!small) expect(current()).not.toContain('plan_check');
 	});
 
 	it('phones show the steps around the current one at every event, also on a line', () => {

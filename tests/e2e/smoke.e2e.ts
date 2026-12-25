@@ -31,6 +31,72 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
 	expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 }
 
+/** WCAG contrast of `el`'s text on its own background, or of its focus outline on the dark plot. */
+function contrastOf(el: Element, part: 'text' | 'outline'): number {
+	const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+	const luminance = (color: string) => {
+		// A see-through colour is painted over the plot, as on the page.
+		for (const fill of ['#121217', color]) {
+			context.fillStyle = fill;
+			context.fillRect(0, 0, 1, 1);
+		}
+		const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((value) => {
+			const c = value / 255;
+			return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+		});
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	};
+	const style = getComputedStyle(el);
+	const pair =
+		part === 'text' ? [style.color, style.backgroundColor] : [style.outlineColor, '#121217'];
+	const [light, dark] = pair.map(luminance).sort((a, b) => b - a);
+	return (light + 0.05) / (dark + 0.05);
+}
+
+/** Play and Pause stay readable, and every control on the dark plot shows its focus outline. */
+async function expectReadableReplay(page: Page, isMobile: boolean): Promise<void> {
+	const stage = page.locator('[data-stage]');
+	// Two layouts until the page runs in the browser, then one.
+	await expect(stage).toHaveCount(1);
+	for (const name of ['Play', 'Pause', 'Play']) {
+		const button = stage.getByRole('button', { name, exact: true });
+		const readable = async (state: string) =>
+			expect(await button.evaluate(contrastOf, 'text'), `${name} ${state}`).toBeGreaterThanOrEqual(
+				4.5
+			);
+		await readable('at rest or after a press');
+		if (!isMobile) {
+			await button.hover();
+			await readable('on hover');
+		}
+		await button.focus();
+		await readable('on focus');
+		if (isMobile) await button.tap();
+		else await button.click();
+	}
+	await stage.getByRole('button', { name: 'Pause', exact: true }).click();
+	// Past the first event no control is disabled.
+	await stage.getByRole('button', { name: 'Next event' }).click();
+
+	// After a key press the browser also shows the outline for a focus set by a script.
+	await page.keyboard.press('Tab');
+	const controls = await stage.locator('button:enabled, input[type=range]').all();
+	expect(controls.length).toBeGreaterThanOrEqual(isMobile ? 6 : 15);
+	for (const control of controls) {
+		await control.focus();
+		// The slider is invisible; the bar around it carries its outline.
+		const slider = (await control.getAttribute('type')) === 'range';
+		const outlined = slider ? control.locator('..') : control;
+		const name = await control.evaluate((el) => el.getAttribute('aria-label') ?? el.textContent);
+		await expect(outlined, name ?? '').toHaveCSS('outline', /2px/);
+		await expect(outlined, name ?? '').toHaveCSS('outline-style', 'solid');
+		expect(
+			await outlined.evaluate(contrastOf, 'outline'),
+			`outline of ${name}`
+		).toBeGreaterThanOrEqual(3);
+	}
+}
+
 test('apply, finish the screening chat, then review the application', async ({ page }) => {
 	await test.step('the viewport allows pinch zoom', async () => {
 		await page.goto(`/apply/${JOB_ID}`);
@@ -280,6 +346,17 @@ test('without DEMO_PASSWORD there is no demo card and no apply notice', async ({
 	await expect(page.getByText(/This is a public demo/)).toHaveCount(0);
 });
 
+test('the run replay keeps readable buttons and a visible focus outline', async ({
+	page,
+	isMobile
+}) => {
+	await page.goto(`/dashboard/runs/${SUCCEEDED_RUN_ID}`);
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(page.getByText('Event 50 / 50')).toBeVisible();
+	await expectReadableReplay(page, isMobile);
+});
+
 test.describe('public demo', () => {
 	// The mock `webServer` runs without DEMO_PASSWORD, so these tests preview the same build with
 	// it set. The fixture value is the mock password, so the shown password signs in.
@@ -438,6 +515,14 @@ test.describe('public demo', () => {
 		await expect(heading).toBeInViewport();
 		await expect(page).toHaveURL(/#evidence$/);
 		await expect(page.locator('#evidence')).toBeFocused();
+	});
+
+	test('the sample replay keeps readable buttons and a visible focus outline', async ({
+		page,
+		isMobile
+	}) => {
+		await page.goto(`${base}/`);
+		await expectReadableReplay(page, isMobile);
 	});
 
 	for (const width of [320, 390, 1280]) {

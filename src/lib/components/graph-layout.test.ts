@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { NodeId } from '$lib/server/api/types';
 import { NODE_IDS } from '$lib/stores/graph';
-import { CANVAS_HEIGHT, CANVAS_WIDTH, EDGE_GEOMETRY, NODE_POSITIONS } from './graph-layout';
+import { NODE_KIND } from './graph-copy';
+import {
+	ARROW_TIP,
+	CANVAS_HEIGHT,
+	CANVAS_WIDTH,
+	EDGE_GEOMETRY,
+	NODE_POSITIONS
+} from './graph-layout';
 
 type Point = [number, number];
 
@@ -75,15 +82,28 @@ describe('graph layout', () => {
 				);
 	});
 
-	it.each(Object.entries(EDGE_GEOMETRY))('%s ends at its step', (id, { path }) => {
-		const [from, to] = id.split('>') as [NodeId, NodeId];
-		const corners = points(path);
-		for (const [node, [x, y]] of [
-			[from, corners[0]],
-			[to, corners.at(-1)!]
-		] as const) {
-			const at = NODE_POSITIONS[node];
-			expect(Math.hypot(x - at.x, y - at.y), node).toBeLessThan(50);
-		}
+	it.each(Object.entries(EDGE_GEOMETRY))('%s starts at its step', (id, { path }) => {
+		const from = NODE_POSITIONS[id.split('>')[0] as NodeId];
+		const [x, y] = points(path)[0];
+		expect(Math.hypot(x - from.x, y - from.y)).toBeLessThan(50);
+	});
+
+	/** From a shape's centre to the outside of its 3-unit outline, in the direction (dx, dy). */
+	function radius(id: NodeId, dx: number, dy: number) {
+		const length = Math.hypot(dx, dy);
+		if (NODE_KIND[id] === 'ai') return 32.5;
+		if (NODE_KIND[id] === 'code') return (32.5 * length) / Math.max(Math.abs(dx), Math.abs(dy));
+		return ((40 + 1.5 * Math.SQRT2) * length) / (Math.abs(dx) + Math.abs(dy));
+	}
+
+	it.each(Object.entries(EDGE_GEOMETRY))('the arrow of %s touches its step', (id, { path }) => {
+		const to = id.split('>')[1] as NodeId;
+		const [[ax, ay], [bx, by]] = points(path).slice(-2);
+		const length = Math.hypot(bx - ax, by - ay);
+		const dx = bx + ((bx - ax) / length) * ARROW_TIP - NODE_POSITIONS[to].x;
+		const dy = by + ((by - ay) / length) * ARROW_TIP - NODE_POSITIONS[to].y;
+		const gap = Math.hypot(dx, dy) - radius(to, dx, dy);
+		expect(gap).toBeGreaterThanOrEqual(0);
+		expect(gap).toBeLessThanOrEqual(1);
 	});
 });

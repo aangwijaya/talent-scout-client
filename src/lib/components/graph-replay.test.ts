@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MOCK_RUN_ID, mockRunEvents } from '$lib/mock';
+import {
+	MOCK_NODE_FAILED_RUN_ID,
+	MOCK_PLANNER_FAILED_RUN_ID,
+	MOCK_RUN_ID,
+	mockRunEvents
+} from '$lib/mock';
 import { graphRunSnapshot } from '$lib/server/api/fixtures';
+import type { NodeId } from '$lib/server/api/types';
 import { initialRunState, reduceRun } from '$lib/stores/graph';
 import { eventLines } from './graph-copy';
 import { neighbours, runMoments, swipeStep } from './graph-replay';
@@ -25,12 +31,27 @@ describe('runMoments', () => {
 		const snapshot = graphRunSnapshot(id);
 		if (!snapshot) expect.unreachable('the run fixture');
 		const run = mockRunEvents[id];
-		expect(runMoments(run, null).map(({ step }) => step)).toEqual(
-			run.map(
-				(_, i) =>
-					reduceRun(initialRunState(snapshot), run.slice(0, i + 1)).activeNodeId ?? 'planner'
-			)
-		);
+		const moments = runMoments(run, null);
+		run.forEach((event, i) => {
+			if (event.event === 'run.failed') return;
+			const { activeNodeId } = reduceRun(initialRunState(snapshot), run.slice(0, i + 1));
+			expect(moments[i].step, `event ${i + 1}`).toBe(activeNodeId ?? 'planner');
+		});
+	});
+
+	it.each<[string, NodeId, NodeId, NodeId]>([
+		[MOCK_PLANNER_FAILED_RUN_ID, 'planner', 'plan_check', 'interviewer'],
+		[MOCK_NODE_FAILED_RUN_ID, 'guard', 'scorer', 'evidence_check']
+	])('ends a failed run at the step that failed (%s)', (id, before, failed, after) => {
+		const run = mockRunEvents[id];
+		const moments = runMoments(run, null);
+		expect(moments.at(-1)?.step).toBe(failed);
+		// The skipped events before it keep their own step.
+		const skipped = run.flatMap((event, i) => (event.event === 'node.skipped' ? [i] : []));
+		expect(skipped.length).toBeGreaterThan(0);
+		for (const i of skipped) expect(moments[i].step).toBe(run[i].node_id);
+		const around = neighbours(moments, run.length, failed);
+		expect(around.map((moment) => moment?.step)).toEqual([before, after]);
 	});
 });
 
