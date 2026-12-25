@@ -18,6 +18,7 @@
 	import {
 		canAnswerByVoice,
 		formatClock,
+		isAudioUpload,
 		microphoneFailure,
 		spokenEntry,
 		typedEntry,
@@ -149,7 +150,11 @@
 		body.set('audio', new File([blob], 'answer', { type }));
 		const res = await fetch(uploadUrl, { method: 'POST', body, signal });
 		const json = await res.json().catch(() => null);
-		if (res.ok) return { ok: true, upload: json };
+		if (res.ok) {
+			return isAudioUpload(json)
+				? { ok: true, upload: json }
+				: { ok: false, status: 502, code: 'transcription_unavailable' };
+		}
 		return { ok: false, status: res.status, code: json?.error?.code ?? null };
 	}
 
@@ -199,7 +204,8 @@
 			rec.kind === 'uploading' ||
 			rec.kind === 'review' ||
 			(rec.kind === 'error' && rec.failure.next === 'retry');
-		if (!kept) recorder?.reset();
+		if (kept) recorder?.releaseMicrophone();
+		else recorder?.reset();
 	}
 
 	// Each new question: a fresh answer, read aloud once it has fully arrived. Also when recording

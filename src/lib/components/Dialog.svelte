@@ -80,7 +80,7 @@
 			class={[
 				'flex size-11 cursor-pointer items-center justify-center rounded-full text-swiss-brand outline-hidden hover:bg-swiss-wash focus-visible:ring-2 focus-visible:ring-swiss-focus',
 				sheet
-					? 'sticky top-3 z-20 float-right mr-3 max-lg:text-paper max-lg:hover:bg-paper/10 max-lg:focus-visible:ring-lemon-zest'
+					? 'sticky top-3 z-20 float-right mr-3 max-lg:text-paper max-lg:hover:bg-paper/10 max-lg:focus-visible:!outline-lemon-zest'
 					: 'absolute top-2 right-2 sm:top-3 sm:right-3'
 			]}
 		>
