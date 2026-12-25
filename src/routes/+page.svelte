@@ -8,6 +8,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import DemoAccess from '$lib/components/DemoAccess.svelte';
 	import Dialog from '$lib/components/Dialog.svelte';
+	import LinkPreview from '$lib/components/LinkPreview.svelte';
 	import LoginForm from '$lib/components/LoginForm.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import SampleReplay from '$lib/components/landing/SampleReplay.svelte';
@@ -52,13 +53,6 @@
 			'A portfolio project: an AI interviewer that scores answers against a rubric with quotes as evidence, while a person makes every decision.'
 	};
 
-	// Link previews (LinkedIn, chat apps) read these; their image URL has to be absolute.
-	const SITE = 'https://talentscout.wijayasakti.workers.dev';
-	const preview = {
-		image: `${SITE}/og.png`,
-		alt: 'Talent Scout: a sample review with a score per criterion and the quote behind it'
-	};
-
 	const repos = [
 		{ name: 'talent-scout-server', text: 'Go · Graph runner, checks and API' },
 		{
@@ -81,18 +75,8 @@
 
 <svelte:head>
 	<title>{copy.title}</title>
-	<meta name="description" content={copy.description} />
-	<meta property="og:type" content="website" />
-	<meta property="og:site_name" content="Talent Scout" />
-	<meta property="og:url" content="{SITE}/" />
-	<meta property="og:title" content={copy.title} />
-	<meta property="og:description" content={copy.description} />
-	<meta property="og:image" content={preview.image} />
-	<meta property="og:image:width" content="1200" />
-	<meta property="og:image:height" content="627" />
-	<meta property="og:image:alt" content={preview.alt} />
-	<meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
+<LinkPreview title={copy.title} description={copy.description} path="/" />
 
 {#snippet navigation()}
 	{#each links as [href, name] (href)}

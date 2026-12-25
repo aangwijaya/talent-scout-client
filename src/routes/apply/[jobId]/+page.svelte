@@ -9,6 +9,7 @@
 	import InlineError from '$lib/components/InlineError.svelte';
 	import Input from '$lib/components/Input.svelte';
 	import JobDescription from '$lib/components/JobDescription.svelte';
+	import LinkPreview from '$lib/components/LinkPreview.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import { scrollToElement } from '$lib/scroll';
 	import { validateApplication, validateCv, type ApplicationErrors } from './validate';
@@ -23,6 +24,8 @@
 			{ title: 'A person reviews it', body: 'The recruiter decides, not the AI.' }
 		],
 		about: 'About the role',
+		preview:
+			'Apply with your CV, then take a 15-minute first interview with an AI interviewer. The recruiter decides, not the AI.',
 		goToForm: 'Go to application',
 		submit: 'Submit application',
 		submitting: 'Submitting…',
@@ -89,6 +92,11 @@
 		{success ? COPY.successHeading : 'Apply'}: {data.job.title} · Talent Scout
 	</title>
 </svelte:head>
+<LinkPreview
+	title="Apply: {data.job.title}"
+	description={COPY.preview}
+	path="/apply/{data.job.id}"
+/>
 
 <ApplyShell>
 	<div class="apply-columns">
