@@ -10,6 +10,8 @@ export type SynthLike = {
 type UtteranceLike = {
 	lang: string;
 	voice: SpeechSynthesisVoice | null;
+	volume: number;
+	onstart: ((event: SpeechSynthesisEvent) => void) | null;
 	onend: ((event: SpeechSynthesisEvent) => void) | null;
 	onerror: ((event: SpeechSynthesisErrorEvent) => void) | null;
 };
@@ -21,8 +23,31 @@ export function englishVoice(
 	return voices.find((v) => /^en([-_]|$)/i.test(v.lang));
 }
 
+/** The browser's own speech API; both `undefined` where it is missing. */
+export function browserSpeech(): { synth?: SynthLike; Utterance?: UtteranceCtor } {
+	return {
+		synth: 'speechSynthesis' in window ? window.speechSynthesis : undefined,
+		Utterance: 'SpeechSynthesisUtterance' in window ? window.SpeechSynthesisUtterance : undefined
+	};
+}
+
 /**
- * `onChange(true)` while a question is being read. `onVoices` fires when the voice list arrives
+ * Call it inside a tap. iOS blocks speech until a tap has started some, and the first question is
+ * spoken by an event, so this speaks one silent space.
+ */
+export function unlockSpeech(
+	synth: Pick<SynthLike, 'speak'> | undefined,
+	Utterance: UtteranceCtor | undefined
+) {
+	if (!synth || !Utterance) return;
+	const utterance = new Utterance(' ');
+	utterance.volume = 0;
+	synth.speak(utterance as unknown as SpeechSynthesisUtterance);
+}
+
+/**
+ * `onChange(true)` while a question is being read: from the browser's own start event, because
+ * iOS drops blocked speech without any event. `onVoices` fires when the voice list arrives
  * late (Chrome loads it asynchronously), so the caller can show the pill then.
  */
 export function createReader(
@@ -71,11 +96,14 @@ export function createReader(
 			const utterance = new Utterance(text);
 			utterance.voice = voice;
 			utterance.lang = voice.lang;
+			utterance.onstart = () => {
+				if (current === utterance) onChange(true);
+			};
 			utterance.onend = () => finish(utterance);
 			utterance.onerror = () => finish(utterance);
 			current = utterance;
+			onChange(false);
 			synth.speak(utterance as unknown as SpeechSynthesisUtterance);
-			onChange(true);
 		},
 		stop() {
 			pending = null;

@@ -91,10 +91,7 @@ describe('createReader', () => {
 		reader.read('q1', 'First?');
 		reader.read('q1', 'First?');
 		reader.read('q2', 'Second?');
-		expect(synth.spoken.map((u) => u.text)).toEqual([
-			'First?',
-			'Second?'
-		]);
+		expect(synth.spoken.map((u) => u.text)).toEqual(['First?', 'Second?']);
 	});
 
 	it('reads the pending question once when the voices arrive late', () => {

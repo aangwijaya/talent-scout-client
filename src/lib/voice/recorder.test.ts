@@ -97,9 +97,12 @@ afterEach(() => vi.useRealTimers());
 /** Lets the promises that are ready settle, without moving the clock. */
 const flush = () => vi.advanceTimersByTimeAsync(0);
 
+/** In steps, so every tick of the recorder sees its own time. */
 function advance(ms: number) {
-	clock += ms;
-	vi.advanceTimersByTime(ms);
+	for (let left = ms; left > 0; left -= 100) {
+		clock += Math.min(100, left);
+		vi.advanceTimersByTime(Math.min(100, left));
+	}
 }
 
 describe('recorder', () => {
@@ -207,6 +210,7 @@ describe('recorder', () => {
 		expect(recorder.state.kind).toBe('uploading');
 		await recorder.start();
 		expect(deps.getUserMedia).toHaveBeenCalledTimes(1);
+		await flush();
 		release({ ok: true, upload: UPLOAD });
 		await stopping;
 		expect(recorder.state.kind).toBe('review');
@@ -247,6 +251,20 @@ describe('a recorder that misbehaves like an iPhone', () => {
 		// The wait is not part of the answer.
 		expect(recorder.state).toMatchObject({ kind: 'review', speakingMs: 5_000 });
 		expect(stopTrack).toHaveBeenCalled();
+	});
+
+	it('an onstop that comes after the limit does not stop the next recording', async () => {
+		FakeMediaRecorder.silentStop = true;
+		const { recorder } = setup(ok);
+		await recorder.start();
+		const old = FakeMediaRecorder.last;
+		const stopping = recorder.stop();
+		advance(3_000);
+		await stopping;
+		await recorder.start();
+		old?.onstop?.(new Event('stop'));
+		await flush();
+		expect(recorder.state.kind).toBe('recording');
 	});
 
 	it('stops the tracks only after the recorder has stopped', async () => {

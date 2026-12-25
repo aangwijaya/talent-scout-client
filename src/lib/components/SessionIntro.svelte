@@ -6,6 +6,7 @@
 	import Mic from '@lucide/svelte/icons/mic';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import type { VoiceSession } from '$lib/server/api/types';
+	import { browserSpeech, unlockSpeech } from '$lib/voice/speech';
 	import Button from './Button.svelte';
 	import InlineError from './InlineError.svelte';
 
@@ -77,6 +78,11 @@
 	};
 
 	const disabled = $derived(!streamReady || submitting);
+
+	function unlockReading() {
+		const { synth, Utterance } = browserSpeech();
+		unlockSpeech(synth, Utterance);
+	}
 </script>
 
 <div class="apply-columns">
@@ -123,6 +129,7 @@
 						value="true"
 						variant="primary"
 						class="w-full"
+						onclick={unlockReading}
 						{disabled}
 					>
 						{#if streamReady}<Mic

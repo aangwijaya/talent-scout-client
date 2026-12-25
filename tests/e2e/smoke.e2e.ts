@@ -906,12 +906,12 @@ test.describe('voice interview (mock)', () => {
 		expect(entryOf(form)).toMatchObject({ mode: 'typed', fallback_reason: 'transcription_failed' });
 	});
 
-	test('recording and review are announced; the level meter keeps one AudioContext', async ({
-		page
-	}) => {
+	/** Counts the contexts. `window.fakeSample` is what the meter reads: 128 is silence. */
+	async function fakeAudioContext(page: Page): Promise<void> {
 		await page.addInitScript(() => {
-			const counted = window as unknown as { audioContexts: number };
+			const counted = window as unknown as { audioContexts: number; fakeSample: number };
 			counted.audioContexts = 0;
+			counted.fakeSample = 0;
 			class FakeAudioContext {
 				state = 'running';
 				constructor() {
@@ -921,7 +921,10 @@ test.describe('voice interview (mock)', () => {
 					return Promise.resolve();
 				}
 				createAnalyser() {
-					return { fftSize: 256, getByteTimeDomainData() {} };
+					return {
+						fftSize: 256,
+						getByteTimeDomainData: (data: Uint8Array) => data.fill(counted.fakeSample)
+					};
 				}
 				createMediaStreamSource() {
 					return { connect() {} };
@@ -932,6 +935,33 @@ test.describe('voice interview (mock)', () => {
 			}
 			Object.defineProperty(window, 'AudioContext', { value: FakeAudioContext });
 		});
+	}
+
+	test('at 390x844 a silent microphone is reported while recording goes on', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await fakeAudioContext(page);
+		await fakeMicrophone(page);
+		await startVoice(page, 'Start with voice');
+		const hear = (sample: number) =>
+			page.evaluate((value) => Object.assign(window, { fakeSample: value }) && undefined, sample);
+		await hear(128);
+		await page.getByRole('button', { name: 'Start recording your answer' }).click();
+		const message = page.getByText("We can't hear you. Check your microphone.", { exact: true });
+		await expect(page.getByText('0:01 / 2:00')).toBeVisible();
+		await expect(message).toHaveCount(0);
+		await expect(message).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
+		await expectNoHorizontalScroll(page);
+		await page.screenshot({ path: 'test-results/voice-silent-390.png', fullPage: true });
+		await hear(0);
+		await expect(message).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
+	});
+
+	test('recording and review are announced; the level meter keeps one AudioContext', async ({
+		page
+	}) => {
+		await fakeAudioContext(page);
 		await fakeMicrophone(page);
 		await startVoice(page, 'Start with voice');
 		const status = page.getByTestId('voice-status');
@@ -981,7 +1011,7 @@ test.describe('voice interview (mock)', () => {
 		expect(entryOf(form)).toMatchObject({ mode: 'spoken' });
 	});
 
-	test('the time-up notice shows in a voice session too',async ({ page }) => {
+	test('the time-up notice shows in a voice session too', async ({ page }) => {
 		await page.clock.install();
 		await fakeMicrophone(page);
 		await page.goto('/s/mock-voice-active');
