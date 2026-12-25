@@ -295,7 +295,9 @@
 				{lines}
 				{moments}
 				position={shownCount}
-				current={run.activeNodeId}
+				current={run.status === 'failed'
+					? (moments[shownCount - 1]?.step ?? null)
+					: run.activeNodeId}
 				selected={pinned}
 				{playing}
 				live={liveText}

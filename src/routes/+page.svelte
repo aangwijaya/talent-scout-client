@@ -365,7 +365,8 @@
 		text-decoration: underline;
 		text-underline-offset: 4px;
 	}
-	#top :global(:focus-visible) {
+	/* `:where` keeps this weaker than the replay's own outline, which is lemon on its dark plot. */
+	:where(#top) :global(:focus-visible) {
 		outline: 2px solid var(--color-swiss-focus);
 		outline-offset: 3px;
 	}

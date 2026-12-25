@@ -54,26 +54,37 @@ const edge = (path: string, label: string, labelX: number, labelY: number): Edge
 	labelY
 });
 
-/** Absolute `M`, `H`, `V` and `L` commands only. Each label sits beside its line. */
+/** How far an arrow reaches past the end of its line, which stays hidden behind it. */
+export const ARROW_TIP = 7;
+
+/**
+ * Absolute `M`, `H`, `V` and `L` commands only. Each label sits beside its line, and each line
+ * ends `ARROW_TIP` before the outline of its step, so the arrow touches it.
+ */
 export const EDGE_GEOMETRY: Record<string, EdgeGeometry> = {
-	'planner>planner': edge('M99 82V42H141V76', 'retry', 120, 27),
+	'planner>planner': edge('M99 82V42H141V78', 'retry', 120, 27),
 	'planner>plan_check': edge('M150 99H410', 'planned', 284, 81),
-	'plan_check>planner': edge('M418 121H157', 'invalid', 284, 148),
+	'plan_check>planner': edge('M418 121H158', 'invalid', 284, 148),
 	'plan_check>interviewer': edge('M482 110H740', 'valid', 615, 89),
-	'interviewer>interviewer': edge('M759 82V42H801V76', 'retry', 780, 27),
+	'interviewer>interviewer': edge('M759 82V42H801V78', 'retry', 780, 27),
 	'interviewer>judge': edge('M810 110H1070', 'answer', 945, 89),
 	'judge>guard': edge('M1140 110H1203V360H1150', 'verdict', 1160, 244),
-	'guard>interviewer': edge('M1110 328V243H877V155L811 132', 'follow_up · next_topic', 989, 226),
+	'guard>interviewer': edge(
+		'M1110 328V243H877V155L812.5 132.5',
+		'follow_up · next_topic',
+		989,
+		226
+	),
 	'guard>scorer': edge('M1078 360H820', 'finish', 945, 339),
 	'scorer>evidence_check': edge('M748 348H490', 'scored', 615, 326),
-	'evidence_check>scorer': edge('M482 372H740', 'retry', 615, 400),
+	'evidence_check>scorer': edge('M482 372H742.5', 'retry', 615, 400),
 	'evidence_check>authenticity': edge('M417 360H160', 'scored', 285, 339),
 	'authenticity>fluency': edge('M90 360H6V595H80', 'scored', 54, 504),
-	'fluency>recruiter_gate': edge('M150 595H409', 'scored', 285, 574),
+	'fluency>recruiter_gate': edge('M150 595H400.5', 'scored', 285, 574),
 	// Older runs end the scoring path without fluency, and runs recorded before server#81 without
 	// authenticity too. Both edges stay so their replays still draw.
-	'authenticity>recruiter_gate': edge('M90 360H6V595H409', 'scored', 54, 504),
-	'evidence_check>recruiter_gate': edge('M417 372H340V595H409', 'scored', 295, 480)
+	'authenticity>recruiter_gate': edge('M90 360H6V595H400.5', 'scored', 54, 504),
+	'evidence_check>recruiter_gate': edge('M417 372H340V595H400.5', 'scored', 295, 480)
 };
 
 const integer = new Intl.NumberFormat('en-US');

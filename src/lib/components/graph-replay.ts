@@ -23,6 +23,8 @@ export type Moment = {
 	detail?: string | null;
 	raw?: string;
 	time?: string;
+	/** The end of a failed run: the position of the last event before the skipped steps. */
+	failedAt?: number;
 };
 
 /** Steps are numbered by their place in this run, so an older run has no gaps. */
@@ -52,13 +54,26 @@ export const runLines = (run: RunState): GraphLine[] =>
 export function runMoments(events: readonly RunEvent[], startedAt: string | null): Moment[] {
 	const lines = eventLines(events, formatCost);
 	let step: NodeId = 'planner';
+	// The last event before the steps a failure skips.
+	let reached: { step: NodeId; position: number } = { step, position: 1 };
 	return events.map((event, i) => {
 		// The same step as `activeNodeId` in the run state: a line belongs to the step it leaves,
-		// except the last one, because your decision never starts by itself.
+		// except the last one, because your decision never starts by itself. A failed run ends at
+		// the step that failed, not at the last skipped one.
+		const failed = event.event === 'run.failed';
 		const opensGate = event.event === 'edge.traversed' && event.data.to === 'recruiter_gate';
-		step = event.node_id ?? (opensGate ? 'recruiter_gate' : step);
+		if (failed) step = reached.step;
+		else step = event.node_id ?? (opensGate ? 'recruiter_gate' : step);
+		if (!failed && event.event !== 'node.skipped') reached = { step, position: i + 1 };
 		const { sentence, detail, raw } = lines[i];
-		return { step, title: sentence, detail, raw, time: relativeTime(event.ts, startedAt) };
+		return {
+			step,
+			title: sentence,
+			detail,
+			raw,
+			time: relativeTime(event.ts, startedAt),
+			failedAt: failed ? reached.position : undefined
+		};
 	});
 }
 
@@ -73,7 +88,8 @@ export function neighbours(
 ): [Moment | null, Moment | null] {
 	const own = ({ step }: Moment) => step === shown;
 	const other = (moment: Moment) => !own(moment);
-	const last = moments.slice(0, position).findLastIndex(own);
+	const end = moments[position - 1]?.failedAt ?? position;
+	const last = moments.slice(0, end).findLastIndex(own);
 	const at = last === -1 ? Math.max(moments.findIndex(own), 0) : last;
 	return [moments.slice(0, at).findLast(other) ?? null, moments.slice(at).find(other) ?? null];
 }

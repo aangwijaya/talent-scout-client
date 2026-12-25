@@ -1,7 +1,13 @@
 <script lang="ts">
 	import type { NodeId } from '$lib/server/api/types';
 	import { NODE_KIND, PLAIN_NAMES, TAG_LABELS, edgeLabelWords } from './graph-copy';
-	import { CANVAS_HEIGHT, CANVAS_WIDTH, EDGE_GEOMETRY, NODE_POSITIONS } from './graph-layout';
+	import {
+		ARROW_TIP,
+		CANVAS_HEIGHT,
+		CANVAS_WIDTH,
+		EDGE_GEOMETRY,
+		NODE_POSITIONS
+	} from './graph-layout';
 	import { stepNumber, type GraphLine, type GraphStep } from './graph-replay';
 
 	type Props = {
@@ -48,7 +54,7 @@
 					viewBox="0 0 14 14"
 					markerWidth="14"
 					markerHeight="14"
-					refX="7"
+					refX={14 - ARROW_TIP}
 					refY="7"
 					orient="auto"
 					markerUnits="userSpaceOnUse"

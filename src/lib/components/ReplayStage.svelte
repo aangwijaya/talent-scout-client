@@ -84,8 +84,10 @@
 		if (by && position + by >= 1 && position + by <= total) onseek(position + by);
 	}
 
-	const control =
-		'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 border border-paper/50 px-3 text-[15px] font-semibold text-paper enabled:hover:bg-paper/10 disabled:cursor-not-allowed disabled:border-paper/25 disabled:text-paper/50 max-lg:min-h-[49px] max-lg:px-1';
+	const base =
+		'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 border border-paper/50 px-3 text-[15px] font-semibold text-paper disabled:cursor-not-allowed disabled:border-paper/25 disabled:text-paper/50 max-lg:min-h-[49px] max-lg:px-1';
+	// Not for Play: this dark hover would hide its dark text.
+	const control = `${base} enabled:hover:bg-paper/10`;
 </script>
 
 {#snippet restart()}
@@ -115,7 +117,7 @@
 		disabled={total === 0}
 		onclick={ontoggle}
 		class={[
-			control,
+			base,
 			'border-lemon-zest bg-lemon-zest !text-obsidian enabled:hover:bg-paper lg:min-w-28'
 		]}
 	>
