@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MOCK_RUN_ID, mockRunEvents } from '$lib/mock';
+import { graphRunSnapshot } from '$lib/server/api/fixtures';
+import { initialRunState, reduceRun } from '$lib/stores/graph';
 import { eventLines } from './graph-copy';
 import { neighbours, runMoments, swipeStep } from './graph-replay';
 import { formatCost } from './review';
@@ -18,6 +20,18 @@ describe('runMoments', () => {
 			if (event.node_id) expect(moments[i].step).toBe(event.node_id);
 		});
 	});
+
+	it.each(Object.keys(mockRunEvents))('names the step the graph shows as current (%s)', (id) => {
+		const snapshot = graphRunSnapshot(id);
+		if (!snapshot) expect.unreachable('the run fixture');
+		const run = mockRunEvents[id];
+		expect(runMoments(run, null).map(({ step }) => step)).toEqual(
+			run.map(
+				(_, i) =>
+					reduceRun(initialRunState(snapshot), run.slice(0, i + 1)).activeNodeId ?? 'planner'
+			)
+		);
+	});
 });
 
 describe('neighbours', () => {
@@ -25,9 +39,13 @@ describe('neighbours', () => {
 		(step) => ({ step, title: step })
 	);
 	it('finds the nearest other step on each side', () => {
-		expect(neighbours(moments, 2)).toEqual([moments[1], moments[4]]);
-		expect(neighbours(moments, 0)).toEqual([null, moments[2]]);
-		expect(neighbours(moments, 4)).toEqual([moments[3], null]);
+		expect(neighbours(moments, 3, 'plan_check')).toEqual([moments[1], moments[4]]);
+		expect(neighbours(moments, 1, 'planner')).toEqual([null, moments[2]]);
+		expect(neighbours(moments, 5, 'interviewer')).toEqual([moments[3], null]);
+	});
+	it('looks around the shown step when that is not the step of the event', () => {
+		expect(neighbours(moments, 5, 'planner')).toEqual([null, moments[2]]);
+		expect(neighbours(moments, 1, 'plan_check')).toEqual([moments[1], moments[4]]);
 	});
 });
 

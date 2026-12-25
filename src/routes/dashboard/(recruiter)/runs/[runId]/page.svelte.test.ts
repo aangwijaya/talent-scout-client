@@ -121,4 +121,35 @@ describe('graph run page in the DOM', () => {
 		flushSync();
 		expect(document.body.textContent).toMatch(/Event\s+1 \/ 50/);
 	});
+
+	it('phones show the steps around the current one at every event, also on a line', () => {
+		phone = true;
+		openRunning();
+		vi.advanceTimersByTime(10 * 60_000);
+		flushSync();
+		button('Restart').click();
+		flushSync();
+		const film = () =>
+			[...document.querySelector('[data-film]')!.children].map(
+				(column) =>
+					column.querySelector('.font-semibold')?.textContent ?? column.textContent?.trim()
+			);
+		const seen: ReturnType<typeof film>[] = [];
+		for (let at = 1; at <= 50; at += 1) {
+			const [before, now, after] = film();
+			seen.push([before, now, after]);
+			expect(before, `event ${at}`).not.toBe(now);
+			expect(after, `event ${at}`).not.toBe(now);
+			expect(document.querySelector('[data-card]')?.textContent).toContain(now);
+			expect(
+				document.querySelector('[aria-label="Replay position"]')?.getAttribute('aria-valuetext')
+			).toBe(`Event ${at} of 50, ${now}`);
+			document.querySelector<HTMLButtonElement>('[aria-label="Next event"]')!.click();
+			flushSync();
+		}
+		// Event 4 is the line from the plan to its check, event 9 the line to the questions.
+		expect(seen[3]).toEqual(['Start', 'Plan interview', 'Check plan']);
+		expect(seen[8]).toEqual(['Plan interview', 'Check plan', 'Ask questions']);
+		expect(seen[49][2]).toBe('End');
+	});
 });

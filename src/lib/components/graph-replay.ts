@@ -53,22 +53,29 @@ export function runMoments(events: readonly RunEvent[], startedAt: string | null
 	const lines = eventLines(events, formatCost);
 	let step: NodeId = 'planner';
 	return events.map((event, i) => {
-		step = event.node_id ?? (event.event === 'edge.traversed' ? event.data.to : step);
+		// The same step as `activeNodeId` in the run state: a line belongs to the step it leaves,
+		// except the last one, because your decision never starts by itself.
+		const opensGate = event.event === 'edge.traversed' && event.data.to === 'recruiter_gate';
+		step = event.node_id ?? (opensGate ? 'recruiter_gate' : step);
 		const { sentence, detail, raw } = lines[i];
 		return { step, title: sentence, detail, raw, time: relativeTime(event.ts, startedAt) };
 	});
 }
 
-/** The nearest moments before and after `index` that belong to another step. */
+/**
+ * The nearest moments of another step on each side of `shown`: around its last event up to
+ * `position`, or around its first one when it has not run yet.
+ */
 export function neighbours(
 	moments: readonly Moment[],
-	index: number
+	position: number,
+	shown: NodeId
 ): [Moment | null, Moment | null] {
-	const other = ({ step }: Moment) => step !== moments[index]?.step;
-	return [
-		moments.slice(0, Math.max(index, 0)).findLast(other) ?? null,
-		moments.slice(index + 1).find(other) ?? null
-	];
+	const own = ({ step }: Moment) => step === shown;
+	const other = (moment: Moment) => !own(moment);
+	const last = moments.slice(0, position).findLastIndex(own);
+	const at = last === -1 ? Math.max(moments.findIndex(own), 0) : last;
+	return [moments.slice(0, at).findLast(other) ?? null, moments.slice(at).find(other) ?? null];
 }
 
 /** A finger's movement as a step: 1 forward, -1 back, 0 when it could be a scroll. */

@@ -69,7 +69,7 @@
 	const shown = $derived(selected ?? current ?? steps[0].id);
 	const step = $derived(steps.find(({ id }) => id === shown) ?? steps[0]);
 	const word = $derived(live !== null ? 'Live' : playing ? 'Playing' : 'Paused');
-	const around = $derived(neighbours(moments, position - 1));
+	const around = $derived(neighbours(moments, position, shown));
 
 	let listOpener = $state<HTMLElement | null>(null);
 
