@@ -202,15 +202,15 @@
 		if (!kept) recorder?.reset();
 	}
 
-	// Each new question: a fresh answer, read aloud once it has fully arrived. An applicant who
-	// chose "Answer in text instead" hears nothing unless they press Replay question.
+	// Each new question: a fresh answer, read aloud once it has fully arrived. Also when recording
+	// was declined: docs/API.md keeps the interviewer read aloud there.
 	let seen: string | null = null;
 	$effect(() => {
 		if (!question?.complete || question.id === seen) return;
 		seen = question.id;
 		questionAt = performance.now();
 		recorder?.reset();
-		if (voice.recording_consent !== false) reader?.read(question.id, question.text);
+		reader?.read(question.id, question.text);
 	});
 
 	function toText(next: FallbackReason, failure: VoiceFailure | null = null) {
