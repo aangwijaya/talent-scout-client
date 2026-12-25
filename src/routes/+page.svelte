@@ -10,7 +10,7 @@
 	import Dialog from '$lib/components/Dialog.svelte';
 	import LoginForm from '$lib/components/LoginForm.svelte';
 	import Logo from '$lib/components/Logo.svelte';
-	import RunLine from '$lib/components/landing/RunLine.svelte';
+	import SampleReplay from '$lib/components/landing/SampleReplay.svelte';
 	import { hashLink, isPlainClick } from '$lib/scroll';
 	import type { PageProps } from './$types';
 
@@ -53,7 +53,7 @@
 	};
 
 	// Link previews (LinkedIn, chat apps) read these; their image URL has to be absolute.
-	const SITE = 'https://talentscout-id.vercel.app';
+	const SITE = 'https://talentscout.wijayasakti.workers.dev';
 	const preview = {
 		image: `${SITE}/og.png`,
 		alt: 'Talent Scout: a sample review with a score per criterion and the quote behind it'
@@ -145,7 +145,9 @@
 			class="wrap flex min-h-[66px] flex-wrap items-center gap-2 border-b border-swiss-line lg:gap-[3vw] lg:py-6"
 		>
 			<a href="#top" class="mr-auto flex min-h-11 items-center" {@attach jump}><Logo /></a>
-			<nav class="hidden text-base font-[620] lg:flex lg:gap-[3vw]">{@render navigation()}</nav>
+			<nav aria-label="Main" class="hidden text-base font-[620] lg:flex lg:gap-[3vw]">
+				{@render navigation()}
+			</nav>
 			<Button
 				href={signIn}
 				variant="primary"
@@ -165,6 +167,7 @@
 			>
 			<nav
 				id="navigation"
+				aria-label="Menu"
 				class={[
 					menuOpen ? 'flex' : 'hidden',
 					'w-full flex-col pb-2 text-base font-[620] lg:hidden'
@@ -219,9 +222,9 @@
 				id="evidence"
 				role="region"
 				aria-label="Sample interview replay"
-				class="col-span-full min-w-0"
+				class="min-w-0 max-lg:-mx-[5.5556%] lg:col-span-full"
 			>
-				<RunLine />
+				<SampleReplay />
 			</div>
 			<div
 				class="grid gap-3 lg:col-span-10 lg:col-start-3 lg:grid-cols-[1fr_2fr] lg:gap-8 lg:border-t lg:border-swiss-line lg:pt-5"

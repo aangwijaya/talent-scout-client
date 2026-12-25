@@ -20,8 +20,13 @@ const { default: Page } = await import('./+page.svelte');
 
 beforeAll(() => {
 	stubDialog();
-	// The run line reads the reduced-motion preference on mount.
-	vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media }));
+	// The sample replay picks its layout by screen width.
+	vi.stubGlobal('matchMedia', (media: string) => ({
+		matches: false,
+		media,
+		addEventListener() {},
+		removeEventListener() {}
+	}));
 });
 
 let instance: ReturnType<typeof mount> | undefined;
@@ -56,8 +61,8 @@ describe('landing page', () => {
 		const meta = (key: string) =>
 			document.head.querySelector(`meta[property="${key}"]`)?.getAttribute('content');
 		expect(meta('og:title')).toBe(document.title);
-		expect(meta('og:url')).toBe('https://talentscout-id.vercel.app/');
-		expect(meta('og:image')).toBe('https://talentscout-id.vercel.app/og.png');
+		expect(meta('og:url')).toBe('https://talentscout.wijayasakti.workers.dev/');
+		expect(meta('og:image')).toBe('https://talentscout.wijayasakti.workers.dev/og.png');
 		// The declared size must match the file: the PNG header holds width and height.
 		const png = readFileSync('static/og.png');
 		expect(meta('og:image:width')).toBe(String(png.readUInt32BE(16)));
@@ -121,6 +126,13 @@ describe('landing page', () => {
 		expect(document.querySelector('#review')?.textContent).toContain('Needs your review');
 		expect(document.querySelector('#evidence [data-run-panel]')).not.toBeNull();
 		expect(hrefs('Sign in')).toEqual(['/dashboard/login', '/dashboard/login']);
+	});
+	it('names its navigations apart', () => {
+		setup();
+		const names = [...document.querySelectorAll('nav')].map((nav) =>
+			nav.getAttribute('aria-label')
+		);
+		expect(names).toEqual(['Main', 'Menu']);
 	});
 	it('only offers the applicant path with a demo job', () => {
 		setup();

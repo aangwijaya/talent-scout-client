@@ -1,5 +1,6 @@
 // Copy and display rules for the advisory answer-authenticity card and the per-answer entry line.
 import type { Authenticity, MessageEntry, RecruiterMessage } from '$lib/server/api/types';
+import { isSpoken } from './voice-review';
 
 export type AuthenticityTone = Authenticity['level'] | 'unassessed';
 
@@ -35,7 +36,7 @@ const checkedFormat = new Intl.DateTimeFormat('en-US', {
 /** "No concern" in words that fit how this applicant answered. */
 function noConcern(messages: readonly RecruiterMessage[]): string {
 	const answers = messages.filter(({ role }) => role === 'applicant');
-	const spoken = answers.filter(({ entry }) => entry?.mode === 'spoken').length;
+	const spoken = answers.filter(isSpoken).length;
 	if (spoken === 0) return LEVELS.none.summary;
 	return spoken === answers.length
 		? 'The spoken answers fit a live conversation.'

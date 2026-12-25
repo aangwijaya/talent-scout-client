@@ -10,7 +10,14 @@ vi.mock('$app/paths', () => ({
 			.replace('/(recruiter)', '')
 			.replace(/\[(\w+)\]/g, (_: string, key: string) => params[key] ?? '')
 }));
-vi.mock('$app/forms', () => ({ enhance: () => ({}) }));
+/** What each form passed to `use:enhance`, by its action. */
+const submits = vi.hoisted(() => new Map<string | null, unknown>());
+vi.mock('$app/forms', () => ({
+	enhance: (form: HTMLFormElement, submit: unknown) => {
+		submits.set(form.getAttribute('action'), submit);
+		return {};
+	}
+}));
 const nav = vi.hoisted(() => ({ invalidate: vi.fn(async () => {}) }));
 vi.mock('$app/navigation', () => nav);
 
@@ -96,6 +103,33 @@ describe('review page auto-refresh', () => {
 		instance = undefined;
 		vi.advanceTimersByTime(60_000);
 		expect(nav.invalidate).not.toHaveBeenCalled();
+	});
+});
+
+describe('decision dialog', () => {
+	it('offers Reload when the application moved on (409), which refreshes and closes', async () => {
+		setup('review');
+		button('Shortlist').click();
+		await tick();
+		flushSync();
+		const dialog = document.querySelector('dialog')!;
+		expect(dialog.open).toBe(true);
+		const action = dialog.querySelector('form')!.getAttribute('action');
+		const submit = submits.get(action) as () => (o: unknown) => Promise<void>;
+		await submit()({
+			result: { type: 'failure', status: 409, data: { decisionError: 'invalid_state' } },
+			update: async () => {}
+		});
+		flushSync();
+		expect(dialog.open).toBe(true);
+		const reload = [...dialog.querySelectorAll('button')].find(
+			(b) => b.textContent?.trim() === 'Reload'
+		);
+		if (!reload) expect.unreachable('no Reload in the dialog');
+		reload.click();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(nav.invalidate).toHaveBeenCalledWith('app:application');
+		expect(dialog.open).toBe(false);
 	});
 });
 

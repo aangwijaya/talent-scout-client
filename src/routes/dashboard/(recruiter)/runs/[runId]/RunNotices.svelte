@@ -15,7 +15,7 @@
 </script>
 
 {#if connection !== null}
-	<div class="px-6 pt-3 max-sm:px-4">
+	<div class="mb-3">
 		<Notice
 			variant="warning"
 			role="alert"
@@ -31,7 +31,7 @@
 	</div>
 {/if}
 {#if runError !== null}
-	<div class="px-6 pt-3 max-sm:px-4">
+	<div class="mb-3">
 		<Notice variant="danger">
 			The run failed with <code class="font-mono">{runError}</code>. The steps after it were
 			skipped.

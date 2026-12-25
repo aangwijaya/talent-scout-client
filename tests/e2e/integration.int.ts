@@ -151,8 +151,9 @@ test('apply, screen, review, shortlist and watch the run against the real API', 
 		try {
 			const graph = recruiter.getByRole('region', { name: /Graph of the run/ });
 			// The pinned server's graph has 10 nodes since fluency (S-V5); it is skipped in a text session.
-			await expect(graph.locator('.svelte-flow__node')).toHaveCount(10);
-			const events = recruiter.locator('section[aria-labelledby="events-title"]');
+			await expect(graph.locator('[data-step]')).toHaveCount(10);
+			await recruiter.getByRole('button', { name: 'All events' }).click();
+			const events = recruiter.getByRole('dialog', { name: 'All events' });
 			await expect(events.getByText(/^run\.completed · #\d+$/)).toBeVisible({
 				timeout: 30_000
 			});

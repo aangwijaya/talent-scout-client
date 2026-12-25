@@ -155,46 +155,26 @@ test('apply, finish the screening chat, then review the application', async ({ p
 
 	await test.step('replay the run up to the authenticity node', async () => {
 		await page.goto(`/dashboard/runs/${SUCCEEDED_RUN_ID}`);
-		// A graph node on desktop, a Steps row on phones: the same plain name, kind and status.
-		// Event rows start with the same plain names, so match the whole label.
-		const node = page.getByRole('button', {
-			name: 'Check authenticity, AI step, Passed',
-			exact: true
-		});
-		await expect(node).toBeVisible();
+		await expect(page.getByText('Event 50 / 50')).toBeVisible();
 		await expect(page.getByRole('radiogroup', { name: 'View mode' })).toBeVisible();
 		await expectNoHorizontalScroll(page);
-	});
-
-	await test.step('on phones, the Steps list expands a step and What happened shows all', async () => {
-		if ((page.viewportSize()?.width ?? 1280) >= 640) {
-			// Desktop: the graph is scaled to fit, never above 100%, and the page never scrolls sideways.
-			await expect(page.getByRole('region', { name: /Graph of the run/ })).toBeVisible();
+		if ((page.viewportSize()?.width ?? 1280) >= 1024) {
+			await expect(
+				page.getByRole('button', { name: 'Check authenticity, AI step, Passed', exact: true })
+			).toBeVisible();
 			return;
 		}
-		const row = page.getByRole('button', { name: /^Score answers, AI step, / });
-		const box = await row.boundingBox();
-		expect(box?.height ?? 0).toBeGreaterThanOrEqual(56);
-		await expect(row).toHaveAttribute('aria-expanded', 'false');
-		await row.click();
-		await expect(row).toHaveAttribute('aria-expanded', 'true');
-		await expect(page.getByText('Rates each criterion from 1 to 5')).toBeVisible();
-
-		const events = page.locator('section[aria-labelledby="events-title"] ol > li');
-		await expect(events).toHaveCount(5);
-		const showAll = page.getByRole('button', { name: /^Show all \d+ events$/ });
-		expect((await showAll.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-		await showAll.click();
-		expect(await events.count()).toBeGreaterThan(5);
-
-		// Tapping an event opens its step's row, since phones have no detail panel.
-		await events.getByRole('button').filter({ hasText: 'Check evidence passed' }).first().click();
-		const evidence = page.getByRole('button', { name: /^Check evidence, Code check, / });
-		await expect(evidence).toHaveAttribute('aria-expanded', 'true');
-		await expect(evidence).toBeFocused();
-		await expectNoHorizontalScroll(page);
-		await page.setViewportSize({ width: 390, height: 844 });
-		await expectNoHorizontalScroll(page);
+		await page.getByRole('button', { name: 'All events' }).tap();
+		const events = page.getByRole('dialog', { name: 'All events' });
+		await events.getByRole('button', { name: /^Check authenticity Passed$/ }).tap();
+		await events
+			.getByRole('button', { name: /Check authenticity finished/ })
+			.first()
+			.tap();
+		await expect(events).toHaveCount(0);
+		await expect(page.getByRole('region', { name: 'Step detail' })).toContainText(
+			'Check authenticity'
+		);
 	});
 });
 
@@ -1826,21 +1806,126 @@ test.describe('Swiss Paper review', () => {
 
 test.describe('Swiss Paper recruiter', () => {
 	test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
-	test('failed run, step and detail use the X pill', async ({ page }) => {
-		await page.setViewportSize({ width: 390, height: 844 });
-		await page.goto('/dashboard/runs/4a8c2e6f-1b3d-4f5a-9e70-5c7a9b1d3f40');
+	async function openRun(page: Page, id: string) {
+		await page.goto(`/dashboard/runs/${id}`);
 		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
 		await page.getByRole('button', { name: 'Sign in' }).click();
-		const step = page.getByRole('button', { name: 'Check plan, Code check, Failed', exact: true });
-		const icon = 'span.rounded-badge svg.lucide-x[width="12"]';
-		await expect(page.locator('main header').locator(icon)).toBeVisible();
-		await expect(step.locator(icon)).toBeVisible();
+	}
+	const detail = (page: Page) => page.getByRole('region', { name: 'Step detail' });
+
+	test('failed run, step and detail use the X pill', async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await step.press('Enter');
+		await openRun(page, '4a8c2e6f-1b3d-4f5a-9e70-5c7a9b1d3f40');
+		// The stage draws only once the page runs in the browser, so a key press lands from here on.
+		await expect(page.getByText(/^Event (\d+) \/ \1$/)).toBeVisible();
 		await expect(
-			page.getByRole('region', { name: 'Check plan', exact: true }).locator(icon)
+			page.locator('main header span.rounded-badge svg.lucide-x[width="12"]')
 		).toBeVisible();
+		const step = page.getByRole('button', { name: /^Check plan, Code check, Failed/ });
+		await step.press('Enter');
+		await expect(step).toHaveAttribute('aria-pressed', 'true');
+		await expect(detail(page)).toContainText('Check plan · Failed');
 	});
+
+	for (const [width, height] of [
+		[1440, 900],
+		[1024, 768],
+		[390, 844],
+		[320, 568]
+	]) {
+		for (const [state, id, words] of [
+			['finished', SUCCEEDED_RUN_ID, 'Your review'],
+			['failed', '8e2a4c6d-3f5b-4a7c-b190-6d8f0a2c4e50', 'Failed'],
+			['running', '2c4e6a8b-5d7f-4b9a-a1c3-7e9b1d3f5a60', 'Running'],
+			['needs-review', '1d3f5a7b-9c2e-4a6d-8f10-3b5d7f9a1c30', 'Your review']
+		]) {
+			test(`the ${state} run fits ${width}x${height}`, async ({ page }, testInfo) => {
+				await page.setViewportSize({ width, height });
+				await openRun(page, id);
+				await expect(page.getByRole('button', { name: 'All events' })).toBeEnabled();
+				await expect(page.locator('main')).toContainText(words);
+				await expectNoHorizontalScroll(page);
+				await page.screenshot({
+					path: testInfo.outputPath(`run-${state}-${width}.png`),
+					fullPage: true
+				});
+				if (width < 1024) return;
+				// The white sheet never covers a step.
+				const sheet = await detail(page).boundingBox();
+				for (const step of await page.locator('[data-step]').all()) {
+					const box = await step.boundingBox();
+					if (!sheet || !box) throw new Error('nothing drawn');
+					expect(
+						box.x + box.width <= sheet.x || box.y + box.height <= sheet.y,
+						(await step.getAttribute('aria-label')) ?? ''
+					).toBe(true);
+				}
+			});
+		}
+
+		test(`replay by keyboard at ${width}x${height}`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await openRun(page, SUCCEEDED_RUN_ID);
+			const at = (n: number) => expect(page.getByText(`Event ${n} / 50`)).toBeVisible();
+			await at(50);
+			for (const control of await page.locator('[data-stage] button').all()) {
+				const box = await control.boundingBox();
+				expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+			}
+			const slider = page.getByRole('slider', { name: 'Replay position' });
+			await slider.press('Home');
+			await at(1);
+			await slider.press('ArrowRight');
+			await at(2);
+			await page.getByRole('button', { name: 'Next event' }).press('Enter');
+			await at(3);
+
+			const all = page.getByRole('button', { name: 'All events' });
+			const dialog = page.getByRole('dialog', { name: 'All events' });
+			await all.press('Enter');
+			await expect(dialog.locator('ol[data-events] button')).toHaveCount(50);
+			const sheet = await dialog.boundingBox();
+			expect((sheet?.x ?? 0) + (sheet?.width ?? 0)).toBeLessThanOrEqual(width);
+			await expectNoHorizontalScroll(page);
+			await page.keyboard.press('Escape');
+			await expect(dialog).toHaveCount(0);
+			await expect(all).toBeFocused();
+			await all.press('Enter');
+			await dialog.getByRole('button', { name: 'Close' }).press('Enter');
+			await expect(all).toBeFocused();
+			await all.press('Enter');
+			await dialog.locator('ol[data-events] button').nth(6).press('Enter');
+			await expect(dialog).toHaveCount(0);
+			await at(7);
+			await expect(all).toBeFocused();
+		});
+	}
+
+	test('the decision buttons stay reachable after an error on a short phone', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 400 });
+		await page.goto(`/dashboard/applications/${REVIEW_APPLICATION_ID}`);
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		const open = page.getByRole('button', { name: 'Shortlist', exact: true });
+		const dialog = page.getByRole('dialog');
+		await expect(async () => {
+			await open.click();
+			await expect(dialog).toBeVisible({ timeout: 1000 });
+		}).toPass();
+		await page.route('**/applications/**', (route) =>
+			route.request().method() === 'POST' ? route.abort() : route.continue()
+		);
+		await dialog.getByRole('button', { name: 'Confirm shortlist' }).click();
+		await expect(dialog.getByRole('alert')).toBeVisible();
+		for (const name of ['Confirm shortlist', 'Cancel']) {
+			const button = dialog.getByRole('button', { name });
+			await button.focus();
+			await expect(button).toBeInViewport({ ratio: 1 });
+		}
+		await page.keyboard.press('Enter');
+		await expect(dialog).toHaveCount(0);
+	});
+
 	for (const [width, height] of [
 		[1440, 900],
 		[390, 844],

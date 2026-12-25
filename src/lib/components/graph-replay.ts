@@ -1,0 +1,76 @@
+// What the graph, the controls and the event list draw. A real run and the landing sample both
+// become these, so the drawing itself holds no data.
+import type { RunEvent } from '$lib/events';
+import type { NodeId } from '$lib/server/api/types';
+import type { NodeVisual, RunState } from '$lib/stores/graph';
+import { RUN_ORDER, eventLines } from './graph-copy';
+import { relativeTime, statusLabel } from './graph-layout';
+import { formatCost } from './review';
+
+export type GraphStep = {
+	id: NodeId;
+	visual: NodeVisual;
+	/** The state in words. */
+	status: string;
+	attempt?: number;
+};
+export type GraphLine = { id: string; state: 'idle' | 'taken' | 'latest'; retry: boolean };
+export type Moment = {
+	step: NodeId;
+	title: string;
+	/** The step's state at this event, when it differs from the step's own status. */
+	state?: string;
+	detail?: string | null;
+	raw?: string;
+	time?: string;
+};
+
+/** Steps are numbered by their place in this run, so an older run has no gaps. */
+export const stepNumber = (steps: readonly GraphStep[], id: NodeId) =>
+	String(steps.findIndex((step) => step.id === id) + 1).padStart(2, '0');
+
+export const runSteps = (run: RunState): GraphStep[] =>
+	RUN_ORDER.filter((id) => id in run.nodes).map((id) => {
+		const node = run.nodes[id];
+		return {
+			id,
+			visual: node.visual,
+			status: statusLabel(node),
+			attempt: node.attempt ?? undefined
+		};
+	});
+
+export const runLines = (run: RunState): GraphLine[] =>
+	run.edges
+		.filter(({ from, to }) => from in run.nodes && to in run.nodes)
+		.map(({ id, taken, retryPath }) => ({
+			id,
+			state: id === run.latestEdgeId ? 'latest' : taken ? 'taken' : 'idle',
+			retry: retryPath
+		}));
+
+export function runMoments(events: readonly RunEvent[], startedAt: string | null): Moment[] {
+	const lines = eventLines(events, formatCost);
+	let step: NodeId = 'planner';
+	return events.map((event, i) => {
+		step = event.node_id ?? (event.event === 'edge.traversed' ? event.data.to : step);
+		const { sentence, detail, raw } = lines[i];
+		return { step, title: sentence, detail, raw, time: relativeTime(event.ts, startedAt) };
+	});
+}
+
+/** The nearest moments before and after `index` that belong to another step. */
+export function neighbours(
+	moments: readonly Moment[],
+	index: number
+): [Moment | null, Moment | null] {
+	const other = ({ step }: Moment) => step !== moments[index]?.step;
+	return [
+		moments.slice(0, Math.max(index, 0)).findLast(other) ?? null,
+		moments.slice(index + 1).find(other) ?? null
+	];
+}
+
+/** A finger's movement as a step: 1 forward, -1 back, 0 when it could be a scroll. */
+export const swipeStep = (dx: number, dy: number): -1 | 0 | 1 =>
+	Math.abs(dx) > 50 && Math.abs(dx) > 1.6 * Math.abs(dy) ? (dx < 0 ? 1 : -1) : 0;

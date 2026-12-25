@@ -6,7 +6,7 @@ export default async function recruiter(page, side, state) {
 	await page.waitForURL(
 		state === 'jobs'
 			? /\/dashboard\/jobs$/
-			: /\/dashboard\/(?:jobs\/[^/]+(?:\/edit)?|applications\/[^/]+)$/
+			: /\/dashboard\/(?:jobs\/[^/]+(?:\/edit)?|applications\/[^/]+|runs\/[^/]+)$/
 	);
 	await page.locator('main h1').waitFor();
 }

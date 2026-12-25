@@ -11,7 +11,7 @@
 	// filter change on the same page is handled by the page itself, which keeps its header.
 	const skeleton = $derived(skeletonFor(navigating.to?.route.id, page.route.id));
 
-	const fullWidth = $derived(
+	const run = $derived(
 		skeleton === 'run' ||
 			(!skeleton && page.route.id === '/dashboard/(recruiter)/runs/[runId]' && !page.error)
 	);
@@ -40,7 +40,7 @@
 				page.route.id === '/dashboard/(recruiter)/applications/[applicationId]')
 	);
 
-	const swiss = $derived(listing || editor || review);
+	const swiss = $derived(listing || editor || review || run);
 
 	// Applications and graph runs share the same "failed" status.
 	setContext(
@@ -50,13 +50,11 @@
 </script>
 
 <div class={['min-h-dvh', swiss ? 'bg-swiss-canvas text-swiss-ink' : 'bg-canvas']}>
-	<RecruiterNav compact={fullWidth} />
+	<RecruiterNav />
 	<main
-		class={fullWidth
-			? ''
-			: swiss
-				? 'mx-auto w-[90%] max-w-[1200px] pt-[26px] pb-16 min-[1350px]:max-w-[1320px] sm:w-[89%]'
-				: 'mx-auto max-w-[1200px] p-4 sm:p-6'}
+		class={swiss
+			? 'mx-auto w-[90%] max-w-[1200px] pt-[26px] pb-16 min-[1350px]:max-w-[1320px] sm:w-[89%]'
+			: 'mx-auto max-w-[1200px] p-4 sm:p-6'}
 	>
 		{#if skeleton}
 			<RouteSkeleton kind={skeleton} />

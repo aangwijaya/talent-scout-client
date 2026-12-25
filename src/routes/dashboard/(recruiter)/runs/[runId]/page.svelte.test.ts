@@ -1,9 +1,9 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubDialog } from '$lib/components/dialog-stub';
 import { MOCK_RUN_ID, mockRunEvents } from '$lib/mock';
 import { graphRunSnapshot } from '$lib/server/api/fixtures';
 
-vi.mock('@xyflow/svelte/dist/base.css', () => ({}));
 vi.mock('$app/paths', () => ({
 	resolve: (route: string, params: Record<string, string> = {}) =>
 		route
@@ -20,14 +20,7 @@ let instance: ReturnType<typeof mount> | undefined;
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.spyOn(Math, 'random').mockReturnValue(0);
-	vi.stubGlobal(
-		'ResizeObserver',
-		class {
-			observe() {}
-			unobserve() {}
-			disconnect() {}
-		}
-	);
+	stubDialog();
 	vi.stubGlobal('matchMedia', (media: string) => ({
 		media,
 		matches: phone && media.includes('max-width'),
@@ -66,6 +59,9 @@ const radio = (label: string) =>
 		b.textContent?.includes(label)
 	)!;
 
+const button = (name: string) =>
+	[...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
+
 describe('graph run page in the DOM', () => {
 	it('switches to Replay at the last event when a live run ends, and makes Replay the tab stop', () => {
 		openRunning();
@@ -79,7 +75,7 @@ describe('graph run page in the DOM', () => {
 		expect(radio('Replay').getAttribute('aria-checked')).toBe('true');
 		expect(radio('Replay').tabIndex).toBe(0);
 		expect(radio('Live').tabIndex).toBe(-1);
-		const slider = document.querySelector<HTMLInputElement>('#replay-position');
+		const slider = document.querySelector<HTMLInputElement>('[aria-label="Replay position"]');
 		expect(slider?.value).toBe(String(total));
 	});
 
@@ -91,19 +87,38 @@ describe('graph run page in the DOM', () => {
 		expect(mono).toContainEqual(expect.stringMatching(/\d{4}, \d{2}:\d{2} UTC$/));
 	});
 
-	it('hides the phone Overview graph from assistive tech', () => {
-		phone = true;
+	it('picking an event of a live run leaves Live and holds the replay there', () => {
+		openRunning();
+		vi.advanceTimersByTime(8_000);
+		flushSync();
+		expect(radio('Live').getAttribute('aria-checked')).toBe('true');
+		expect(document.querySelector('[aria-label="Replay position"]')).toBeNull();
+
+		button('All events').click();
+		flushSync();
+		document.querySelectorAll<HTMLButtonElement>('ol[data-events] button')[1].click();
+		flushSync();
+		expect(radio('Replay').getAttribute('aria-checked')).toBe('true');
+		expect(document.querySelector('dialog')).toBeNull();
+		expect(document.body.textContent).toMatch(/Event\s+2 \//);
+		vi.advanceTimersByTime(8_000);
+		flushSync();
+		expect(document.body.textContent).toMatch(/Event\s+2 \//);
+	});
+
+	it.each([false, true])('replays real events with no sample text (phone: %s)', (small) => {
+		phone = small;
 		openRunning();
 		vi.advanceTimersByTime(10 * 60_000);
 		flushSync();
-
-		const overview = document.querySelector('[aria-labelledby="overview-title"]');
-		// The GraphView root: the overview card's heading row, then the graph's own wrapper.
-		const graph = overview?.querySelector<HTMLElement>(':scope > div.mt-2 > :first-child');
-		if (!graph) expect.unreachable('the Overview graph');
-		expect(graph.getAttribute('aria-hidden')).toBe('true');
-		// jsdom has no `inert` property, so Svelte sets it as a plain property instead of the attribute.
-		expect(graph.hasAttribute('inert') || graph.inert === true).toBe(true);
-		expect(overview?.querySelector('[role="region"]')).toBeNull();
+		expect(document.querySelectorAll('[data-stage]')).toHaveLength(1);
+		const text = document.body.textContent ?? '';
+		expect(text).toMatch(/Event\s+50 \/ 50/);
+		expect(text).toContain('Your review');
+		for (const sample of ['Sample', '40 million', 'Illustrative', 'Demo'])
+			expect(text).not.toContain(sample);
+		button('Restart').click();
+		flushSync();
+		expect(document.body.textContent).toMatch(/Event\s+1 \/ 50/);
 	});
 });

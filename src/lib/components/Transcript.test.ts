@@ -72,6 +72,17 @@ describe('Transcript in a voice session', () => {
 		}
 	});
 
+	it('labels a recorded answer without an entry as spoken', () => {
+		const recorded = message({
+			entry: null,
+			audio: { duration_ms: 42_000, language: 'en', status: 'available' }
+		});
+		const html = transcript([question, recorded]);
+		expect(html).toContain('data-mode="spoken"');
+		expect(html).toContain('Spoken · English');
+		expect(html).not.toContain('Typed');
+	});
+
 	it('numbers the players by answer and points them at the BFF route', () => {
 		expect(body).toMatch(/aria-label="Play answer, 42 seconds"/);
 		expect(body).toContain(`src="/audio/${spoken.id}"`);
