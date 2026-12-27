@@ -1852,10 +1852,28 @@ test.describe('Swiss Paper applicant', () => {
 
 		test(`received at ${width}x${height} follows the reference`, async ({ page }) => {
 			await page.setViewportSize({ width, height });
-			await page.goto(SHORT_JD);
-			await page.getByLabel('Full name').fill('Rani Putri');
+			// Exercise typing into the server-rendered form before Svelte hydrates it.
+			const hydration = Promise.withResolvers<void>();
+			await page.route('**/_app/immutable/entry/start.*.js', async (route) => {
+				await hydration.promise;
+				await route.continue();
+			});
+			const name = page.getByLabel('Full name');
+			try {
+				await page.goto(SHORT_JD, { waitUntil: 'domcontentloaded' });
+				await name.fill('Rani Putri');
+			} finally {
+				hydration.resolve();
+			}
+			const cv = page.locator('input[name="cv"]');
+			await expect(async () => {
+				await cv.setInputFiles(CV);
+				await expect(page.getByRole('button', { name: /^Remove / })).toBeVisible({
+					timeout: 500
+				});
+			}).toPass({ timeout: 5000 });
+			await expect(name).toHaveValue('Rani Putri');
 			await page.getByLabel('Email').fill('accepted@example.com');
-			await page.locator('input[name="cv"]').setInputFiles(CV);
 			await submit(page).click();
 			const h1 = page.getByRole('heading', { level: 1, name: 'Application received' });
 			await expect(h1).toBeFocused();
