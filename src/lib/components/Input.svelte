@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import type { Snippet } from 'svelte';
 	import type { HTMLInputAttributes } from 'svelte/elements';
 
@@ -11,8 +12,19 @@
 		trailing?: Snippet;
 	};
 
-	let { label, error, look = 'harbor', trailing, id, class: className, ...rest }: Props = $props();
+	let {
+		label,
+		error,
+		look = 'harbor',
+		trailing,
+		id,
+		class: className,
+		value,
+		defaultValue,
+		...rest
+	}: Props = $props();
 
+	const initialValue = untrack(() => value);
 	const generatedId = $props.id();
 	const inputId = $derived(id ?? generatedId);
 	const errorId = $derived(`${inputId}-error`);
@@ -24,6 +36,16 @@
 	<div class="relative">
 		<input
 			{...rest}
+			defaultValue={defaultValue ?? initialValue}
+			{@attach (input) => {
+				// Let the browser keep edits made before hydration, then apply later prop changes.
+				let previousValue = initialValue;
+				$effect(() => {
+					if (value === previousValue) return;
+					input.value = String(value ?? '');
+					previousValue = value;
+				});
+			}}
 			id={inputId}
 			aria-invalid={error ? true : undefined}
 			aria-describedby={error ? errorId : undefined}

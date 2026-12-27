@@ -343,10 +343,23 @@ test('without DEMO_PASSWORD there is no demo card and no apply notice', async ({
 	await expect(page).toHaveURL(/\/dashboard\/login/);
 	await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Demo access' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Use demo password' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Copy demo password' })).toHaveCount(0);
 
 	await page.goto(`/apply/${JOB_ID}`);
 	await expect(page.getByRole('heading', { name: 'Your details' })).toBeVisible();
 	await expect(page.getByText(/This is a public demo/)).toHaveCount(0);
+});
+
+test('the nine-step replay grid leaves the last empty cell clear', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('/dashboard/runs/' + SUCCEEDED_RUN_ID);
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.getByRole('button', { name: 'All events' }).click();
+	const grid = page.getByRole('dialog', { name: 'All events' }).locator('[data-step-grid]');
+	await expect(grid.locator(':scope > li')).toHaveCount(9);
+	await expect(grid).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 });
 
 test('the run replay keeps readable buttons and a visible focus outline', async ({
@@ -690,11 +703,221 @@ test.describe('public demo', () => {
 		}
 	});
 
+	test('phone All events uses explicit arrowhead fills matching the strokes', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(base);
+		await page.getByRole('button', { name: 'All events' }).click();
+		const map = page.getByRole('dialog', { name: 'All events' });
+		const edges = map.locator('path[data-edge][marker-end]');
+		await expect.poll(() => edges.count()).toBeGreaterThan(0);
+		expect(
+			await edges.evaluateAll((paths) =>
+				paths.map((path) => {
+					const id = path.getAttribute('marker-end')!.slice(5, -1);
+					const arrowhead = document.getElementById(id)!.querySelector('path')!;
+					return getComputedStyle(arrowhead).fill === getComputedStyle(path).stroke;
+				})
+			)
+		).not.toContain(false);
+		expect(await map.locator('marker path[fill="context-stroke"]').count()).toBe(0);
+		expect(await map.locator('marker').count()).toBe(3);
+	});
+
+	test.describe('Swiss home', () => {
+		test.use({ hasTouch: true, reducedMotion: 'reduce' });
+
+		for (const [width, height, scale] of [
+			[1440, 900, 1],
+			[390, 844, 1],
+			[320, 568, 1],
+			[360, 740, 1],
+			[430, 932, 1],
+			[768, 900, 1],
+			[568, 320, 1],
+			[390, 844, 2],
+			[320, 568, 2]
+		]) {
+			test(`home at ${width}x${height} text x${scale}`, async ({ page }, info) => {
+				test.skip(info.project.name !== 'desktop', 'uses explicit viewports');
+				await page.setViewportSize({ width, height });
+				await page.goto(base);
+				await page.evaluate(() => document.fonts.ready);
+				const scaleText = () =>
+					page.evaluate((factor) => {
+						const sizes = [...document.querySelectorAll<HTMLElement>('body *')].map(
+							(el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const
+						);
+						for (const [el, size] of sizes) el.style.fontSize = size * factor + 'px';
+					}, scale);
+				if (scale === 2) await scaleText();
+				await expectNoHorizontalScroll(page);
+				await page.screenshot({ path: info.outputPath('home.png') });
+				const banner = page.getByRole('banner');
+				const desktop = width >= 1024;
+				const nav = banner.getByRole('navigation');
+				const signIn = banner.getByRole('link', { name: 'Sign in' });
+				await expect.soft(banner.getByRole('button', { name: 'Menu' })).toHaveCount(0);
+				const labels = desktop
+					? ['Sample review', 'How it’s built', 'Code']
+					: ['Review', 'How it works', 'Code'];
+				const navLinks = nav.getByRole('link');
+				const navNames = desktop ? [...labels, 'Sign in'] : labels;
+				await expect(navLinks).toHaveCount(navNames.length);
+				for (const [index, name] of navNames.entries()) {
+					await expect(navLinks.nth(index)).toHaveAccessibleName(name);
+				}
+				if (!desktop) {
+					const signInBox = (await signIn.boundingBox())!;
+					expect(signInBox.height).toBeGreaterThanOrEqual(44);
+					expect(signInBox.width).toBeGreaterThanOrEqual(44);
+					expect((await nav.boundingBox())!.y).toBeGreaterThanOrEqual(
+						signInBox.y + signInBox.height
+					);
+					await expect.soft(signIn).toHaveCSS('text-decoration-line', 'underline');
+				}
+				const description = page.getByText('Apply with a sample CV and answer by chat or voice.', {
+					exact: true
+				});
+				const positions = await description.evaluate((el) => {
+					const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+					const range = document.createRange();
+					const words = [];
+					for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+						for (const match of (node.textContent ?? '').matchAll(/chat|or(?=\s+voice)|voice/g)) {
+							range.setStart(node, match.index);
+							range.setEnd(node, match.index + match[0].length);
+							words.push(range.getBoundingClientRect().y);
+						}
+					}
+					return words;
+				});
+				expect(positions).toHaveLength(3);
+				expect.soft(new Set(positions).size).toBe(1);
+				const review = nav.getByRole('link', { name: labels[0], exact: true });
+				await expect(review.locator('> span').last()).toHaveCSS(
+					'background-color',
+					'rgb(238, 218, 255)'
+				);
+				await page.keyboard.press('Tab');
+				await review.focus();
+				await expect(review).toHaveCSS('outline-style', 'solid');
+				await expect(review.locator('> span').last()).toHaveCSS('transform', 'none');
+				if ([320, 390, 1440].includes(width)) {
+					if (process.env.AXE_PATH) await page.addScriptTag({ path: process.env.AXE_PATH });
+					const axe = async () => {
+						if (!process.env.AXE_PATH || scale !== 1) return;
+						expect
+							.soft(
+								await page.evaluate(
+									async () =>
+										(
+											await Reflect.get(window, 'axe').run({
+												runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+											})
+										).violations
+								)
+							)
+							.toEqual([]);
+					};
+					await axe();
+					await signIn.tap();
+					const dialog = page.getByRole('dialog', { name: 'Sign in' });
+					await expect(dialog).toBeVisible();
+					expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+					await page.screenshot({ path: info.outputPath('sign-in-dialog.png') });
+					await axe();
+					await page.keyboard.press('Escape');
+					await expect(signIn).toBeFocused();
+				}
+				await page.goto(base + '/dashboard/login');
+				if (scale === 2) await scaleText();
+				await expectNoHorizontalScroll(page);
+				await page.screenshot({ path: info.outputPath('sign-in-page.png') });
+			});
+		}
+
+		test('home quote returns to the System design row by touch and keyboard', async ({
+			page
+		}, info) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			await page.goto(base);
+			const row = page.getByRole('row', { name: /System design/ });
+			await expect(row.getByRole('cell', { name: '4/5' })).toBeVisible();
+			const see = row.getByRole('link', { name: /see .*quote.*system design/i });
+			await expect(see).toHaveText('See quote');
+			await expect(page.getByText('View the evidence')).toHaveCount(0);
+			const back = page.getByRole('link', { name: 'Back to System design' });
+			await expect(back).toBeHidden();
+			for (const method of ['touch', 'keyboard']) {
+				await page.emulateMedia({ reducedMotion: method === 'touch' ? 'reduce' : 'no-preference' });
+				if (method === 'touch') await see.tap();
+				else await see.press('Enter');
+				const quote = page.locator('#excerpt blockquote');
+				await expect(quote).toBeFocused();
+				await expect(quote).toBeInViewport();
+				await expect(quote).toContainText('sequential scan');
+				await expect(quote).toHaveCSS(
+					'animation-name',
+					method === 'touch' ? 'none' : /highlight-quote/
+				);
+				await expect(quote).toHaveCSS('opacity', '1');
+				await expect(back).toBeVisible();
+				await page.screenshot({ path: info.outputPath(`quote-${method}.png`) });
+				if (method === 'touch') await back.tap();
+				else {
+					await page.keyboard.press('Tab');
+					await expect(back).toBeFocused();
+					await page.keyboard.press('Enter');
+				}
+				await expect(see).toBeFocused();
+				// The smooth scroll passes the row on its way, so measure where it ends.
+				let last = NaN;
+				await expect
+					.poll(async () => {
+						const y = await page.evaluate(() => window.scrollY);
+						const still = y === last;
+						last = y;
+						return still;
+					})
+					.toBe(true);
+				await expect(row).toBeInViewport({ ratio: 1 });
+			}
+		});
+
+		test('home demo role cards have a single full-card touch action', async ({ page }) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			await page.goto(base);
+			await page.getByRole('link', { name: 'Try the demo' }).tap();
+			await expect(page.locator('#demo')).toBeInViewport();
+			const review = page.getByRole('heading', { name: 'Review an interview' });
+			const apply = page.getByRole('heading', { name: 'Try an interview' });
+			for (const heading of [review, apply]) {
+				const card = heading.locator('xpath=../..');
+				const action = card.getByRole('link').or(card.getByRole('button'));
+				await expect(action).toHaveCount(1);
+				await expect(action).toHaveCSS('text-decoration-line', 'underline');
+				expect((await action.boundingBox())!.y).toBeGreaterThan((await heading.boundingBox())!.y);
+			}
+			const dialog = page.getByRole('dialog', { name: 'Sign in' });
+			await review.scrollIntoViewIfNeeded();
+			await page.touchscreen.tap(
+				...(await review.boundingBox().then((box) => [box!.x + 2, box!.y + 2] as const))
+			);
+			await expect(dialog).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(page.locator('#demo').getByRole('link', { name: 'Sign in' })).toBeFocused();
+			await apply.scrollIntoViewIfNeeded();
+			await page.touchscreen.tap(
+				...(await apply.boundingBox().then((box) => [box!.x + 2, box!.y + 2] as const))
+			);
+			await expect(page).toHaveURL(base + '/apply/' + JOB_ID);
+		});
+	});
 	test('a fresh visitor signs in with the shown demo password', async ({ page, context }) => {
 		await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
 		await page.goto(`${base}/dashboard/login`);
 
-		const card = page.getByRole('status').filter({ hasText: 'Demo access' });
+		const card = page.getByRole('heading', { name: 'Demo access' }).locator('..');
 		await expect(card).toContainText('This is a public demo. Sign in with the password below.');
 		const shown = await card.getByTestId('demo-password').innerText();
 		expect(shown).toBe(PASSWORD);
@@ -705,7 +928,12 @@ test.describe('public demo', () => {
 		await expect(card.locator('[aria-live="polite"]')).not.toBeEmpty();
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(PASSWORD);
 
-		await page.getByLabel('Password', { exact: true }).fill(shown);
+		const field = page.getByLabel('Password', { exact: true });
+		await expect(field).toBeEmpty();
+		await card.getByRole('button', { name: 'Use demo password' }).click();
+		await expect(field).toHaveValue(shown);
+		await expect(card).toContainText('Password filled. Select Sign in to continue.');
+		await expect(page).toHaveURL(base + '/dashboard/login');
 		await page.getByRole('button', { name: 'Sign in' }).click();
 		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
@@ -737,7 +965,15 @@ test.describe('public demo', () => {
 		await expect(dialog.getByTestId('demo-password')).toHaveText(PASSWORD);
 		await expect(dialog.getByRole('button', { name: 'Copy demo password' })).toBeVisible();
 
-		await field.fill(PASSWORD);
+		await expect(field).toBeEmpty();
+		await dialog.getByRole('button', { name: 'Use demo password' }).click();
+		await expect(field).toHaveValue(PASSWORD);
+		await expect(dialog).toContainText('Password filled. Select Sign in to continue.');
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole('button', { name: 'Show password' }).click();
+		await expect(field).toHaveAttribute('type', 'text');
+		await dialog.getByRole('button', { name: 'Hide password' }).click();
+		await expect(field).toHaveAttribute('type', 'password');
 		await dialog.getByRole('button', { name: 'Sign in' }).click();
 		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
@@ -790,8 +1026,7 @@ test.describe('public demo', () => {
 			.getByRole('link', { name: 'Sign in' })
 			.click({ modifiers: ['ControlOrMeta'] });
 		const tab = await opened;
-		await tab.waitForLoadState();
-		expect(new URL(tab.url()).pathname).toBe('/dashboard/login');
+		await expect(tab).toHaveURL(base + '/dashboard/login');
 		await expect(page.getByRole('dialog')).toBeHidden();
 	});
 
@@ -870,24 +1105,21 @@ test.describe('public demo', () => {
 		await page.goto(base);
 		const header = page.getByRole('banner');
 		await header.getByRole('link', { name: 'Talent Scout' }).focus();
-		for (const name of ['Sample review', 'How it’s built', 'Code', 'Sign in']) {
+		for (const [name, color] of [
+			['Sample review', 'rgb(238, 218, 255)'],
+			['How it’s built', 'rgb(255, 223, 246)'],
+			['Code', 'rgb(255, 227, 152)'],
+			['Sign in', 'rgb(18, 18, 23)']
+		]) {
 			await page.keyboard.press('Tab');
-			await expect(header.getByRole('link', { name })).toBeFocused();
+			const ticket = header.getByRole('link', { name, exact: true });
+			await expect(ticket).toBeFocused();
+			await expect(ticket).toHaveCSS('outline-style', 'solid');
+			const face = ticket.locator('> span');
+			await expect(face).toHaveCSS('background-color', color);
+			await expect(face).toHaveCSS('mask-image', /radial-gradient/);
+			await expect(face).toHaveCSS('transform', /, -4\)$/);
 		}
-	});
-
-	test('mobile sign in closes navigation and returns focus on Escape', async ({ page }) => {
-		await page.setViewportSize({ width: 390, height: 844 });
-		await page.goto(base);
-		const menu = page.getByRole('button', { name: 'Menu' });
-		const signIn = page.getByRole('banner').getByRole('link', { name: 'Sign in' });
-		await menu.click();
-		await expect(menu).toHaveAttribute('aria-expanded', 'true');
-		await signIn.click();
-		await expect(page.getByRole('dialog')).toBeVisible();
-		await expect(menu).toHaveAttribute('aria-expanded', 'false');
-		await page.keyboard.press('Escape');
-		await expect(signIn).toBeFocused();
 	});
 
 	test('mobile review keeps “comes in.” together', async ({ page }) => {
@@ -924,19 +1156,18 @@ test.describe('public demo', () => {
 		expect(await size()).toBeGreaterThan(normal);
 	});
 
-	test('mobile navigation opens, closes on Escape and follows section links', async ({ page }) => {
+	test('mobile home navigation follows section links by keyboard', async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto(base);
-		const menu = page.getByRole('button', { name: 'Menu' });
-		await menu.click();
-		await expect(menu).toHaveAttribute('aria-expanded', 'true');
-		await page.keyboard.press('Escape');
-		await expect(menu).toBeFocused();
-		await expect(menu).toHaveAttribute('aria-expanded', 'false');
-		await menu.click();
-		await page.getByRole('link', { name: 'Sample review' }).click();
+		const banner = page.getByRole('banner');
+		await banner.getByRole('link', { name: 'Talent Scout' }).focus();
+		for (const name of ['Sign in', 'Review', 'How it works', 'Code']) {
+			await page.keyboard.press('Tab');
+			await expect(banner.getByRole('link', { name, exact: true })).toBeFocused();
+		}
+		await banner.getByRole('link', { name: 'Review' }).press('Enter');
 		await expect(page).toHaveURL(/#review$/);
-		await expect(menu).toHaveAttribute('aria-expanded', 'false');
+		await expect(page.locator('#review')).toBeFocused();
 	});
 
 	test('a signed-in recruiter at / lands on Jobs', async ({ page }) => {
@@ -1631,10 +1862,28 @@ test.describe('Swiss Paper applicant', () => {
 
 		test(`received at ${width}x${height} follows the reference`, async ({ page }) => {
 			await page.setViewportSize({ width, height });
-			await page.goto(SHORT_JD);
-			await page.getByLabel('Full name').fill('Rani Putri');
+			// Exercise typing into the server-rendered form before Svelte hydrates it.
+			const hydration = Promise.withResolvers<void>();
+			await page.route('**/_app/immutable/entry/start.*.js', async (route) => {
+				await hydration.promise;
+				await route.continue();
+			});
+			const name = page.getByLabel('Full name');
+			try {
+				await page.goto(SHORT_JD, { waitUntil: 'domcontentloaded' });
+				await name.fill('Rani Putri');
+			} finally {
+				hydration.resolve();
+			}
+			const cv = page.locator('input[name="cv"]');
+			await expect(async () => {
+				await cv.setInputFiles(CV);
+				await expect(page.getByRole('button', { name: /^Remove / })).toBeVisible({
+					timeout: 500
+				});
+			}).toPass({ timeout: 5000 });
+			await expect(name).toHaveValue('Rani Putri');
 			await page.getByLabel('Email').fill('accepted@example.com');
-			await page.locator('input[name="cv"]').setInputFiles(CV);
 			await submit(page).click();
 			const h1 = page.getByRole('heading', { level: 1, name: 'Application received' });
 			await expect(h1).toBeFocused();
