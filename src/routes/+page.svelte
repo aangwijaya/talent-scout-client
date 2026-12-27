@@ -1,18 +1,16 @@
 <script lang="ts">
 	import { applyAction } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import Menu from '@lucide/svelte/icons/menu';
 	import Excerpt from '$lib/components/landing/Excerpt.svelte';
 	import ScoreSheet from '$lib/components/landing/ScoreSheet.svelte';
 	import type { ComponentProps } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
-	import DemoAccess from '$lib/components/DemoAccess.svelte';
 	import Dialog from '$lib/components/Dialog.svelte';
 	import LinkPreview from '$lib/components/LinkPreview.svelte';
 	import LoginForm from '$lib/components/LoginForm.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import SampleReplay from '$lib/components/landing/SampleReplay.svelte';
-	import { hashLink, isPlainClick } from '$lib/scroll';
+	import { followHashLink, hashLink, isPlainClick } from '$lib/scroll';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -20,7 +18,7 @@
 	// The sign-in dialog (client#134): the sign-in page's copy, posting to its action.
 	const SIGN_IN = {
 		title: 'Sign in',
-		description: 'Enter your team password for the dashboard.',
+		description: 'Sign in to explore the sample jobs.',
 		failed: 'Could not sign in right now. Please try again.'
 	};
 	let signInDialog: ReturnType<typeof Dialog>;
@@ -32,7 +30,6 @@
 	function openSignIn(event: MouseEvent) {
 		if (!isPlainClick(event)) return;
 		event.preventDefault();
-		menuOpen = false;
 		signInDialog.open(event.currentTarget);
 	}
 
@@ -62,14 +59,21 @@
 	];
 
 	const signIn = resolve('/dashboard/login');
-	let menuOpen = $state(false);
-	let menu: HTMLButtonElement;
+	let showingEvidence = $state(false);
+
+	function showEvidence(event: MouseEvent) {
+		if (followHashLink(event, { focus: true, hash: true })) showingEvidence = true;
+	}
+
+	function returnToScore(event: MouseEvent) {
+		if (followHashLink(event, { focus: true, hash: true })) showingEvidence = false;
+	}
 	const jump = hashLink({ focus: true, hash: true });
 	const primary = 'shadow-md lg:px-[22px] lg:text-base';
 	const links = [
-		['#review', 'Sample review'],
-		['#built', 'How it’s built'],
-		['#code', 'Code']
+		['#review', 'Sample review', 'Review'],
+		['#built', 'How it’s built', 'How it works'],
+		['#code', 'Code', 'Code']
 	];
 </script>
 
@@ -77,12 +81,6 @@
 	<title>{copy.title}</title>
 </svelte:head>
 <LinkPreview title={copy.title} description={copy.description} path="/" />
-
-{#snippet navigation()}
-	{#each links as [href, name] (href)}
-		<a {href} onclick={() => (menuOpen = false)} {@attach jump}>{name}</a>
-	{/each}
-{/snippet}
 
 {#snippet arrow(angle: -45 | -90)}
 	<svg
@@ -107,64 +105,57 @@
 	}}
 >
 	{#key signInKey}
-		<DemoAccess password={data.demoPassword} heading="h3" />
-		<LoginForm action={signIn} error={signInError} onresult={submitSignIn(signInKey)} />
+		<LoginForm
+			action={signIn}
+			error={signInError}
+			demoPassword={data.demoPassword}
+			demoHeading="h3"
+			onresult={submitSignIn(signInKey)}
+		/>
 	{/key}
 </Dialog>
-<svelte:window
-	onkeydown={(event) => {
-		if (menuOpen && event.key === 'Escape' && !document.querySelector('dialog[open]')) {
-			menuOpen = false;
-			menu.focus();
-		}
-	}}
-/>
 
 <div
 	id="top"
 	class="bg-swiss-canvas text-base leading-[1.43] text-swiss-ink lg:text-[18px] lg:leading-[1.42]"
 >
-	<div class="bg-swiss-card shadow-md">
+	<div class="mast bg-swiss-card shadow-md">
 		<header
-			class="wrap flex min-h-[66px] flex-wrap items-center gap-2 border-b border-swiss-line lg:gap-[3vw] lg:py-6"
+			class="wrap grid grid-cols-[minmax(0,1fr)_auto] items-center justify-between gap-x-3 border-b border-swiss-line pt-4 pb-3.5 lg:flex lg:py-5"
 		>
-			<a href="#top" class="mr-auto flex min-h-11 items-center" {@attach jump}><Logo /></a>
-			<nav aria-label="Main" class="hidden text-base font-[620] lg:flex lg:gap-[3vw]">
-				{@render navigation()}
-			</nav>
-			<Button
+			<a href="#top" class="flex min-h-11 items-center [&>span]:whitespace-normal" {@attach jump}
+				><Logo /></a
+			>
+			<a
 				href={signIn}
-				variant="primary"
-				class={primary}
+				class="mobile-sign-in inline-flex min-h-11 min-w-14 items-center justify-end font-semibold whitespace-nowrap underline underline-offset-4 lg:hidden"
 				aria-haspopup="dialog"
-				onclick={openSignIn}>Sign in</Button
+				onclick={openSignIn}>Sign in</a
 			>
-			<button
-				bind:this={menu}
-				type="button"
-				aria-label="Menu"
-				aria-expanded={menuOpen}
-				aria-controls="navigation"
-				onclick={() => (menuOpen = !menuOpen)}
-				class="-mr-2 grid size-11 cursor-pointer place-items-center lg:hidden"
-				><Menu size={24} /></button
-			>
-			<nav
-				id="navigation"
-				aria-label="Menu"
-				class={[
-					menuOpen ? 'flex' : 'hidden',
-					'w-full flex-col pb-2 text-base font-[620] lg:hidden'
-				]}
-			>
-				{@render navigation()}
+			<nav aria-label="Main" class="tickets">
+				{#each links as [href, desktop, phone] (href)}
+					<a {href} class="ticket" {@attach jump}>
+						<span class="ticket-face">
+							<span class="hidden lg:inline">{desktop}</span>
+							<span class="lg:hidden">{phone}</span>
+						</span>
+					</a>
+				{/each}
+				<a
+					href={signIn}
+					class="ticket sign-in hidden lg:block"
+					aria-haspopup="dialog"
+					onclick={openSignIn}
+				>
+					<span class="ticket-face">Sign in</span>
+				</a>
 			</nav>
 		</header>
 		<div
-			class="wrap grid gap-[18px] pt-[26px] pb-6 lg:grid-cols-12 lg:items-center lg:gap-[1.5vw] lg:py-[3.5vw]"
+			class="wrap grid gap-[18px] pt-[22px] pb-6 lg:grid-cols-12 lg:items-center lg:gap-[1.5vw] lg:pt-[3.6vw] lg:pb-[4.25vw]"
 		>
 			<h1
-				class="col-span-full text-[min(12.4vw,80px)] leading-none font-[760] tracking-[-.04em] lg:col-span-8 lg:text-[min(7vw,96px)] lg:leading-[.99] lg:font-[710]"
+				class="col-span-full text-[min(12.4vw,80px)] leading-none font-[760] tracking-[-.04em] lg:col-span-8 lg:text-[min(7vw,96px)] lg:leading-[.99] lg:font-[770]"
 			>
 				From answer <br />to
 				<span class="relative"
@@ -181,8 +172,8 @@
 					You decide who moves forward.
 				</p>
 				<p class="lg:hidden">
-					AI scores each answer against your rubric and shows the exact quote. You make the
-					decision.
+					AI interviews applicants and shows the exact quotes behind each score. You decide who
+					moves forward.
 				</p>
 				<Button
 					href="#demo"
@@ -195,7 +186,7 @@
 	</div>
 
 	<main class="wrap">
-		<Excerpt />
+		<Excerpt {showingEvidence} onback={returnToScore} />
 		<section id="built" class="section">
 			<h2 class="lg:col-span-6">How the evidence <br />gets checked.</h2>
 			<p class="intro lg:col-span-5 lg:col-start-8">
@@ -213,7 +204,12 @@
 			<div
 				class="grid gap-3 lg:col-span-10 lg:col-start-3 lg:grid-cols-[1fr_2fr] lg:gap-8 lg:border-t lg:border-swiss-line lg:pt-5"
 			>
-				<a href="#review" {@attach jump} class="self-start font-bold">See the recruiter’s view</a>
+				<a
+					href="#review"
+					{@attach jump}
+					class="self-start font-bold underline decoration-swiss-brand underline-offset-4"
+					>See the recruiter’s view</a
+				>
 				<p>
 					Every step is recorded for replay. The planner, interviewer, judge and scorer can each use
 					a different model. Code checks their outputs. You make the hiring decision.
@@ -222,7 +218,7 @@
 		</section>
 		<section id="review" class="section">
 			<h2 class="mb-5 text-balance lg:col-span-9 lg:col-start-4">Where judgment comes in.</h2>
-			<ScoreSheet />
+			<ScoreSheet onquote={showEvidence} />
 			<div class="grid content-start gap-6 lg:col-span-4 lg:col-start-9">
 				<p>
 					<b>Weighted by your rubric</b>Each criterion gets a score from 1 to 5. You set its weight.
@@ -245,13 +241,13 @@
 				{/if}
 				<div class="choice">
 					<div>
-						<h3>Recruiter</h3>
+						<h3>Review an interview</h3>
 						<p>Compare applicants, inspect a score and replay the evidence check.</p>
 					</div>
 					<Button
 						href={signIn}
 						variant="primary"
-						class={primary}
+						class={['choice-action', primary]}
 						aria-haspopup="dialog"
 						onclick={openSignIn}>Sign in</Button
 					>
@@ -259,13 +255,17 @@
 				{#if data.demoJobId}
 					<div class="choice">
 						<div>
-							<h3>Applicant</h3>
-							<p>Apply with a sample CV and answer by chat or voice.</p>
+							<h3>Try an interview</h3>
+							<p>
+								Apply with a sample CV and answer by <span class="whitespace-nowrap"
+									>chat or voice</span
+								>.
+							</p>
 						</div>
 						<Button
 							href={resolve('/apply/[jobId]', { jobId: data.demoJobId })}
 							variant="secondary"
-							class="text-base">Start application</Button
+							class="choice-action text-base">Start application</Button
 						>
 					</div>
 				{/if}
@@ -303,6 +303,7 @@
 <style>
 	#top {
 		--grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='paper'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23paper)' opacity='.065'/%3E%3C/svg%3E");
+		overflow-wrap: anywhere;
 	}
 	.wrap {
 		width: min(90%, 1560px);
@@ -330,14 +331,130 @@
 		margin-bottom: 5px;
 		font-weight: 710;
 	}
+	.mast,
 	.choice {
+		background-image: var(--grain);
+	}
+	.tickets {
+		display: flex;
+		width: 100%;
+		grid-column: 1 / -1;
+		flex-wrap: wrap;
+		gap: 5px;
+		margin-top: 14px;
+	}
+	.ticket {
+		--ticket-color: var(--color-ticket-lilac);
+		--tilt: -1.8deg;
+		--perforation: color-mix(in srgb, var(--color-obsidian) 40%, transparent);
+		flex: 1 1 auto;
+		font-size: 15px;
+		font-weight: 700;
+		line-height: 1.15;
+		text-decoration: none;
+	}
+	.ticket:nth-child(2) {
+		--ticket-color: var(--color-ticket-blush);
+		--tilt: 1.8deg;
+	}
+	.ticket:nth-child(3) {
+		--ticket-color: var(--color-ticket-yellow);
+	}
+	.ticket.sign-in {
+		--ticket-color: var(--color-obsidian);
+		--tilt: 1.8deg;
+		--perforation: color-mix(in srgb, var(--color-paper) 65%, transparent);
+		color: var(--color-paper);
+	}
+	.ticket-face {
+		position: relative;
+		display: flex;
+		min-height: 44px;
+		height: 100%;
+		align-items: center;
+		justify-content: center;
+		padding: 6px 6px 6px 17px;
+		text-align: center;
+		overflow-wrap: anywhere;
+		background: var(--ticket-color) var(--grain);
+		box-shadow: inset 0 -2px color-mix(in srgb, var(--color-obsidian) 16%, transparent);
+		mask:
+			radial-gradient(circle at left, transparent 4px, black 4.5px) left / 51% 100% no-repeat,
+			radial-gradient(circle at right, transparent 4px, black 4.5px) right / 51% 100% no-repeat;
+	}
+	.ticket-face::before {
+		content: '';
+		position: absolute;
+		inset: 0 auto 0 12px;
+		border-inline-start: 1px dashed var(--perforation);
+	}
+	.ticket:focus-visible {
+		outline: 2px solid var(--color-swiss-focus);
+		outline-offset: 3px;
+	}
+	.mobile-sign-in:is(:hover, :active, :focus-visible) {
+		text-decoration-color: var(--color-swiss-highlight);
+		text-decoration-thickness: 4px;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.ticket-face {
+			transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+		}
+		.ticket:focus-visible .ticket-face {
+			transform: translateY(-4px) rotate(var(--tilt));
+		}
+		@media (hover: hover) {
+			.ticket:hover .ticket-face {
+				transform: translateY(-4px) rotate(var(--tilt));
+			}
+		}
+		.ticket:active .ticket-face {
+			transform: translateY(2px);
+		}
+	}
+	.choice {
+		--leaf: var(--color-lilac-mist);
+		position: relative;
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
-		border-top: 1px solid var(--color-swiss-line);
-		padding: 20px 0;
+		margin-top: 16px;
+		border-inline-start: 4px solid var(--leaf);
+		background-color: var(--color-swiss-card);
+		box-shadow: var(--shadow-card);
+		padding: 16px 16px 5px;
 	}
-	nav a,
+	.choice + .choice {
+		--leaf: var(--color-blush);
+	}
+	.choice p {
+		text-wrap: pretty;
+	}
+	@media (width < 64rem) {
+		.choice :global(.choice-action) {
+			position: static;
+			align-self: flex-start;
+			border: none;
+			background: transparent;
+			box-shadow: none;
+			padding-inline: 0;
+			color: var(--color-swiss-ink);
+			text-decoration: underline;
+			text-underline-offset: 4px;
+		}
+		.choice :global(.choice-action)::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+		}
+		.choice:focus-within {
+			outline: 2px solid var(--color-swiss-focus);
+			outline-offset: 3px;
+		}
+		.choice:is(:hover, :active, :focus-within) :global(.choice-action) {
+			text-decoration-color: var(--color-swiss-highlight);
+			text-decoration-thickness: 3px;
+		}
+	}
 	footer a,
 	#built a {
 		display: flex;
@@ -345,7 +462,7 @@
 		min-height: 44px;
 		min-width: 44px;
 	}
-	a:hover {
+	a:not(.ticket):hover {
 		text-decoration: underline;
 		text-underline-offset: 4px;
 	}
@@ -369,7 +486,20 @@
 			font-size: 1em;
 			align-self: end;
 		}
+		.tickets {
+			width: auto;
+			flex-wrap: nowrap;
+			gap: 6px;
+			margin-top: 0;
+		}
+		.ticket-face {
+			padding: 6px 20px 6px 32px;
+		}
+		.ticket-face::before {
+			left: 16px;
+		}
 		.choice {
+			padding: 24px 20px;
 			flex-direction: row;
 			align-items: center;
 			justify-content: space-between;

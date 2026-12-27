@@ -8,7 +8,7 @@ export default defineConfig({
 	webServer: {
 		command: 'pnpm dev --host localhost --port 5175 --strictPort --force',
 		cwd: process.cwd(),
-		env: { USE_MOCK: 'true', DEMO_PASSWORD: 'pilot' },
+		env: { USE_MOCK: 'true', DEMO_PASSWORD: 'pilot', DEMO_JOB_ID: '' },
 		port: 5175
 	}
 });

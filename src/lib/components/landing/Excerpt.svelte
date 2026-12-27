@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { hashLink } from '$lib/scroll';
 	import { HERO } from './hero';
+	let {
+		showingEvidence,
+		onback
+	}: { showingEvidence: boolean; onback: (event: MouseEvent) => void } = $props();
+
 	const highlight = 'sequential scan over 40 million rows.';
 	const [before, after] = HERO.answer.replace('fixed it', 'fixed\u00a0it').split(highlight);
 	const why =
@@ -17,7 +22,7 @@
 		class="mb-3 flex flex-row-reverse items-center justify-end gap-2.5 font-bold lg:col-span-2 lg:block lg:text-[15px] lg:leading-[18px]"
 	>
 		Interview excerpt
-		<svg aria-hidden="true" viewBox="0 0 140 146" class="w-8 lg:mt-5 lg:w-3/4">
+		<svg aria-hidden="true" viewBox="0 0 140 146" class="w-10 lg:mt-5 lg:w-3/4">
 			<g stroke="currentColor" stroke-width="2"
 				><path class="fill-cobalt" d="M8 26L97 8l21 109-89 18Z" /><path
 					class="fill-blush"
@@ -42,10 +47,22 @@
 			Candidate answer
 		</p>
 		<blockquote
+			id="system-design-quote"
+			tabindex="-1"
+			class:quote-jump={showingEvidence}
 			class="mt-2 text-[18px] leading-[1.31] font-[510] tracking-[-.02em] lg:text-[clamp(21px,1.75vw,29px)] lg:font-[530] lg:tracking-[-.024em] lg:text-balance"
 		>
 			“{before}<mark class="bg-swiss-highlight text-swiss-ink">{highlight}</mark>{after}”
 		</blockquote>
+		{#if showingEvidence}
+			<a
+				href="#system-design-score"
+				onclick={onback}
+				class="inline-flex min-h-11 items-center font-semibold text-swiss-brand underline underline-offset-4"
+			>
+				Back to {HERO.criterion}
+			</a>
+		{/if}
 		<p class="mt-4 hidden max-w-[55ch] text-base leading-[1.42] lg:block">
 			<b>Why {HERO.score} out of 5?</b>
 			{why}
@@ -67,7 +84,7 @@
 		<a
 			href="#evidence"
 			{@attach hashLink({ focus: true, hash: true })}
-			class="col-span-2 mt-3 flex min-h-11 items-center border-t-2 border-dashed border-swiss-line text-base font-[650] hover:underline lg:mt-[19px] lg:pt-3.5"
+			class="col-span-2 mt-3 flex min-h-11 items-center border-t-2 border-dashed border-swiss-line text-base font-[650] underline decoration-swiss-brand underline-offset-4 lg:mt-[19px] lg:pt-3.5"
 			>Replay the check</a
 		>
 	</div>
@@ -80,6 +97,27 @@
 </section>
 
 <style>
+	blockquote {
+		scroll-margin-top: 1rem;
+	}
+	blockquote:focus {
+		outline: 2px solid var(--color-swiss-focus);
+		outline-offset: 3px;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.quote-jump {
+			animation: highlight-quote 550ms ease-out;
+		}
+	}
+	@keyframes highlight-quote {
+		from {
+			background-color: color-mix(in srgb, var(--color-swiss-highlight) 38%, transparent);
+		}
+		to {
+			background-color: transparent;
+		}
+	}
+
 	.quote,
 	.rating {
 		background-image: var(--grain);

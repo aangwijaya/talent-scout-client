@@ -2,6 +2,7 @@
 	import Eye from '@lucide/svelte/icons/eye';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import DemoAccess from './DemoAccess.svelte';
 	import Button from './Button.svelte';
 	import Input from './Input.svelte';
 
@@ -11,11 +12,14 @@
 		/** The login action's URL; omitted on the sign-in page itself. */
 		action?: string;
 		error?: string | null;
+		demoPassword?: string | null;
+		demoHeading?: 'h2' | 'h3';
 		/** Handles the action's result; the submit button shows its loading state until it settles. */
 		onresult: (submitted: AfterSubmit) => Promise<void> | void;
 	};
 
-	let { action, error, onresult }: Props = $props();
+	let { action, error, demoPassword, demoHeading, onresult }: Props = $props();
+	let form: HTMLFormElement;
 	let submitting = $state(false);
 	let showPassword = $state(false);
 
@@ -30,6 +34,7 @@
 
 <div>
 	<form
+		bind:this={form}
 		method="POST"
 		{action}
 		class="flex flex-col gap-4 [&_label]:font-bold!"
@@ -46,6 +51,16 @@
 			};
 		}}
 	>
+		{#if demoPassword}
+			<DemoAccess
+				password={demoPassword}
+				heading={demoHeading}
+				onuse={(password) => {
+					const field = form.querySelector<HTMLInputElement>('input[name="password"]');
+					if (field) field.value = password;
+				}}
+			/>
+		{/if}
 		<Input
 			label={COPY.password}
 			name="password"

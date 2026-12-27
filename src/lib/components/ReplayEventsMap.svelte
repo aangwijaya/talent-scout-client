@@ -28,6 +28,11 @@
 	} = $props();
 
 	const arrow = $props.id();
+	const colors = {
+		idle: 'swiss-line-strong',
+		taken: 'swiss-line',
+		latest: 'lemon-zest'
+	} as const;
 	const current = $derived(moments[position - 1]);
 	const active = $derived(current?.edge && edgeId(current.edge.from, current.edge.to));
 	const column = (i: number) => (i % 4 === 0 || i % 4 === 3 ? 0 : 1);
@@ -89,36 +94,33 @@
 		<div class="relative">
 			<svg aria-hidden="true" class="pointer-events-none absolute inset-0 size-full">
 				<defs>
-					<marker
-						id={arrow}
-						viewBox="0 0 6 6"
-						refX="6"
-						refY="3"
-						markerWidth="6"
-						markerHeight="6"
-						markerUnits="userSpaceOnUse"
-						orient="auto"
-					>
-						<path d="M0 0L6 3L0 6Z" fill="context-stroke" />
-					</marker>
+					{#each Object.entries(colors) as [state, color] (state)}
+						<marker
+							id="{arrow}-{state}"
+							viewBox="0 0 6 6"
+							refX="6"
+							refY="3"
+							markerWidth="6"
+							markerHeight="6"
+							markerUnits="userSpaceOnUse"
+							orient="auto"
+						>
+							<path d="M0 0L6 3L0 6Z" fill="var(--color-{color})" />
+						</marker>
+					{/each}
 				</defs>
 				{#each lines as { id, state } (id)}
 					{#if paths[id]}
+						{@const paint = active === id ? 'latest' : state === 'idle' ? 'idle' : 'taken'}
 						<path
 							d={paths[id]}
-							marker-end="url(#{arrow})"
+							marker-end="url(#{arrow}-{paint})"
 							fill="none"
+							stroke="var(--color-{colors[paint]})"
 							data-edge={id}
 							data-state={state}
 							data-active-edge={active === id ? id : undefined}
-							class={[
-								active === id
-									? 'stroke-lemon-zest stroke-[3]'
-									: state === 'idle'
-										? 'stroke-swiss-line-strong stroke-2'
-										: 'stroke-swiss-line stroke-2',
-								'motion-safe:transition-colors'
-							]}
+							stroke-width={active === id ? 3 : 2}
 						/>
 					{/if}
 				{/each}

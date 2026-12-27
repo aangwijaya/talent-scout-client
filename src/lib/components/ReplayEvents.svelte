@@ -99,12 +99,9 @@
 		<div class="lg:hidden">
 			<ReplayEventsMap {lines} {steps} {moments} {position} only={only ?? null} onfilter={filter} />
 		</div>
-		<ol
-			data-step-grid
-			class="mx-5 mt-4 hidden grid-cols-2 gap-px border border-swiss-line bg-swiss-line lg:grid"
-		>
+		<ol data-step-grid class="mx-5 mt-4 hidden grid-cols-2 lg:grid">
 			{#each steps as { id, status } (id)}
-				<li class="min-w-0">
+				<li class="grid min-w-0 border-t border-swiss-line odd:border-r">
 					<button
 						type="button"
 						aria-pressed={only === id}

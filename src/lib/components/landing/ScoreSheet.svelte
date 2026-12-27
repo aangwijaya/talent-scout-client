@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { HERO } from './hero';
-	import { hashLink } from '$lib/scroll';
+
+	let { onquote }: { onquote: (event: MouseEvent) => void } = $props();
 
 	const sample = [
 		{ name: HERO.criterion, score: HERO.score, weight: 3 },
@@ -27,8 +28,20 @@
 		<thead><tr><th>Criterion</th><th>Score</th><th>Weight</th><th>Points</th></tr></thead>
 		<tbody>
 			{#each sample as row (row.name)}
-				<tr
-					><th scope="row">{row.name}</th>
+				<tr>
+					<th scope="row">
+						{row.name}
+						{#if row.name === HERO.criterion}
+							<a
+								id="system-design-score"
+								href="#system-design-quote"
+								aria-label="See quote for {row.name}"
+								onclick={onquote}
+								class="flex min-h-11 w-fit items-center text-swiss-brand underline underline-offset-4"
+								>See quote</a
+							>
+						{/if}
+					</th>
 					{#if row.score === null}<td colspan="3"
 							><mark class="bg-swiss-highlight text-swiss-ink">Needs your review</mark></td
 						>
@@ -41,12 +54,6 @@
 		{points} points ÷ {weight} total weight ≈ <b>{average.toFixed(2)}</b>, rounded to
 		<b>{average.toFixed(1)}</b>. Ownership is excluded.
 	</p>
-	<a
-		href="#excerpt"
-		{@attach hashLink({ focus: true, hash: true })}
-		class="inline-flex min-h-11 items-center font-bold underline underline-offset-4"
-		>View the evidence</a
-	>
 </div>
 
 <style>
