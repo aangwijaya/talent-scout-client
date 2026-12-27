@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { applyAction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import Excerpt from '$lib/components/landing/Excerpt.svelte';
@@ -10,7 +11,7 @@
 	import LoginForm from '$lib/components/LoginForm.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import SampleReplay from '$lib/components/landing/SampleReplay.svelte';
-	import { followHashLink, hashLink, isPlainClick } from '$lib/scroll';
+	import { followHashLink, hashLink, isPlainClick, scrollToElement } from '$lib/scroll';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -65,8 +66,14 @@
 		if (followHashLink(event, { focus: true, hash: true })) showingEvidence = true;
 	}
 
-	function returnToScore(event: MouseEvent) {
-		if (followHashLink(event, { focus: true, hash: true })) showingEvidence = false;
+	async function returnToScore(event: MouseEvent) {
+		if (!isPlainClick(event)) return;
+		event.preventDefault();
+		// The Back link sits above the row: remove it first, or the page moves after the scroll is set.
+		showingEvidence = false;
+		await tick();
+		const score = document.getElementById('system-design-score');
+		if (score) scrollToElement(score, { block: 'center', focus: true, hash: true });
 	}
 	const jump = hashLink({ focus: true, hash: true });
 	const primary = 'shadow-md lg:px-[22px] lg:text-base';

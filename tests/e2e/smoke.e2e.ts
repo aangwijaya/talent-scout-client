@@ -870,7 +870,17 @@ test.describe('public demo', () => {
 					await page.keyboard.press('Enter');
 				}
 				await expect(see).toBeFocused();
-				await expect(row).toBeInViewport();
+				// The smooth scroll passes the row on its way, so measure where it ends.
+				let last = NaN;
+				await expect
+					.poll(async () => {
+						const y = await page.evaluate(() => window.scrollY);
+						const still = y === last;
+						last = y;
+						return still;
+					})
+					.toBe(true);
+				await expect(row).toBeInViewport({ ratio: 1 });
 			}
 		});
 
