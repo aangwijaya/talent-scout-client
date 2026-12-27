@@ -14,7 +14,7 @@ for (const [state, path] of [
 		execFileSync(
 			process.execPath,
 			[
-				'docs/design-refs/swiss-paper/compare.mjs',
+				'docs/design-refs/swiss-flow/compare.mjs',
 				state,
 				`http://localhost:${MOCK_PORT}/${path}`,
 				...(path ? ['tests/e2e/recruiter.mjs'] : [])
