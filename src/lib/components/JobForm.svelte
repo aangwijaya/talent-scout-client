@@ -14,6 +14,7 @@
 	import Markdown from '$lib/markdown/Markdown.svelte';
 	import type { JobStatus, RubricCriterion } from '$lib/server/api/types';
 	import Button from './Button.svelte';
+	import Dialog from './Dialog.svelte';
 	import Notice from './Notice.svelte';
 	import SegmentedControl from './SegmentedControl.svelte';
 	import SpokenEnglishHint from './SpokenEnglishHint.svelte';
@@ -171,6 +172,16 @@
 		spoken_english_required: spoken,
 		rubric: rubric()
 	});
+	const originalValues = untrack(() => JSON.stringify(values()));
+	const saveSummaryId = $props.id();
+	let discardDialog: Dialog;
+
+	function confirmCancel(event: MouseEvent) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		if (JSON.stringify(values()) === originalValues) return;
+		event.preventDefault();
+		discardDialog.open(event.currentTarget);
+	}
 
 	// Once the switch is on the hint has done its job, and turning it off again doesn't bring it back.
 	function onSpokenChange(checked: boolean) {
@@ -224,6 +235,7 @@
 	let sheetHeight = $state(0);
 	let viewportHeight = $state(0);
 	let actionsBar = $state<HTMLDivElement>();
+	let actionsHeight = $state(0);
 
 	function revealFocus() {
 		const field = document.activeElement;
@@ -252,6 +264,7 @@
 			document.getElementById('rubric-error');
 		target?.focus();
 		target?.scrollIntoView({ block: 'center' });
+		revealFocus();
 	}
 
 	async function suggest() {
@@ -388,8 +401,15 @@
 	bind:innerHeight={viewportHeight}
 	onresize={() => requestAnimationFrame(revealFocus)}
 />
-<form method="POST" use:enhance={submit} novalidate class="job-editor" onfocusin={revealFocus}>
-	<nav aria-label="Breadcrumb" class="mb-1.5 flex items-center gap-1 text-[15px] lg:mb-5">
+<form
+	method="POST"
+	use:enhance={submit}
+	novalidate
+	class="job-editor"
+	style:--job-actions-height={actionsHeight ? `${actionsHeight}px` : undefined}
+	onfocusin={revealFocus}
+>
+	<nav aria-label="Breadcrumb" class="mb-1.5 flex flex-wrap items-center gap-1 text-[15px] lg:mb-5">
 		<a
 			class="inline-flex min-h-11 min-w-11 items-center font-semibold hover:underline"
 			href={resolve('/dashboard/(recruiter)/jobs')}>Jobs</a
@@ -404,17 +424,39 @@
 		{/if}
 		<span class="shrink-0" aria-current="page">{mode === 'edit' ? 'Edit' : 'New job'}</span>
 	</nav>
-	<div class="flex items-center justify-between">
+	<div class="flex flex-wrap items-center justify-between gap-3">
 		<h1 class="jobs-heading">{mode === 'edit' ? 'Edit job' : 'New job'}</h1>
-		<div class="job-actions" bind:this={actionsBar}>
-			<Button variant="secondary" href={cancelHref} class="max-lg:h-12 max-lg:flex-1"
-				>{COPY.cancel}</Button
+		<div
+			class="job-actions flex-wrap items-center gap-y-2"
+			bind:this={actionsBar}
+			bind:offsetHeight={actionsHeight}
+		>
+			<p
+				id={saveSummaryId}
+				aria-live="polite"
+				class="text-body-sm font-semibold text-muted max-lg:basis-full"
 			>
-			<Button type="submit" variant="primary" loading={saving} class="max-lg:h-12 max-lg:flex-[2]">
-				{#if mode === 'create'}{saving ? COPY.creating : COPY.create}{:else}{saving
-						? COPY.saving
-						: COPY.save}{/if}
-			</Button>
+				{rows.length} criteria · {spoken ? COPY.spoken : 'Text interview'}
+			</p>
+			<div class="flex min-w-0 flex-wrap items-center gap-2 max-lg:grow">
+				<Button
+					variant="secondary"
+					href={cancelHref}
+					onclick={confirmCancel}
+					class="min-h-12 whitespace-normal max-lg:flex-1">{COPY.cancel}</Button
+				>
+				<Button
+					type="submit"
+					variant="primary"
+					loading={saving}
+					aria-describedby={saveSummaryId}
+					class="min-h-12 whitespace-normal max-lg:flex-[2]"
+				>
+					{#if mode === 'create'}{saving ? COPY.creating : COPY.create}{:else}{saving
+							? COPY.saving
+							: COPY.save}{/if}
+				</Button>
+			</div>
 		</div>
 	</div>
 	{#if atLimit}<Notice variant="neutral" class="mt-4">{LIMIT_MESSAGE}</Notice>{/if}
@@ -845,3 +887,16 @@
 		{/if}
 	</div>
 </form>
+
+<Dialog
+	bind:this={discardDialog}
+	title="Discard this draft?"
+	description="Saved jobs will stay unchanged."
+>
+	<div class="flex flex-wrap justify-end gap-2">
+		<Button variant="secondary" data-autofocus onclick={() => discardDialog.close()}
+			>Keep editing</Button
+		>
+		<Button variant="destructive" href={cancelHref}>Discard draft</Button>
+	</div>
+</Dialog>

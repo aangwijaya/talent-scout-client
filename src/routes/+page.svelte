@@ -140,8 +140,8 @@
 				onclick={openSignIn}>Sign in</a
 			>
 			<nav aria-label="Main" class="tickets">
-				{#each links as [href, desktop, phone] (href)}
-					<a {href} class="ticket" {@attach jump}>
+				{#each links as [href, desktop, phone], index (href)}
+					<a {href} class="ticket" data-tone={['lilac', 'blush', 'yellow'][index]} {@attach jump}>
 						<span class="ticket-face">
 							<span class="hidden lg:inline">{desktop}</span>
 							<span class="lg:hidden">{phone}</span>
@@ -150,7 +150,8 @@
 				{/each}
 				<a
 					href={signIn}
-					class="ticket sign-in hidden lg:block"
+					class="ticket hidden lg:block"
+					data-tone="ink"
 					aria-haspopup="dialog"
 					onclick={openSignIn}
 				>
@@ -309,7 +310,7 @@
 
 <style>
 	#top {
-		--grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='paper'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23paper)' opacity='.065'/%3E%3C/svg%3E");
+		--grain: var(--paper-grain);
 		overflow-wrap: anywhere;
 	}
 	.wrap {
@@ -340,9 +341,10 @@
 	}
 	.mast,
 	.choice {
-		background-image: var(--grain);
+		background-image: var(--paper-grain);
 	}
 	.tickets {
+		--ticket-font-size: 15px;
 		display: flex;
 		width: 100%;
 		grid-column: 1 / -1;
@@ -350,74 +352,12 @@
 		gap: 5px;
 		margin-top: 14px;
 	}
-	.ticket {
-		--ticket-color: var(--color-ticket-lilac);
-		--tilt: -1.8deg;
-		--perforation: color-mix(in srgb, var(--color-obsidian) 40%, transparent);
+	.tickets :global(.ticket) {
 		flex: 1 1 auto;
-		font-size: 15px;
-		font-weight: 700;
-		line-height: 1.15;
-		text-decoration: none;
-	}
-	.ticket:nth-child(2) {
-		--ticket-color: var(--color-ticket-blush);
-		--tilt: 1.8deg;
-	}
-	.ticket:nth-child(3) {
-		--ticket-color: var(--color-ticket-yellow);
-	}
-	.ticket.sign-in {
-		--ticket-color: var(--color-obsidian);
-		--tilt: 1.8deg;
-		--perforation: color-mix(in srgb, var(--color-paper) 65%, transparent);
-		color: var(--color-paper);
-	}
-	.ticket-face {
-		position: relative;
-		display: flex;
-		min-height: 44px;
-		height: 100%;
-		align-items: center;
-		justify-content: center;
-		padding: 6px 6px 6px 17px;
-		text-align: center;
-		overflow-wrap: anywhere;
-		background: var(--ticket-color) var(--grain);
-		box-shadow: inset 0 -2px color-mix(in srgb, var(--color-obsidian) 16%, transparent);
-		mask:
-			radial-gradient(circle at left, transparent 4px, black 4.5px) left / 51% 100% no-repeat,
-			radial-gradient(circle at right, transparent 4px, black 4.5px) right / 51% 100% no-repeat;
-	}
-	.ticket-face::before {
-		content: '';
-		position: absolute;
-		inset: 0 auto 0 12px;
-		border-inline-start: 1px dashed var(--perforation);
-	}
-	.ticket:focus-visible {
-		outline: 2px solid var(--color-swiss-focus);
-		outline-offset: 3px;
 	}
 	.mobile-sign-in:is(:hover, :active, :focus-visible) {
 		text-decoration-color: var(--color-swiss-highlight);
 		text-decoration-thickness: 4px;
-	}
-	@media (prefers-reduced-motion: no-preference) {
-		.ticket-face {
-			transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
-		}
-		.ticket:focus-visible .ticket-face {
-			transform: translateY(-4px) rotate(var(--tilt));
-		}
-		@media (hover: hover) {
-			.ticket:hover .ticket-face {
-				transform: translateY(-4px) rotate(var(--tilt));
-			}
-		}
-		.ticket:active .ticket-face {
-			transform: translateY(2px);
-		}
 	}
 	.choice {
 		--leaf: var(--color-lilac-mist);
@@ -494,16 +434,12 @@
 			align-self: end;
 		}
 		.tickets {
+			--ticket-padding: 6px 20px 6px 32px;
+			--ticket-perforation-offset: 16px;
 			width: auto;
 			flex-wrap: nowrap;
 			gap: 6px;
 			margin-top: 0;
-		}
-		.ticket-face {
-			padding: 6px 20px 6px 32px;
-		}
-		.ticket-face::before {
-			left: 16px;
 		}
 		.choice {
 			padding: 24px 20px;

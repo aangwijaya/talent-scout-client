@@ -2735,11 +2735,11 @@ test.describe('Swiss Paper recruiter', () => {
 			if (!phone) {
 				await expect(page.locator('th').first()).toHaveCSS('font-size', '14px');
 				await expect(page.locator('td').first()).toHaveCSS('font-size', '16px');
-				await expect(page.locator('td .jobs-link').first()).toHaveCSS('font-size', '16px');
+				await expect(page.locator('td .jobs-link').first()).toHaveCSS('font-size', '18px');
 			}
 			const all = page.getByRole('radio', { name: /All\s*2/ });
 			await expect(all).toHaveCSS('font-size', '16px');
-			await expect(all).toHaveCSS('border-bottom-color', 'rgb(112, 71, 235)');
+			await expect(all.locator('.ticket-face')).toHaveCSS('background-color', 'rgb(18, 18, 23)');
 			await all.press('End');
 			await expect(page.getByRole('radio', { name: /Closed\s*0/ })).toBeChecked();
 			await expect(page.getByText('No closed jobs')).toBeVisible();
@@ -2770,22 +2770,16 @@ test.describe('Swiss Paper recruiter', () => {
 				).toEqual(['rgb(209, 209, 219)']);
 				await expectNoHorizontalScroll(page);
 				const placeholders = page.locator('main .skeleton-select:visible');
-				await expect(placeholders).toHaveCount(phone ? 2 : 0);
+				await expect(placeholders).toHaveCount(phone ? 1 : 0);
 				if (phone) {
-					const [status, sort] = await placeholders.evaluateAll((elements) =>
-						elements.map((element) => element.getBoundingClientRect())
-					);
-					expect(status.height).toBe(44);
-					expect(sort.height).toBe(44);
-					expect(status.y).toBe(sort.y);
-					expect(status.right).toBeLessThan(sort.x);
+					await expect(placeholders).toHaveCSS('height', '44px');
 				}
 			} finally {
 				gate.resolve();
 			}
 			await expect(page).toHaveURL(new RegExp(JOB_ID + '$'));
 			const controls = page.locator('main nav a, summary, select:visible, th button:visible');
-			await expect(controls).toHaveCount(4);
+			await expect(controls).toHaveCount(phone ? 3 : 4);
 			await page.keyboard.press('Tab');
 			for (const control of await controls.all()) {
 				await control.focus();
@@ -2812,8 +2806,8 @@ test.describe('Swiss Paper recruiter', () => {
 				await expect(sort).toHaveValue('score');
 				await sort.press('End');
 				await expect(sort).toHaveValue('applied');
-				await page.getByRole('combobox', { name: 'Status' }).press('ArrowDown');
-			} else await page.getByRole('radio', { name: /All/ }).press('ArrowRight');
+			}
+			await page.getByRole('radio', { name: /All/ }).press('ArrowRight');
 			await expect(page).toHaveURL(/status=invited/);
 			await capture('invited');
 			await page.locator('h1').evaluate((el) => el.prepend('LongTitle'.repeat(12)));
@@ -2839,4 +2833,238 @@ test.describe('Swiss Paper recruiter', () => {
 			}
 		});
 	}
+});
+
+test.describe('Swiss Paper recruiter tickets', () => {
+	test.skip(({ isMobile }) => isMobile, 'sets each audit viewport explicitly');
+
+	async function signIn(page: Page) {
+		await page.goto('/dashboard/login');
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+	}
+
+	const spokenJobId = '8d0f5b2e-3c41-4a7e-9b6d-2e7f1a4c9d35';
+
+	for (const [width, height, textScale] of [
+		[1440, 900, 1],
+		[390, 844, 1],
+		[320, 568, 1],
+		[360, 780, 1],
+		[430, 932, 1],
+		[768, 900, 1],
+		[568, 320, 1],
+		[320, 568, 2]
+	]) {
+		test(`viewport audit at ${width}x${height} and ${textScale * 100}% text`, async ({
+			page
+		}, info) => {
+			await page.setViewportSize({ width, height });
+			await signIn(page);
+			for (const [name, path] of [
+				['jobs', '/dashboard/jobs'],
+				['applicants', '/dashboard/jobs/' + JOB_ID],
+				['spoken-job', '/dashboard/jobs/' + spokenJobId],
+				['new', '/dashboard/jobs/new'],
+				['edit', '/dashboard/jobs/' + JOB_ID + '/edit']
+			]) {
+				await page.goto(path);
+				await expect(page.locator('main h1')).toBeVisible();
+				await page.evaluate(() => document.fonts.ready.then(() => {}));
+				if (textScale > 1) {
+					await page.evaluate((scale) => {
+						const sizes = Array.from(document.querySelectorAll<HTMLElement>('body *'), (el) => ({
+							el,
+							size: parseFloat(getComputedStyle(el).fontSize)
+						}));
+						for (const { el, size } of sizes) el.style.fontSize = size * scale + 'px';
+					}, textScale);
+				}
+				if (name === 'spoken-job') await expect(page.getByText('No applicants yet')).toBeVisible();
+				await page.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' });
+				await test.step(name + ' fits the viewport', () => expectNoHorizontalScroll(page));
+				if (process.env.AXE_PATH && textScale === 1 && [1440, 390, 320].includes(width)) {
+					await page.addScriptTag({ path: process.env.AXE_PATH });
+					const violations = await page.evaluate(async () => {
+						const { violations } = await Reflect.get(window, 'axe').run({
+							runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+						});
+						return violations.map(
+							({ id, nodes }: { id: string; nodes: { target: string[] }[] }) => ({
+								id,
+								targets: nodes.map(({ target }) => target)
+							})
+						);
+					});
+					expect(violations, name).toEqual([]);
+				}
+			}
+		});
+	}
+
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 568]
+	]) {
+		test(`tickets and ready queue at ${width}x${height}`, async ({ page }, info) => {
+			await page.setViewportSize({ width, height });
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			await signIn(page);
+			const nav = page.getByRole('navigation', { name: 'Recruiter' });
+			const menu = nav.getByRole('button', { name: 'Menu' });
+			if (width < 640) await menu.press('Enter');
+			const jobs = nav.getByRole('link', { name: 'Jobs', exact: true });
+			const signOut = nav.getByRole('button', { name: 'Sign out' });
+			await expect.soft(jobs.locator('.ticket-face')).toHaveCount(1);
+			await expect.soft(signOut.locator('.ticket-face')).toHaveCount(1);
+			await expect(nav.getByText(/Demo · Sample data|Applicant view/)).toHaveCount(0);
+			if (width < 640) {
+				await jobs.focus();
+				await page.keyboard.press('Escape');
+				await expect(menu).toBeFocused();
+			}
+
+			const group = page.getByRole('radiogroup', { name: 'Filter jobs by status' });
+			const all = group.getByRole('radio', { name: /All/ });
+			const closed = group.getByRole('radio', { name: /Closed/ });
+			const open = group.getByRole('radio', { name: /Open/ });
+			const y = await group
+				.getByRole('radio')
+				.evaluateAll((options) => options.map((option) => option.getBoundingClientRect().y));
+			expect(new Set(y).size).toBe(1);
+			await all.press('End');
+			await expect(closed).toBeChecked();
+			await expect(page.getByText('No closed jobs')).toBeVisible();
+			await closed.press('ArrowLeft');
+			await expect(open).toBeChecked();
+			await expect(open).toBeFocused();
+			await expect.soft(open.locator('.ticket-face')).toHaveCount(1);
+			if (await open.locator('.ticket-face').count()) {
+				await expect(open.locator('.ticket-face')).toHaveCSS('transform', 'none');
+				await expect(open).toHaveCSS('outline-width', '2px');
+			}
+			const title = page.getByRole('link', { name: 'Senior Frontend Engineer', exact: true });
+			await expect.soft(title).toHaveCSS('text-decoration-line', 'underline');
+			await expectNoHorizontalScroll(page);
+			await page.screenshot({ path: info.outputPath('jobs.png') });
+
+			await title.press('Enter');
+			const ready = page.getByRole('link', { name: /\d+ ready to review/i });
+			await expect.soft(ready).toHaveCount(1);
+			if (!(await ready.count())) return;
+			await ready.click();
+			await expect(page).toHaveURL(/status=review/);
+			const filters = page.getByRole('radiogroup', { name: 'Filter by status' });
+			await expect(filters.getByRole('radio', { name: /Ready to review/ })).toBeChecked();
+			await expect(
+				filters.getByRole('radio', { name: /Invited/ }).locator('.ticket-face')
+			).toHaveCSS('background-color', 'rgb(235, 233, 241)');
+			await expectNoHorizontalScroll(page);
+			await page.screenshot({ path: info.outputPath('applicants.png') });
+			if (width === 1440) await page.getByRole('button', { name: 'Applied', exact: true }).click();
+			else await page.getByRole('combobox', { name: 'Sort by' }).selectOption('applied');
+			await expect(page).toHaveURL(/status=review&sort=applied$/);
+			await page.locator('main a[href*="/applications/"]:visible').first().press('Enter');
+			await expect(page).toHaveURL(/\/dashboard\/applications\//);
+			await page.goBack();
+			await expect(page).toHaveURL(/status=review&sort=applied$/);
+			await expect(filters.getByRole('radio', { name: /Ready to review/ })).toBeChecked();
+			await page.locator('main a[href*="/applications/"]:visible').first().press('Enter');
+			await page
+				.getByRole('navigation', { name: 'Breadcrumb' })
+				.getByRole('link', { name: 'Senior Frontend Engineer' })
+				.click();
+			await expect(page).toHaveURL(/status=review&sort=applied$/);
+			await expect(filters.getByRole('radio', { name: /Ready to review/ })).toBeChecked();
+		});
+	}
+
+	for (const [width, height] of [
+		[390, 844],
+		[320, 568],
+		[390, 400]
+	]) {
+		test(`save summary and last field at ${width}x${height}`, async ({ page }, info) => {
+			await page.setViewportSize({ width, height });
+			await signIn(page);
+			await page.getByRole('link', { name: 'Create' }).click();
+			const bar = page.locator('.job-actions');
+			await expect.soft(bar).toContainText('3 criteria');
+			await expect.soft(bar).toContainText('Text interview');
+			const spoken = page.getByRole('checkbox', { name: 'Spoken English interview' });
+			await spoken.check();
+			await expect.soft(bar).toContainText('Spoken English interview');
+			await page.getByRole('button', { name: 'Add criterion' }).click();
+			await expect.soft(bar).toContainText('4 criteria');
+			await page.getByRole('button', { name: 'Remove criterion 4' }).click();
+			await expect.soft(bar).toContainText('3 criteria');
+
+			const save = bar.getByRole('button', { name: 'Create job' });
+			await save.press('Enter');
+			await expect(page.getByLabel('Title', { exact: true })).toBeFocused();
+			await page.getByLabel('Title', { exact: true }).fill('Fixture job');
+			await page
+				.locator('#field-description')
+				.fill('A fixture description long enough to pass the job editor validation.');
+			for (let i = 0; i < 3; i++) {
+				await page.locator(`#field-rubric-${i}-label`).fill('Criterion ' + (i + 1));
+				if (i < 2)
+					await page
+						.locator(`#field-rubric-${i}-description`)
+						.fill('A complete criterion description.');
+			}
+			await page.locator('#field-rubric-2-weight').selectOption('3');
+			await save.press('Enter');
+			const last = page.locator('#field-rubric-2-description');
+			await expect(last).toBeFocused();
+			const error = page.locator('#field-rubric-2-description-error');
+			await expect(error).toBeVisible();
+			const dock = await bar.boundingBox();
+			const errorBox = await error.boundingBox();
+			const lastBox = await last.boundingBox();
+			expect(lastBox!.y).toBeGreaterThanOrEqual(0);
+			expect(errorBox!.y + errorBox!.height).toBeLessThanOrEqual(dock!.y);
+			await expectNoHorizontalScroll(page);
+			await page.screenshot({ path: info.outputPath('last-field-error.png') });
+
+			const cancel = bar.getByRole('link', { name: 'Cancel' });
+			await cancel.press('Enter');
+			const discard = page.getByRole('dialog', { name: 'Discard this draft?' });
+			await expect(discard.getByRole('button', { name: 'Keep editing' })).toBeFocused();
+			await page.keyboard.press('Escape');
+			await expect(cancel).toBeFocused();
+			await expect(last).toHaveAttribute('aria-invalid', 'true');
+			await cancel.press('Enter');
+			await discard.getByRole('link', { name: 'Discard draft' }).click();
+			await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+			await expect(page.getByText('Fixture job', { exact: true })).toHaveCount(0);
+			await page.getByRole('link', { name: 'Edit Senior Frontend Engineer' }).click();
+			await expect(page.getByText(/Locked:/)).toBeVisible();
+			await expect.soft(bar).toContainText(/\d criteria/);
+			await expect(bar.getByRole('button', { name: 'Save changes' })).toBeVisible();
+			await expect(page.getByRole('button', { name: 'Add criterion' })).toHaveCount(0);
+			await page.screenshot({ path: info.outputPath('edit.png') });
+		});
+	}
+});
+
+test('Swiss Paper recruiter tickets respond to touch at 320px', async ({ page, hasTouch }) => {
+	test.skip(!hasTouch, 'phone project provides touch input');
+	await page.setViewportSize({ width: 320, height: 568 });
+	await page.goto('/dashboard/login');
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByRole('button', { name: 'Sign in' }).tap();
+	await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+	const menu = page.getByRole('button', { name: 'Menu' });
+	await menu.tap();
+	const signOut = page.getByRole('button', { name: 'Sign out' });
+	await expect(signOut).toBeInViewport();
+	await menu.tap();
+	await expect(signOut).toBeHidden();
+	const closed = page.getByRole('radio', { name: /Closed/ });
+	await closed.tap();
+	await expect(closed).toBeChecked();
+	await expect(page.getByText('No closed jobs')).toBeInViewport();
 });

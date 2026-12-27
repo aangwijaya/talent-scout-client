@@ -71,29 +71,33 @@ describe('SegmentedControl in the DOM', () => {
 		expect(segments.map((b) => b.tabIndex)).toEqual([0, -1, -1]);
 	});
 
-	it('disables an option, describes it, and skips it with the arrow keys', () => {
-		const onchange = vi.fn();
-		instance = mount(SegmentedControl, {
-			target: document.body,
-			props: {
-				mode: 'radio',
-				label: 'Pick',
-				options: [
-					{ value: 'a', label: 'Alpha', disabled: true, describedby: 'why' },
-					...options.slice(1)
-				],
-				value: 'b',
-				onchange
-			}
-		});
-		flushSync();
-		const segments = [...document.body.querySelectorAll<HTMLButtonElement>('button')];
-		expect(segments[0].disabled).toBe(true);
-		expect(segments[0].getAttribute('aria-describedby')).toBe('why');
-		press(segments[1], 'ArrowLeft');
-		expect(onchange).toHaveBeenCalledExactlyOnceWith('c');
-		expect(document.activeElement).toBe(segments[2]);
-	});
+	it.each([undefined, 'colored', 'calm'] as const)(
+		'disables an option, describes it, and skips it with the arrow keys (tickets: %s)',
+		(tickets) => {
+			const onchange = vi.fn();
+			instance = mount(SegmentedControl, {
+				target: document.body,
+				props: {
+					mode: 'radio',
+					label: 'Pick',
+					options: [
+						{ value: 'a', label: 'Alpha', disabled: true, describedby: 'why' },
+						...options.slice(1)
+					],
+					value: 'b',
+					tickets,
+					onchange
+				}
+			});
+			flushSync();
+			const segments = [...document.body.querySelectorAll<HTMLButtonElement>('button')];
+			expect(segments[0].disabled).toBe(true);
+			expect(segments[0].getAttribute('aria-describedby')).toBe('why');
+			press(segments[1], 'ArrowLeft');
+			expect(onchange).toHaveBeenCalledExactlyOnceWith('c');
+			expect(document.activeElement).toBe(segments[2]);
+		}
+	);
 
 	it.each([
 		['ArrowRight', 0, 1],

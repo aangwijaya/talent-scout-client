@@ -26,26 +26,19 @@
 			<span class={[bar, kind === 'jobs' ? 'h-11 w-28' : 'h-11 w-72 max-w-full']}></span>
 		</div>
 		{#if kind === 'applicants'}<span class={[bar, 'h-11 w-56']}></span>{/if}
+		<div class="flex flex-wrap gap-1.5">
+			{#each kind === 'jobs' ? ['w-20', 'w-24', 'w-28'] : ['w-20', 'w-24', 'w-36'] as width (width)}
+				<span class={['h-11 bg-swiss-line motion-safe:animate-pulse', width]}></span>
+			{/each}
+		</div>
 		{#if kind === 'applicants'}
-			<div class="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-2.5 lg:hidden">
-				{#each ['w-12', 'w-14'] as width (width)}
-					<div>
-						<span class={[bar, 'h-4', width]}></span>
-						<span
-							class="skeleton-select mt-1 block h-11 rounded-sm bg-swiss-line motion-safe:animate-pulse"
-						></span>
-					</div>
-				{/each}
+			<div class="lg:hidden">
+				<span class={[bar, 'h-4 w-12']}></span>
+				<span
+					class="skeleton-select mt-1 block h-11 w-32 rounded-sm bg-swiss-line motion-safe:animate-pulse"
+				></span>
 			</div>
 		{/if}
-		<div
-			class={[
-				'flex gap-4 border-b border-swiss-line pb-2',
-				kind === 'applicants' && 'max-lg:hidden'
-			]}
-		>
-			<span class={[bar, 'h-11 w-36']}></span><span class={[bar, 'h-11 w-28']}></span>
-		</div>
 	</div>
 	<TableSkeleton label={kind === 'jobs' ? 'Loading jobs' : 'Loading applicants'} />
 {:else}

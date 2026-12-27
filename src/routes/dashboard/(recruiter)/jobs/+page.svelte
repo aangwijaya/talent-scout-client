@@ -41,7 +41,7 @@
 			value={job.apply_url}
 			variant="ghost"
 			label={phone ? 'Copy apply link' : 'Copy link'}
-			class="relative z-10 px-0! text-[15px] font-bold! text-swiss-ink! hover:bg-transparent! hover:underline"
+			class="relative z-10 px-0! text-[15px] font-semibold! text-swiss-muted! hover:bg-transparent! hover:underline"
 			ariaLabel="Copy apply link for {job.title}"
 			announcement="Apply link copied to the clipboard."
 		/>
@@ -52,15 +52,15 @@
 {#snippet edit(job: Job, phone = false)}
 	<Button
 		href={resolve('/dashboard/(recruiter)/jobs/[jobId]/edit', { jobId: job.id })}
-		variant={phone ? 'ghost' : 'secondary'}
+		variant="ghost"
 		class={[
-			'relative z-10 min-w-11',
-			phone ? 'px-0! text-[15px] font-bold! text-swiss-ink!' : 'px-5'
+			'relative z-10 min-w-11 px-0! text-[15px] font-semibold! text-swiss-muted! underline underline-offset-2 hover:bg-transparent!',
+			!phone && 'justify-end'
 		]}
 		aria-label="Edit {job.title}">Edit</Button
 	>
 {/snippet}
-<header class="flex items-center justify-between gap-2">
+<header class="flex flex-wrap items-center justify-between gap-2">
 	<h1 class="jobs-heading">Jobs</h1>
 	<span class="sr-only">{total} of {JOB_LIMIT} jobs</span>
 	{#if total > 0 && total < JOB_LIMIT}{@render create()}{/if}
@@ -77,7 +77,7 @@
 	</EmptyState>
 {:else}
 	<SegmentedControl
-		underline
+		tickets="colored"
 		mode="radio"
 		label="Filter jobs by status"
 		{options}
@@ -100,7 +100,7 @@
 							>{formatJobDate(job.created_at)}</span
 						>
 					</div>
-					<a href={jobHref(job.id)} class="jobs-link my-1"
+					<a href={jobHref(job.id)} class="job-title jobs-link my-1"
 						>{job.title}<ChevronRight size={18} class="shrink-0" aria-hidden="true" /></a
 					>
 					<div class="flex flex-wrap items-center gap-2 text-body-sm text-swiss-muted">
@@ -127,7 +127,7 @@
 					{#each rows as job (job.id)}
 						<tr>
 							<td class="max-w-[32vw]"
-								><a href={jobHref(job.id)} class="jobs-link">{job.title}</a>
+								><a href={jobHref(job.id)} class="job-title jobs-link">{job.title}</a>
 								{#if job.spoken_english_required}<div><SpokenEnglishChip /></div>{/if}
 							</td>
 							<td><StatusBadge status={job.status} /></td>
@@ -142,3 +142,12 @@
 		</div>
 	{/if}
 {/if}
+
+<style>
+	.job-title {
+		font-size: 18px;
+		text-decoration: underline;
+		text-decoration-color: var(--color-swiss-stroke);
+		text-underline-offset: 3px;
+	}
+</style>

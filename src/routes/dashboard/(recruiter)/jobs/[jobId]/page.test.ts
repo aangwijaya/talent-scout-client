@@ -96,7 +96,8 @@ describe('applicants page', () => {
 		const top = header(body([application, second]));
 		expect(top).toMatch(/aria-label="Breadcrumb"[\s\S]*href="\/dashboard\/jobs"[^>]*>Jobs</);
 		expect(top).toContain('Open');
-		expect(top).toContain('2 applicants · 1 ready to review');
+		expect(top).toContain('2 applicants');
+		expect(top).toMatch(/href="\/dashboard\/jobs\/job-1\?status=review"[^>]*>1 ready to review</);
 		expect(top).toContain('Edit job');
 		expect(top).toContain('Copy apply link');
 	});
@@ -116,7 +117,9 @@ describe('applicants page', () => {
 	it('marks the filtered status as checked and shows only those rows', () => {
 		const html = body([application, second], { status: 'review' });
 		expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
-		expect(html).toMatch(/aria-checked="true"[^>]*>(<!--[^>]*-->|\s)*Ready to review/);
+		const checked = html.match(/<button[^>]*aria-checked="true"[\s\S]*?<\/button>/)?.[0];
+		expect(checked).toContain('Ready to review');
+		expect(checked).toContain('data-tone="ink"');
 		expect(html).toContain(longName);
 		expect(html).not.toContain('Budi Santoso');
 	});
