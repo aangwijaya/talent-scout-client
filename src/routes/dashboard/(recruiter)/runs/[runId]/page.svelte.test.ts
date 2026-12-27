@@ -1,4 +1,4 @@
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubDialog } from '$lib/components/dialog-stub';
 import { MOCK_PLANNER_FAILED_RUN_ID, MOCK_RUN_ID, mockRunEvents } from '$lib/mock';
@@ -63,6 +63,42 @@ const button = (name: string) =>
 	[...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
 
 describe('graph run page in the DOM', () => {
+	it('pauses at the newest event while a run is still running', () => {
+		openRunning();
+		vi.advanceTimersByTime(4000);
+		flushSync();
+		radio('Replay').click();
+		flushSync();
+		const stage = document.querySelector('[data-stage]')!;
+		expect(stage.textContent).toContain('Paused');
+		expect(stage.textContent).not.toMatch(/Finished|Play retry/);
+		expect(stage.contains(button('Play'))).toBe(true);
+		expect(stage.textContent).not.toContain('Replay');
+	});
+
+	it('focuses Show all for an empty step and moves focus to the full history', async () => {
+		openRunning();
+		vi.advanceTimersByTime(4000);
+		flushSync();
+		button('All events').click();
+		flushSync();
+		const dialog = document.querySelector('dialog')!;
+		dialog
+			.querySelector<HTMLButtonElement>(
+				'[data-step-grid] button:last-child[title^="Your decision"]'
+			)!
+			.click();
+		await tick();
+		expect(dialog.textContent).toContain('This step has no events yet');
+		const showAll = dialog.querySelector<HTMLButtonElement>('h3 + button')!;
+		expect(document.activeElement).toBe(showAll);
+		showAll.click();
+		await tick();
+		expect(document.activeElement).toBe(dialog.querySelector('h3'));
+		expect(dialog.querySelector('h3')?.textContent?.trim()).toBe('Event history');
+		expect(dialog.querySelectorAll('[data-events] button').length).toBeGreaterThan(0);
+	});
+
 	it('switches to Replay at the last event when a live run ends, and makes Replay the tab stop', () => {
 		openRunning();
 		expect(radio('Live').getAttribute('aria-checked')).toBe('true');
@@ -96,6 +132,9 @@ describe('graph run page in the DOM', () => {
 
 		button('All events').click();
 		flushSync();
+		expect(document.body.textContent).not.toMatch(/Play retry|Watch the retry|Event 10 \/ 15/);
+		button('History').click();
+		flushSync();
 		document.querySelectorAll<HTMLButtonElement>('ol[data-events] button')[1].click();
 		flushSync();
 		expect(radio('Replay').getAttribute('aria-checked')).toBe('true');
@@ -111,6 +150,9 @@ describe('graph run page in the DOM', () => {
 		vi.advanceTimersByTime(10 * 60_000);
 		flushSync();
 		button('All events').click();
+		flushSync();
+		expect(document.body.textContent).not.toMatch(/Play retry|Watch the retry|Event 10 \/ 15/);
+		button('History').click();
 		flushSync();
 		const times = [...document.querySelectorAll('ol[data-events] button')].map(
 			(row) => row.lastElementChild?.textContent
@@ -146,6 +188,8 @@ describe('graph run page in the DOM', () => {
 			expect(text).not.toContain(sample);
 		button('Restart').click();
 		flushSync();
+		expect(document.querySelector('[data-stage]')?.textContent).not.toContain('Play retry');
+		expect(button('Play')).toBeDefined();
 		expect(document.body.textContent).toMatch(/Event\s+1 \/ 50/);
 	});
 
@@ -161,6 +205,7 @@ describe('graph run page in the DOM', () => {
 			);
 		const next = document.querySelector<HTMLButtonElement>('[aria-label="Next event"]')!;
 		expect(next.disabled).toBe(true);
+		expect(document.querySelector('[data-stage]')?.textContent).not.toContain('Finished');
 		expect(detail()).toContain('Check plan');
 		expect(detail()).toContain('Failed');
 		if (!small) expect(current()).toEqual(['plan_check']);

@@ -4,7 +4,7 @@ import { PLAIN_NAMES, RUN_ORDER } from '../graph-copy';
 import type { GraphLine, GraphStep, Moment } from '../graph-replay';
 
 /** The fixed events of the landing replay. Made up for this page: they are never a real run. */
-const EVENTS: [step: NodeId, state: string, text: string][] = [
+const EVENTS: [step: NodeId, state: string, text: string, transition?: 'follow_up' | 'retry'][] = [
 	[
 		'planner',
 		'Plan',
@@ -33,7 +33,8 @@ const EVENTS: [step: NodeId, state: string, text: string][] = [
 	[
 		'interviewer',
 		'Follow-up',
-		'“What did the query plan show?” The candidate describes a sequential scan over 40 million rows.'
+		'“What did the query plan show?” The candidate describes a sequential scan over 40 million rows.',
+		'follow_up'
 	],
 	[
 		'judge',
@@ -54,7 +55,8 @@ const EVENTS: [step: NodeId, state: string, text: string][] = [
 	[
 		'scorer',
 		'Retry 2 of 3',
-		'The scorer keeps the proposed rating and replaces “records” with the candidate’s exact word, “rows”.'
+		'The scorer keeps the proposed rating and replaces “records” with the candidate’s exact word, “rows”.',
+		'retry'
 	],
 	[
 		'evidence_check',
@@ -83,7 +85,13 @@ export const MISMATCH = 10;
 export const VERIFIED = 12;
 
 export const SAMPLE: (Moment & { state: string; detail: string })[] = EVENTS.map(
-	([step, state, detail]) => ({ step, state, detail, title: `${PLAIN_NAMES[step]} · ${state}` })
+	([step, state, detail, label], i) => ({
+		edge: i ? { from: EVENTS[i - 1][0], to: step, label } : undefined,
+		step,
+		state,
+		detail,
+		title: `${PLAIN_NAMES[step]} · ${state}`
+	})
 );
 
 /** The steps after the first `position` events. */

@@ -54,11 +54,11 @@ function contrastOf(el: Element, part: 'text' | 'outline'): number {
 }
 
 /** Play and Pause stay readable, and every control on the dark plot shows its focus outline. */
-async function expectReadableReplay(page: Page, isMobile: boolean): Promise<void> {
+async function expectReadableReplay(page: Page, isMobile: boolean, sample = false): Promise<void> {
 	const stage = page.locator('[data-stage]');
 	// Two layouts until the page runs in the browser, then one.
 	await expect(stage).toHaveCount(1);
-	for (const name of ['Play', 'Pause', 'Play']) {
+	for (const name of [sample ? 'Play retry' : 'Replay', 'Pause', sample ? 'Play retry' : 'Play']) {
 		const button = stage.getByRole('button', { name, exact: true });
 		const readable = async (state: string) =>
 			expect(await button.evaluate(contrastOf, 'text'), `${name} ${state}`).toBeGreaterThanOrEqual(
@@ -226,13 +226,16 @@ test('apply, finish the screening chat, then review the application', async ({ p
 		await expectNoHorizontalScroll(page);
 		if ((page.viewportSize()?.width ?? 1280) >= 1024) {
 			await expect(
-				page.getByRole('button', { name: 'Check authenticity, AI step, Passed', exact: true })
+				page.getByRole('button', {
+					name: 'Step 08 Check authenticity Passed, AI step',
+					exact: true
+				})
 			).toBeVisible();
 			return;
 		}
 		await page.getByRole('button', { name: 'All events' }).tap();
 		const events = page.getByRole('dialog', { name: 'All events' });
-		await events.getByRole('button', { name: /^Check authenticity Passed$/ }).tap();
+		await events.getByRole('button', { name: /^08 Check authenticity Passed$/ }).tap();
 		await events
 			.getByRole('button', { name: /Check authenticity finished/ })
 			.first()
@@ -373,6 +376,52 @@ test('the run replay keeps readable buttons and a visible focus outline', async 
 	else await expect(close).toHaveCSS('outline-color', 'rgb(84, 35, 231)');
 });
 
+/** Project the SVG endpoints into the same browser coordinates as the step shapes. */
+async function mapLineErrors(dialog: ReturnType<Page['locator']>) {
+	return dialog.evaluate((root) => {
+		const ids = [
+			'planner',
+			'plan_check',
+			'interviewer',
+			'judge',
+			'guard',
+			'scorer',
+			'evidence_check',
+			'authenticity',
+			'fluency',
+			'recruiter_gate'
+		];
+		const shapes = [...root.querySelectorAll('[data-steps] [data-kind]')];
+		const paths = [...root.querySelectorAll<SVGPathElement>('path[data-edge]')];
+		return ids.slice(1).flatMap((id, i) => {
+			const edge = ids[i] + '>' + id;
+			const path = paths.find((path) => path.dataset.edge === edge);
+			const matrix = path?.getScreenCTM();
+			if (!path || !matrix) return [edge + ' missing'];
+			const start = path.getPointAtLength(0).matrixTransform(matrix);
+			const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix);
+			const a = shapes[i].getBoundingClientRect();
+			const b = shapes[i + 1].getBoundingClientRect();
+			const centerX = (rect: DOMRect) => rect.left + rect.width / 2;
+			const centerY = (rect: DOMRect) => rect.top + rect.height / 2;
+			const right = i % 4 === 0;
+			const distances =
+				i % 2 === 1
+					? [
+							Math.hypot(start.x - centerX(a), start.y - a.bottom),
+							Math.hypot(end.x - centerX(b), end.y - b.top)
+						]
+					: [
+							Math.hypot(start.x - (right ? a.right : a.left), start.y - centerY(a)),
+							Math.hypot(end.x - (right ? b.left : b.right), end.y - centerY(b))
+						];
+			return distances.every((distance) => distance <= 4) && path.hasAttribute('marker-end')
+				? []
+				: [`${edge}: endpoint distances ${distances.map(Math.round).join(', ')}px`];
+		});
+	});
+}
+
 test.describe('public demo', () => {
 	// The mock `webServer` runs without DEMO_PASSWORD, so these tests preview the same build with
 	// it set. The fixture value is the mock password, so the shown password signs in.
@@ -403,6 +452,242 @@ test.describe('public demo', () => {
 
 	test.afterAll(() => {
 		if (server?.pid) process.kill(-server.pid);
+	});
+
+	test.describe('Swiss replay', () => {
+		test.use({ reducedMotion: 'reduce', hasTouch: true });
+		for (const [width, height, scale] of [
+			[320, 568, 1],
+			[390, 844, 1],
+			[360, 740, 1],
+			[430, 932, 1],
+			[768, 900, 1],
+			[568, 320, 1],
+			[320, 568, 2],
+			[390, 844, 2],
+			[1440, 900, 1]
+		]) {
+			test(`replay at ${width}x${height} text x${scale}`, async ({ page }, info) => {
+				test.skip(info.project.name !== 'desktop', 'uses explicit viewports');
+				await page.setViewportSize({ width, height });
+				await page.goto(base);
+				const stage = page.locator('[data-stage]');
+				await expect(stage).toHaveCount(1);
+				if (scale === 2)
+					await stage.evaluate((root) => {
+						const sizes = Array.from(
+							root.querySelectorAll<HTMLElement>('*'),
+							(el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const
+						);
+						for (const [el, size] of sizes) el.style.fontSize = size * 2 + 'px';
+					});
+				await page.getByRole('link', { name: 'Replay the check' }).tap();
+				await expect(stage.getByText('Event 10 / 15')).toBeInViewport();
+				const shot = async (name: string) =>
+					page.screenshot({ path: info.outputPath(name + '.png') });
+				await shot('mismatch');
+				if (process.env.AXE_PATH) {
+					await page.addScriptTag({ path: process.env.AXE_PATH });
+					const violations = await page.evaluate(
+						async () => (await Reflect.get(window, 'axe').run('[data-stage]')).violations
+					);
+					expect.soft(violations).toEqual([]);
+				}
+				const card = stage.getByRole('region', { name: 'Step detail' });
+				const restart = stage.getByRole('button', { name: 'Restart' });
+				const checkCard = async () => {
+					await expectNoHorizontalScroll(page);
+					const box = await card.boundingBox();
+					expect
+						.soft((await restart.boundingBox())!.y)
+						.toBeGreaterThanOrEqual(box!.y + box!.height);
+				};
+				if (width < 1024) await checkCard();
+				if (width === 320 && scale === 1) await expect(card).toBeInViewport({ ratio: 1 });
+				await expectNoHorizontalScroll(page);
+				expect.soft(await card.innerText()).toContain('The quote didn’t match. Watch the retry.');
+				expect.soft(await card.innerText()).toContain('Step 07');
+				expect.soft(await stage.getByRole('button', { name: 'Play retry' }).count()).toBe(1);
+				const all = stage.getByRole('button', { name: 'All events' });
+				await all.press('Enter');
+				const dialog = page.getByRole('dialog', { name: 'All events' });
+				await expect(dialog).toBeVisible();
+				if (scale === 2) {
+					await dialog.evaluate((root) => {
+						const sizes = Array.from(
+							root.querySelectorAll<HTMLElement>('*'),
+							(el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const
+						);
+						for (const [el, size] of sizes) el.style.fontSize = size * 2 + 'px';
+					});
+					expect
+						.soft(
+							await dialog.evaluate((root) =>
+								[...root.querySelectorAll<HTMLElement>('[data-steps] span, [data-events] span')]
+									.filter(
+										(el) =>
+											el.clientWidth &&
+											!el.classList.contains('sr-only') &&
+											(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
+									)
+									.map((el) => el.textContent)
+							)
+						)
+						.toEqual([]);
+				}
+				await shot('steps');
+				const desktop = width >= 1024;
+				const nodes = dialog.locator(desktop ? '[data-step-grid] button' : '[data-steps] button');
+				const rows = dialog.locator('[data-events] button');
+				const headingName = desktop ? 'Check evidence · 2 events' : '07 · Check evidence';
+				await expect
+					.soft(dialog.getByRole('heading', { name: headingName }))
+					.toBeVisible({ timeout: 1000 });
+				await expect.soft(rows).toHaveCount(2, { timeout: 1000 });
+				if ((await rows.count()) === 2) {
+					await expect(rows.first()).toContainText('Event 10');
+					await expect(rows.last()).toContainText('Event 12');
+				}
+				if (desktop) {
+					await expect
+						.soft(dialog.locator('[data-step-grid]'))
+						.toHaveCSS('grid-template-columns', /^\S+px \S+px$/, { timeout: 1000 });
+					await expect
+						.soft(nodes.nth(6))
+						.toHaveCSS('background-color', 'rgb(255, 194, 51)', { timeout: 1000 });
+					await expect
+						.soft(dialog.getByRole('button', { name: 'Steps', exact: true }))
+						.toHaveCSS('border-bottom-color', 'rgb(84, 35, 231)', { timeout: 1000 });
+				} else {
+					for (const node of await nodes.all()) {
+						const label = (await node.getAttribute('title'))!.split(' · ')[0];
+						expect.soft((await node.getByText(label).boundingBox())!.width).toBeGreaterThan(1);
+					}
+					expect.soft(await nodes.locator('[data-kind="ai"]').count()).toBe(6);
+					expect.soft(await nodes.locator('[data-kind="code"]').count()).toBe(3);
+					expect.soft(await nodes.locator('[data-kind="human"]').count()).toBe(1);
+					for (const [label, edge] of [
+						['Follow-up 05 → 03', 'guard>interviewer'],
+						['Retry 07 → 06', 'evidence_check>scorer']
+					]) {
+						await expect
+							.soft(dialog.getByText(label, { exact: true }))
+							.toBeVisible({ timeout: 1000 });
+						await expect
+							.soft(dialog.locator(`path[data-edge="${edge}"]`))
+							.toHaveCount(0, { timeout: 1000 });
+					}
+					const highlight = dialog.locator('[data-active-edge]');
+					await expect(highlight).toHaveCount(1);
+					await expect(highlight).toHaveAttribute('data-active-edge', 'scorer>evidence_check');
+					await expect(highlight).toHaveCSS('transition-duration', '0s');
+					if (width === 320 || width === 390) {
+						await expect.soft.poll(() => mapLineErrors(dialog), { timeout: 1200 }).toEqual([]);
+					}
+				}
+				if (process.env.AXE_PATH) {
+					const violations = await page.evaluate(async () => {
+						const axe = Reflect.get(window, 'axe');
+						return (await axe.run('dialog[open]')).violations;
+					});
+					expect.soft(violations).toEqual([]);
+				}
+				expect.soft(await dialog.evaluate((d) => d.scrollTop)).toBe(0);
+				await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+				await expect(nodes).toHaveCount(10);
+				await expect(nodes.nth(6)).toBeInViewport({ ratio: 1 });
+				expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+				const showFull = dialog.getByRole('button', {
+					name: desktop ? 'Show all' : 'All 15 events'
+				});
+				if (!desktop) await expect.soft(showFull).toBeVisible({ timeout: 1000 });
+				if (await showFull.count()) {
+					await showFull.press('Enter');
+					await expect(dialog.getByRole('heading', { name: 'Event history' })).toBeFocused();
+					await expect(rows).toHaveCount(15);
+					await page.keyboard.press('Escape');
+					await all.press('Enter');
+				}
+				await expectNoHorizontalScroll(page);
+				if (width >= 1024) {
+					await dialog.getByRole('button', { name: 'History', exact: true }).click();
+					await expect(dialog.locator('[data-events] button')).toHaveCount(15);
+					await dialog.getByRole('button', { name: 'Steps', exact: true }).click();
+				}
+				if (desktop) {
+					await nodes.nth(5).press('Enter');
+					await expect(
+						dialog.getByRole('heading', { name: 'Score answers · 2 events' })
+					).toBeVisible();
+					await expect(dialog.getByRole('button', { name: 'Steps', exact: true })).toHaveAttribute(
+						'aria-pressed',
+						'true'
+					);
+				}
+				await nodes.nth(6).tap();
+				await expect(dialog.locator('[data-events] button')).toHaveCount(2);
+				const first = dialog.locator('[data-events] button').first();
+				expect.soft(await first.innerText()).toMatch(/Event 10\s+Step 07/);
+				await expect.soft(first).toBeInViewport({ timeout: 1000 });
+				await expect.soft(first).toBeFocused({ timeout: 1000 });
+				const heading = dialog.getByRole('heading', { name: headingName });
+				const header = dialog.getByRole('heading', { name: 'All events' }).locator('..');
+				const bounds = (await header.boundingBox())!;
+				expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
+				await shot('filtered');
+				await dialog.getByRole('button', { name: /Verified/ }).tap();
+				await expect(card).toContainText('Verified');
+				await expect(card).toContainText('Step 07');
+				await expect(stage).toContainText('Event 12 / 15');
+				await all.press('Enter');
+				await dialog.getByRole('button', { name: 'Current event' }).press('Enter');
+				const active = dialog.locator('[data-events] [aria-current]');
+				await expect(active).toBeFocused();
+				await expect(active).toBeInViewport();
+				await shot('history');
+				if (width === 390 && scale === 1) {
+					for (const [event, edge] of [
+						[6, 'guard>interviewer'],
+						[11, 'evidence_check>scorer']
+					] as const) {
+						await rows.nth(event - 1).press('Enter');
+						await all.press('Enter');
+						const highlight = dialog.locator('span[data-active-edge]');
+						await expect(highlight).toHaveCount(1);
+						await expect(highlight).toHaveAttribute('data-active-edge', edge);
+						await expect(highlight).toHaveCSS('transition-duration', '0s');
+						await expect(highlight).toHaveCSS('color', 'rgb(255, 194, 51)');
+						await dialog.getByRole('button', { name: 'Current event' }).press('Enter');
+					}
+				}
+				await page.keyboard.press('Escape');
+				await expect(all).toBeFocused();
+				await all.press('Enter');
+				await dialog.getByRole('button', { name: 'Close' }).press('Enter');
+				await expect(all).toBeFocused();
+				if (width >= 1024) return;
+				await restart.tap();
+				for (let i = 1; i <= 15; i++) {
+					await expect(stage).toContainText(`Event ${i} / 15`);
+					await expect(stage.locator('[data-film] > div')).toHaveCount(3);
+					await checkCard();
+					if (i === 15) break;
+					for (const [type, x] of [
+						['touchstart', 210],
+						['touchend', 90]
+					] as const) {
+						const point = { identifier: 1, clientX: x, clientY: 100 };
+						await card.dispatchEvent(type, {
+							touches: type === 'touchstart' ? [point] : [],
+							changedTouches: [point]
+						});
+					}
+				}
+				await stage.getByRole('button', { name: 'Replay', exact: true }).press('Enter');
+				await expect(stage).toContainText('Event 1 / 15');
+				await stage.getByRole('button', { name: 'Pause' }).press('Enter');
+			});
+		}
 	});
 
 	test('a fresh visitor signs in with the shown demo password', async ({ page, context }) => {
@@ -538,7 +823,7 @@ test.describe('public demo', () => {
 		isMobile
 	}) => {
 		await page.goto(`${base}/`);
-		await expectReadableReplay(page, isMobile);
+		await expectReadableReplay(page, isMobile, true);
 	});
 
 	for (const width of [320, 390, 1280]) {
@@ -2004,6 +2289,53 @@ test.describe('Swiss Paper recruiter', () => {
 	}
 	const detail = (page: Page) => page.getByRole('region', { name: 'Step detail' });
 
+	test('incoming events preserve the map scroll while a running replay is held', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 390, height: 410 });
+		await page.clock.install();
+		await openRun(page, '2c4e6a8b-5d7f-4b9a-a1c3-7e9b1d3f5a60');
+		const stage = page.locator('[data-stage]');
+		await expect(stage).toContainText('Receiving events');
+		await expect(stage.getByRole('button', { name: 'Play', exact: true })).toHaveCount(0);
+		await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+		await page.getByRole('radio', { name: 'Replay' }).click();
+		await stage.getByRole('button', { name: 'All events' }).click();
+		const dialog = page.getByRole('dialog', { name: 'All events' });
+		const map = dialog.locator('[data-steps]').locator('../..');
+		await expect(dialog.locator('[data-edge$=">recruiter_gate"]')).toHaveAttribute(
+			'data-state',
+			'idle'
+		);
+		const before = await map.evaluate((el) => {
+			el.scrollTop = el.scrollHeight;
+			return el.scrollTop;
+		});
+		expect(before).toBeGreaterThan(0);
+		const description = dialog.getByText(/\d+ steps · \d+ events/);
+		const count = async () => Number((await description.innerText()).match(/(\d+) events/)?.[1]);
+		const shown = await count();
+		await page.clock.runFor(1200);
+		await expect.poll(count).toBeGreaterThan(shown);
+		await expect(stage).toContainText(`Event ${shown} /`);
+		expect(await map.evaluate((el) => el.scrollTop)).toBe(before);
+	});
+
+	test('running replay focuses Show all for empty history', async ({ page }) => {
+		await page.clock.install();
+		await openRun(page, '2c4e6a8b-5d7f-4b9a-a1c3-7e9b1d3f5a60');
+		const stage = page.locator('[data-stage]');
+		await expect(stage.getByRole('button', { name: 'All events' })).toBeVisible();
+		await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+		await page.getByRole('radio', { name: 'Replay' }).click();
+		await expect(stage).toContainText('Paused');
+		await expect(stage.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+		await stage.getByRole('button', { name: 'All events' }).click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByRole('button', { name: /Your decision/ }).press('Enter');
+		await expect(dialog.getByRole('button', { name: 'Show all' })).toBeFocused();
+	});
+
 	test('failed run, step and detail use the X pill', async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await openRun(page, '4a8c2e6f-1b3d-4f5a-9e70-5c7a9b1d3f40');
@@ -2012,7 +2344,7 @@ test.describe('Swiss Paper recruiter', () => {
 		await expect(
 			page.locator('main header span.rounded-badge svg.lucide-x[width="12"]')
 		).toBeVisible();
-		const step = page.getByRole('button', { name: /^Check plan, Code check, Failed/ });
+		const step = page.getByRole('button', { name: /^Step 02 Check plan Failed, Code check/ });
 		await step.press('Enter');
 		await expect(step).toHaveAttribute('aria-pressed', 'true');
 		await expect(detail(page)).toContainText('Check plan · Failed');
@@ -2074,6 +2406,8 @@ test.describe('Swiss Paper recruiter', () => {
 			const all = page.getByRole('button', { name: 'All events' });
 			const dialog = page.getByRole('dialog', { name: 'All events' });
 			await all.press('Enter');
+			if (width >= 1024) await dialog.getByRole('button', { name: 'History' }).press('Enter');
+			else await dialog.getByRole('button', { name: 'All 50 events' }).press('Enter');
 			await expect(dialog.locator('ol[data-events] button')).toHaveCount(50);
 			const sheet = await dialog.boundingBox();
 			expect((sheet?.x ?? 0) + (sheet?.width ?? 0)).toBeLessThanOrEqual(width);
@@ -2085,6 +2419,8 @@ test.describe('Swiss Paper recruiter', () => {
 			await dialog.getByRole('button', { name: 'Close' }).press('Enter');
 			await expect(all).toBeFocused();
 			await all.press('Enter');
+			if (width >= 1024) await dialog.getByRole('button', { name: 'History' }).press('Enter');
+			else await dialog.getByRole('button', { name: 'All 50 events' }).press('Enter');
 			await dialog.locator('ol[data-events] button').nth(6).press('Enter');
 			await expect(dialog).toHaveCount(0);
 			await at(7);

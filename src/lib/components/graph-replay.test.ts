@@ -9,12 +9,34 @@ import { graphRunSnapshot } from '$lib/server/api/fixtures';
 import type { NodeId } from '$lib/server/api/types';
 import { initialRunState, reduceRun } from '$lib/stores/graph';
 import { eventLines } from './graph-copy';
-import { neighbours, runMoments, swipeStep } from './graph-replay';
+import { momentEdges, neighbours, runMoments, swipeStep } from './graph-replay';
 import { formatCost } from './review';
 
 const events = mockRunEvents[MOCK_RUN_ID];
 
 describe('runMoments', () => {
+	it('maps only recorded transitions and preserves distinct labels on the same path', () => {
+		const transition = events.find(
+			(e) => e.event === 'edge.traversed' && e.data.label === 'follow_up'
+		);
+		if (transition?.event !== 'edge.traversed') expect.unreachable();
+		const moments = runMoments(
+			[
+				transition,
+				transition,
+				{ ...transition, data: { ...transition.data, label: 'next_topic' } }
+			],
+			null
+		);
+		expect(momentEdges(moments)).toEqual([
+			{
+				id: 'guard>interviewer',
+				from: 'guard',
+				to: 'interviewer',
+				labels: ['follow_up', 'next_topic']
+			}
+		]);
+	});
 	it('gives every event in order its sentence, raw name, time and step', () => {
 		const moments = runMoments(events, events[0].ts);
 		expect(moments).toHaveLength(events.length);

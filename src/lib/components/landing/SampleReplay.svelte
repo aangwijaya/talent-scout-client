@@ -52,6 +52,7 @@
 <div bind:this={root} data-run-panel>
 	<ReplayStage
 		title="Sample replay"
+		playLabel={position === MISMATCH ? 'Play retry' : 'Play'}
 		subtitle="Illustrative example"
 		steps={sampleSteps(position)}
 		lines={sampleLines(position)}
@@ -81,7 +82,13 @@
 				{:else if at === VERIFIED}
 					<p><mark class="bg-lemon-zest">40 million rows</mark> · Exact match</p>
 				{/if}
-				<p>{at ? SAMPLE[at - 1].detail : 'This step has not run yet in the sample.'}</p>
+				<p>
+					{at === MISMATCH && position === MISMATCH && !playing
+						? 'The quote didn’t match. Watch the retry.'
+						: at
+							? SAMPLE[at - 1].detail
+							: 'This step has not run yet in the sample.'}
+				</p>
 			</div>
 		{/snippet}
 	</ReplayStage>

@@ -23,6 +23,7 @@
 		title: string;
 		/** Phones: a second line under the title. */
 		subtitle?: string;
+		playLabel?: string;
 		steps: GraphStep[];
 		lines: GraphLine[];
 		/** Every event, also those after `position`. */
@@ -32,6 +33,8 @@
 		current: NodeId | null;
 		selected: NodeId | null;
 		playing: boolean;
+		ended?: boolean;
+		failed?: boolean;
 		/** A live run has no controls: this text takes their place. */
 		live?: string | null;
 		onselect: (id: NodeId | null) => void;
@@ -44,6 +47,7 @@
 	let {
 		title,
 		subtitle,
+		playLabel = 'Play',
 		steps,
 		lines,
 		moments,
@@ -51,6 +55,8 @@
 		current,
 		selected,
 		playing,
+		ended = true,
+		failed = false,
 		live = null,
 		onselect,
 		onseek,
@@ -68,7 +74,13 @@
 	const total = $derived(moments.length);
 	const shown = $derived(selected ?? current ?? steps[0].id);
 	const step = $derived(steps.find(({ id }) => id === shown) ?? steps[0]);
-	const word = $derived(live !== null ? 'Live' : playing ? 'Playing' : 'Paused');
+	const finished = $derived(ended && total > 0 && position === total);
+	const word = $derived.by(() => {
+		if (live !== null) return 'Live';
+		if (playing) return 'Playing';
+		if (!finished) return 'Paused';
+		return failed ? 'Failed' : 'Finished';
+	});
 	const around = $derived(neighbours(moments, position, shown));
 
 	let listOpener = $state<HTMLElement | null>(null);
@@ -85,7 +97,7 @@
 	}
 
 	const base =
-		'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 border border-paper/50 px-3 text-[15px] font-semibold text-paper disabled:cursor-not-allowed disabled:border-paper/25 disabled:text-paper/50 max-lg:min-h-[49px] max-lg:px-1';
+		'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 border border-paper/50 px-3 text-[15px] font-semibold text-paper disabled:cursor-not-allowed disabled:border-paper/25 disabled:text-paper/50 max-lg:min-h-[49px] max-lg:px-1 max-lg:flex-wrap max-lg:gap-1';
 	// Not for Play: this dark hover would hide its dark text.
 	const control = `${base} enabled:hover:bg-paper/10`;
 </script>
@@ -124,7 +136,7 @@
 		{#if playing}
 			<Pause size={18} aria-hidden="true" /> Pause
 		{:else}
-			<Play size={18} aria-hidden="true" /> Play
+			<Play size={18} aria-hidden="true" /> {finished ? 'Replay' : playLabel}
 		{/if}
 	</button>
 {/snippet}
@@ -192,14 +204,15 @@
 		aria-haspopup="dialog"
 		disabled={total === 0}
 		onclick={(event) => (listOpener = event.currentTarget)}
-		class={[control, 'shrink-0']}
+		class={[control, 'shrink-0 max-lg:max-w-[45%]']}
 	>
 		All events
 	</button>
 {/snippet}
 {#snippet follow()}
 	<span class="text-[14px] font-medium text-swiss-muted">
-		{selected ? 'Selected step' : 'Current step'}
+		{selected ? 'Selected step' : 'Step'}
+		{stepNumber(steps, shown)}
 	</span>
 	{#if selected}
 		<button
@@ -271,7 +284,10 @@
 {/if}
 
 {#if !mounted || small.current}
-	<div data-stage="phone" class="stage bg-obsidian px-5 pt-4 text-paper lg:hidden">
+	<div
+		data-stage="phone"
+		class="stage bg-obsidian px-5 pt-3 [overflow-wrap:anywhere] text-paper lg:hidden"
+	>
 		<div class="flex items-center justify-between gap-3 border-b border-paper/50 pb-3">
 			<div class="min-w-0">
 				<p class="text-[18px] leading-tight font-bold">{title}</p>
@@ -279,18 +295,18 @@
 			</div>
 			{@render allEvents()}
 		</div>
-		<div class="flex items-center justify-between gap-3 pt-3">
+		<div class="flex flex-wrap items-center justify-between gap-x-3 pt-2">
 			<span class="text-[15px] font-bold text-lemon-zest">{word}</span>
 			{#if live === null}{@render count()}{:else}<span class="text-[15px]">{live}</span>{/if}
 		</div>
 		{#if live === null}
 			<div class="flex">{@render bar()}</div>
-			<p class="mt-1 text-[14px]">Swipe the paper or use the arrows below.</p>
+			<p class="text-[14px]">Swipe the paper or use the arrows below.</p>
 		{/if}
 
 		<!-- Swiping repeats the Previous and Next buttons, so it needs no role of its own. -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div class="touch-pan-y touch-pinch-zoom pt-4 pb-9" {ontouchstart} {ontouchend}>
+		<div class="touch-pan-y touch-pinch-zoom pt-3 pb-6" {ontouchstart} {ontouchend}>
 			<div data-film class="relative grid grid-cols-3">
 				{#each [around[0], null, around[1]] as moment, i (i)}
 					{@const id = i === 1 ? shown : moment?.step}
@@ -307,7 +323,7 @@
 							></span>{/if}
 						{#if info}
 							{@const shape = NODE_KIND[info.id]}
-							<span class="relative grid size-9 place-items-center">
+							<span class="relative grid size-[max(36px,1.7em)] place-items-center">
 								<span
 									class={[
 										'absolute border-2',
@@ -322,8 +338,8 @@
 									>{stepNumber(steps, info.id)}</span
 								>
 							</span>
-							<span class="mt-2 min-h-[2.5em] font-semibold">{PLAIN_NAMES[info.id]}</span>
-							<span class="mt-1">{moment?.state ?? info.status}</span>
+							<span class="mt-2 min-h-[2.5em] px-0.5 font-semibold">{PLAIN_NAMES[info.id]}</span>
+							<span class="mt-1 px-0.5">{moment?.state ?? info.status}</span>
 						{:else}
 							<span class="relative mt-2.5 bg-obsidian px-2">{i === 0 ? 'Start' : 'End'}</span>
 						{/if}
@@ -333,15 +349,14 @@
 
 			<div class="papers">
 				<section data-card aria-label="Step detail" class="card">
-					<div class="flex flex-wrap items-center justify-between gap-x-3">{@render follow()}</div>
 					<div
-						class="flex flex-wrap justify-between gap-x-3 border-b border-dashed border-swiss-line-strong py-2 text-[15px] font-bold"
+						class="flex flex-wrap items-center justify-between gap-x-2 border-b border-dashed border-swiss-line-strong pb-2 text-[15px] font-bold"
 					>
+						{@render follow()}
 						<span>{TAG_LABELS[NODE_KIND[shown]]}</span>
 						<span>{step.status}</span>
 					</div>
-					<p class="mt-3 flex gap-4 text-[23px] leading-tight font-extrabold tracking-[-0.03em]">
-						<span aria-hidden="true" class="shrink-0">{stepNumber(steps, shown)}</span>
+					<p class="mt-3 text-[23px] leading-tight font-extrabold tracking-[-0.03em]">
 						{PLAIN_NAMES[shown]}
 					</p>
 					{@render sheet(shown)}
@@ -351,7 +366,7 @@
 
 		{#if live === null}
 			<div
-				class="sticky bottom-0 -mx-5 grid grid-cols-[minmax(64px,1fr)_1.9fr_1fr_1fr] gap-[7px] bg-obsidian px-5 py-3"
+				class="flex flex-wrap gap-[7px] pb-[calc(12px+env(safe-area-inset-bottom))] [&>button]:max-w-full [&>button]:grow"
 			>
 				{@render restart()}
 				{@render play()}
@@ -365,6 +380,7 @@
 {#if listOpener}
 	<ReplayEvents
 		opener={listOpener}
+		{lines}
 		{steps}
 		{moments}
 		{position}
@@ -424,11 +440,11 @@
 	.papers {
 		position: relative;
 		isolation: isolate;
-		margin: 28px 8px 0;
+		margin: 20px 8px 0;
 	}
 	.card {
-		min-height: 230px;
-		padding: 12px 18px 22px;
+		min-height: 200px;
+		padding: 12px 16px 16px;
 		background: var(--color-paper);
 		color: var(--color-obsidian);
 	}
