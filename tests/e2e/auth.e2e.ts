@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expectCompletedRunInHistory } from './run-history';
 import { FAKE_API_PORT } from './ports';
 
 // Runtime checks of the recruiter auth rules (docs/LESSONS.md, #13) on a built app that uses the
@@ -144,6 +145,7 @@ test.describe('answer authenticity', () => {
 			await expect(
 				page.getByRole('button', { name: /^Step \d+ Your decision .+, Your step/ })
 			).toBeVisible();
+			await expectCompletedRunInHistory(page);
 		});
 
 		test('the audio route forwards Range and never leaks the API or the token', async ({
