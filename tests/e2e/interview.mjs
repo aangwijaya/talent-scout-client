@@ -1,5 +1,5 @@
 // Local USE_MOCK=true preview only, for the comparison in DESIGN.md:
-//   pnpm exec node docs/design-refs/swiss-paper/compare.mjs chat/0 \
+//   pnpm exec node docs/design-refs/swiss-flow/compare.mjs chat/0 \
 //     http://localhost:5173/s/mock-invited tests/e2e/interview.mjs
 // States: intro/0, chat/0, done/0, timeout/0. The mock never runs out of time, so `timeout/0`
 // points the page at a one-event stream that ends the session with `time_limit`.

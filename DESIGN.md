@@ -1,6 +1,6 @@
 # Talent Scout · Swiss Paper
 
-Swiss Paper replaces Harbor for the redesign. Use this contract and the approved [desktop](docs/design-refs/swiss-paper/desktop.html) and [mobile](docs/design-refs/swiss-paper/mobile.html) prototypes. Open the HTML locally. The [previous contract](docs/design-refs/harbor-v2.md) documents legacy surfaces during migration. Retain existing API, accessibility, privacy and session behavior. Never import prototype JS, sample credentials, synthetic audio or CVs into production.
+Swiss Paper replaces Harbor for the redesign. Use this contract and the approved [desktop](docs/design-refs/swiss-flow/desktop.html) and [mobile](docs/design-refs/swiss-flow/mobile.html) prototypes of the Swiss Paper Flow (27 December 2026). The [first Swiss Paper prototypes](docs/design-refs/swiss-paper/desktop.html) stay as history. Open the HTML locally. The [previous contract](docs/design-refs/harbor-v2.md) documents legacy surfaces during migration. Retain existing API, accessibility, privacy and session behavior. Never import prototype JS, sample credentials, synthetic audio or CVs into production.
 
 ## Colour and material
 
@@ -31,13 +31,27 @@ Use Figtree with heavy, tightly spaced headings, regular body copy, tabular scor
 | Replay | #run/5/0. Preserve desktop graph geometry and legibility of steps 8–10. Mobile has swipe, buttons and All events sheet. Show current event, pause, restart, retries and human decision. Keep illustrative data separate from live events. |
 | Applicant | #apply/0, #received/0, #intro/0, #chat/0, #done/0 and #timeout/0. Support voice, text, permissions, errors and resuming where allowed. |
 
-Append the fragments to [desktop-pages](docs/design-refs/swiss-paper/desktop-pages.html) or [mobile-pages](docs/design-refs/swiss-paper/mobile-pages.html). Preserve real loading, error, unavailable, expired and empty states. Do not hardcode sample scores, times or outcomes.
+Append the fragments to [desktop-pages](docs/design-refs/swiss-flow/desktop-pages.html) or [mobile-pages](docs/design-refs/swiss-flow/mobile-pages.html). Preserve real loading, error, unavailable, expired and empty states. Do not hardcode sample scores, times or outcomes.
+
+## Swiss Paper Flow
+
+These rules win over older text in this file. The [handoff](docs/design-refs/swiss-flow/HANDOFF.md) and the [audit](docs/design-refs/swiss-flow/AUDIT.md) give the reasons.
+
+| Element | Rule |
+| --- | --- |
+| Tickets | Navigation and filters are notched tickets with a dashed perforation: lilac #eedaff, blush #ffdff6, yellow #ffe398. The active ticket and Sign in on the desktop homepage are Obsidian with white text. In a long status list the inactive tickets are a calm grey #ebe9f1. Add these as tokens in src/app.css. |
+| Ticket motion | On hover and keyboard focus a ticket lifts about 4px and tilts at most 1.8° in about 200ms. On touch it moves down while pressed. With reduced motion nothing moves, but state and focus still show. The focus ring is never cut off by the ticket mask. |
+| Phone homepage | First row: logo and an underlined Sign in of at least 44×44px. Below it three tickets: Review, How it works, Code. App pages may keep Menu. |
+| Buttons | Primary actions stay Obsidian pills. Try the demo, Replay the check and See the recruiter’s view are text without an arrow. |
+| Paper | Clips, grain and lifted sheets only on sheets that show them in the reference. Inputs, decision buttons and static cards never lift. |
+
+Leave out the prototype-only parts: “Demo · Sample data”, “Applicant view”, “Use sample”, “Local preview” notices, the simulated replay frame and synthetic audio.
 
 ## Acceptance
 
 Compare matching states with deterministic fixture data at 1440×900, 390×844 and 320×568. Inspect full pages, modals, keyboard focus, long content, sticky bars, scrolling and playback. Record changes and visual approval on the PR before merge. Keep private applicant data out of screenshots.
 
-Run `node docs/design-refs/swiss-paper/compare.mjs home http://localhost:5173/` against a local fixture server. Replace home with a fragment such as review/5/0 and supply the corresponding local URL. An optional third argument is a trusted local module exporting an async default function (page, side, state) for fixture setup after navigation. Inspect test-results/swiss-paper. Overflow fails the command. Pixel counts are diagnostic because content can differ. Require a human visual decision on the PR even when the images match.
+Run `node docs/design-refs/swiss-flow/compare.mjs home http://localhost:5173/` against a local fixture server. Replace home with a fragment such as review/5/0 and supply the corresponding local URL. An optional third argument is a trusted local module exporting an async default function (page, side, state) for fixture setup after navigation. Inspect test-results/swiss-paper. Overflow fails the command. Pixel counts are diagnostic because content can differ. Require a human visual decision on the PR even when the images match.
 
 ## Migration notes for the client worker
 
@@ -55,4 +69,4 @@ The older use-design-tokens and new-page-with-mock instructions refer to Harbor 
 
 Use tokens for shape and elevation. Keep pills for primary actions, crisp edges for paper sheets and rounded conversational bubbles. Distinguish idle, visited and active graph steps with outline, fill and a labelled current step. Reserve Lemon Zest for emphasis on the Obsidian plot. Keep live failure, retry, skipped and completion labels explicit. Keep the existing status semantics even where a sample omits a state.
 
-See the [implementation and audit handoff](docs/design-refs/swiss-paper/HANDOFF.md).
+See the [first implementation and audit handoff](docs/design-refs/swiss-paper/HANDOFF.md).
