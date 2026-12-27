@@ -300,6 +300,8 @@
 					: run.activeNodeId}
 				selected={pinned}
 				{playing}
+				{ended}
+				failed={full.status === 'failed' || data.run.status === 'failed'}
 				live={liveText}
 				onselect={(id) => (pinned = id)}
 				onseek={seek}

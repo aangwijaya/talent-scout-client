@@ -33,6 +33,8 @@
 		current: NodeId | null;
 		selected: NodeId | null;
 		playing: boolean;
+		ended?: boolean;
+		failed?: boolean;
 		/** A live run has no controls: this text takes their place. */
 		live?: string | null;
 		onselect: (id: NodeId | null) => void;
@@ -53,6 +55,8 @@
 		current,
 		selected,
 		playing,
+		ended = true,
+		failed = false,
 		live = null,
 		onselect,
 		onseek,
@@ -70,10 +74,13 @@
 	const total = $derived(moments.length);
 	const shown = $derived(selected ?? current ?? steps[0].id);
 	const step = $derived(steps.find(({ id }) => id === shown) ?? steps[0]);
-	const finished = $derived(total > 0 && position === total);
-	const word = $derived(
-		live !== null ? 'Live' : playing ? 'Playing' : finished ? 'Finished' : 'Paused'
-	);
+	const finished = $derived(ended && total > 0 && position === total);
+	const word = $derived.by(() => {
+		if (live !== null) return 'Live';
+		if (playing) return 'Playing';
+		if (!finished) return 'Paused';
+		return failed ? 'Failed' : 'Finished';
+	});
 	const around = $derived(neighbours(moments, position, shown));
 
 	let listOpener = $state<HTMLElement | null>(null);
@@ -373,6 +380,7 @@
 {#if listOpener}
 	<ReplayEvents
 		opener={listOpener}
+		{lines}
 		{steps}
 		{moments}
 		{position}

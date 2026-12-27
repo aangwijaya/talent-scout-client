@@ -4,24 +4,27 @@
 	import type { NodeId } from '$lib/server/api/types';
 	import Dialog from './Dialog.svelte';
 	import { PLAIN_NAMES } from './graph-copy';
-	import { stepNumber, type GraphStep, type Moment } from './graph-replay';
+	import { stepNumber, type GraphLine, type GraphStep, type Moment } from './graph-replay';
 
 	type Props = {
 		/** Gets the focus back. */
 		opener: HTMLElement;
 		steps: GraphStep[];
+		lines: GraphLine[];
 		moments: Moment[];
 		position: number;
 		onpick: (position: number) => void;
 		onclose: () => void;
 	};
 
-	let { opener, steps, moments, position, onpick, onclose }: Props = $props();
+	let { opener, steps, lines, moments, position, onpick, onclose }: Props = $props();
 
 	let dialog: Dialog;
 	let only = $state<NodeId | null>(null);
 	let history = $state(false);
+	let showAll = $state<HTMLButtonElement>();
 	let log: HTMLOListElement;
+	let historyHeading: HTMLDivElement;
 
 	async function goToCurrent() {
 		only = null;
@@ -29,13 +32,16 @@
 		await tick();
 		const row = log.querySelector<HTMLButtonElement>('[aria-current]');
 		row?.focus({ preventScroll: true });
-		row?.scrollIntoView({ block: 'center' });
+		row?.scrollIntoView({ block: 'start' });
 	}
 	async function filter(id: NodeId) {
 		only = only === id ? null : id;
 		history = true;
 		await tick();
-		if (only && matchMedia('(min-width: 1024px)').matches) log.querySelector('button')?.focus();
+		if (!only) return;
+		const result = log.querySelector('button') ?? showAll;
+		result?.focus({ preventScroll: true });
+		historyHeading.scrollIntoView({ block: 'start' });
 	}
 	const rows = $derived(
 		moments
@@ -79,16 +85,20 @@
 		>
 	</div>
 	<div class={history ? 'lg:hidden' : ''}>
-		<ReplayEventsMap {steps} {moments} {position} {only} onfilter={filter} />
+		<ReplayEventsMap {lines} {steps} {moments} {position} {only} onfilter={filter} />
 	</div>
 	<div class={history ? '' : 'lg:hidden'}>
-		<div class="flex min-h-14 flex-wrap items-center justify-between gap-x-3 px-5">
+		<div
+			bind:this={historyHeading}
+			class="flex min-h-14 scroll-mt-[6em] flex-wrap items-center justify-between gap-x-3 px-5 [overflow-wrap:anywhere]"
+		>
 			<h3 class="text-[17px] font-bold">
 				{only ? `Events of ${PLAIN_NAMES[only]}` : 'Event history'}
 			</h3>
 			{#if only}
 				<button
 					type="button"
+					bind:this={showAll}
 					onclick={() => (only = null)}
 					class="min-h-11 cursor-pointer text-[15px] font-semibold text-swiss-brand underline underline-offset-2"
 					>Show all</button
@@ -103,18 +113,15 @@
 						aria-current={at === position ? 'step' : undefined}
 						onclick={() => pick(at)}
 						class={[
-							'flex min-h-14 w-full cursor-pointer scroll-mt-24 gap-4 px-5 py-3 text-left [overflow-wrap:anywhere] -outline-offset-2',
+							'grid min-h-14 w-full cursor-pointer scroll-mt-[7em] gap-1 px-5 py-3 text-left [overflow-wrap:anywhere] -outline-offset-2',
 							at === position ? 'bg-lemon-zest' : 'hover:bg-swiss-wash'
 						]}
 					>
-						<span
-							aria-hidden="true"
-							class={[
-								'w-7 shrink-0 text-[18px] leading-tight font-bold tabular-nums',
-								at === position ? 'text-obsidian' : 'text-royal-violet'
-							]}>{stepNumber(steps, moment.step)}</span
-						>
-						<span class="min-w-0 flex-1">
+						<span class="flex flex-wrap gap-x-4 text-[15px] font-bold tabular-nums">
+							<span>Event {at}</span>
+							<span>Step {stepNumber(steps, moment.step)}</span>
+						</span>
+						<span class="min-w-0">
 							<span class="block text-[16px] leading-snug font-semibold">{moment.title}</span>
 							{#if moment.detail}
 								<span class="block text-[15px] leading-snug">{moment.detail}</span>
@@ -124,7 +131,7 @@
 							{/if}
 						</span>
 						{#if moment.time}
-							<span class="shrink-0 font-mono text-[13px] leading-6">{moment.time}</span>
+							<span class="font-mono text-[13px] leading-6">{moment.time}</span>
 						{/if}
 					</button>
 				</li>

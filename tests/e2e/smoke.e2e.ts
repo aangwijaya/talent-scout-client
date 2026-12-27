@@ -235,7 +235,7 @@ test('apply, finish the screening chat, then review the application', async ({ p
 		}
 		await page.getByRole('button', { name: 'All events' }).tap();
 		const events = page.getByRole('dialog', { name: 'All events' });
-		await events.getByRole('button', { name: /^Check authenticity Passed$/ }).tap();
+		await events.getByRole('button', { name: /^08 Check authenticity Passed$/ }).tap();
 		await events
 			.getByRole('button', { name: /Check authenticity finished/ })
 			.first()
@@ -465,7 +465,38 @@ test.describe('public demo', () => {
 				await all.press('Enter');
 				const dialog = page.getByRole('dialog', { name: 'All events' });
 				await expect(dialog).toBeVisible();
+				if (scale === 2) {
+					await dialog.evaluate((root) => {
+						const sizes = Array.from(
+							root.querySelectorAll<HTMLElement>('*'),
+							(el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const
+						);
+						for (const [el, size] of sizes) el.style.fontSize = size * 2 + 'px';
+					});
+					expect
+						.soft(
+							await dialog.evaluate((root) =>
+								[...root.querySelectorAll<HTMLElement>('[data-steps] span, [data-events] span')]
+									.filter(
+										(el) =>
+											el.clientWidth &&
+											!el.classList.contains('sr-only') &&
+											(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
+									)
+									.map((el) => el.textContent)
+							)
+						)
+						.toEqual([]);
+				}
 				await shot('steps');
+				const nodes = dialog.locator('[data-steps] button');
+				for (const node of await nodes.all()) {
+					const label = (await node.getAttribute('title'))!.split(' · ')[0];
+					expect.soft((await node.getByText(label).boundingBox())!.width).toBeGreaterThan(1);
+				}
+				expect.soft(await nodes.locator('[data-kind="ai"]').count()).toBe(6);
+				expect.soft(await nodes.locator('[data-kind="code"]').count()).toBe(3);
+				expect.soft(await nodes.locator('[data-kind="human"]').count()).toBe(1);
 				if (process.env.AXE_PATH) {
 					const violations = await page.evaluate(async () => {
 						const axe = Reflect.get(window, 'axe');
@@ -494,6 +525,15 @@ test.describe('public demo', () => {
 				}
 				await dialog.locator('[data-steps] button').nth(6).tap();
 				await expect(dialog.locator('[data-events] button')).toHaveCount(2);
+				const first = dialog.locator('[data-events] button').first();
+				expect.soft(await first.innerText()).toMatch(/Event 10\s+Step 07/);
+				await expect.soft(first).toBeInViewport({ timeout: 1000 });
+				await expect.soft(first).toBeFocused({ timeout: 1000 });
+				const heading = dialog.getByRole('heading', { name: 'Events of Check evidence' });
+				const header = dialog.getByRole('heading', { name: 'All events' }).locator('..');
+				const bounds = (await header.boundingBox())!;
+				expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
+				await shot('filtered');
 				await dialog.getByRole('button', { name: /Verified/ }).tap();
 				await expect(card).toContainText('Verified');
 				await expect(card).toContainText('Step 07');
@@ -2132,6 +2172,24 @@ test.describe('Swiss Paper recruiter', () => {
 		await page.getByRole('button', { name: 'Sign in' }).click();
 	}
 	const detail = (page: Page) => page.getByRole('region', { name: 'Step detail' });
+
+	test('running replay keeps future steps connected and focuses Show all for empty history', async ({
+		page
+	}) => {
+		await page.clock.install();
+		await openRun(page, '2c4e6a8b-5d7f-4b9a-a1c3-7e9b1d3f5a60');
+		const stage = page.locator('[data-stage]');
+		await expect(stage.getByRole('button', { name: 'All events' })).toBeVisible();
+		await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+		await page.getByRole('radio', { name: 'Replay' }).click();
+		await expect(stage).toContainText('Paused');
+		await expect(stage.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+		await stage.getByRole('button', { name: 'All events' }).click();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.locator('[data-edge$=">recruiter_gate"]')).toHaveCSS('opacity', '0.35');
+		await dialog.getByRole('button', { name: /Your decision/ }).press('Enter');
+		await expect(dialog.getByRole('button', { name: 'Show all' })).toBeFocused();
+	});
 
 	test('failed run, step and detail use the X pill', async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });

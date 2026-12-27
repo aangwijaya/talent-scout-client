@@ -1,4 +1,4 @@
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubDialog } from '$lib/components/dialog-stub';
 import { MOCK_PLANNER_FAILED_RUN_ID, MOCK_RUN_ID, mockRunEvents } from '$lib/mock';
@@ -63,6 +63,41 @@ const button = (name: string) =>
 	[...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
 
 describe('graph run page in the DOM', () => {
+	it('pauses at the newest event while a run is still running', () => {
+		openRunning();
+		vi.advanceTimersByTime(4000);
+		flushSync();
+		radio('Replay').click();
+		flushSync();
+		const stage = document.querySelector('[data-stage]')!;
+		expect(stage.textContent).toContain('Paused');
+		expect(stage.textContent).not.toMatch(/Finished|Play retry/);
+		expect(stage.contains(button('Play'))).toBe(true);
+		expect(stage.textContent).not.toContain('Replay');
+	});
+
+	it('connects unreached steps and focuses Show all for an empty step', async () => {
+		openRunning();
+		vi.advanceTimersByTime(4000);
+		flushSync();
+		button('All events').click();
+		flushSync();
+		const map = document.querySelector('dialog')!;
+		expect
+			.soft(
+				map.querySelector('[data-edge="authenticity>recruiter_gate"]')?.getAttribute('data-state')
+			)
+			.toBe('idle');
+		expect
+			.soft(map.querySelector('[data-edge="planner>plan_check"]')?.getAttribute('data-state'))
+			.toBe('taken');
+		map.querySelectorAll<HTMLButtonElement>('[data-steps] button')[8].click();
+		flushSync();
+		await tick();
+		expect(map.textContent).toContain('This step has no events yet');
+		expect(document.activeElement === button('Show all')).toBe(true);
+	});
+
 	it('switches to Replay at the last event when a live run ends, and makes Replay the tab stop', () => {
 		openRunning();
 		expect(radio('Live').getAttribute('aria-checked')).toBe('true');
@@ -152,6 +187,8 @@ describe('graph run page in the DOM', () => {
 			expect(text).not.toContain(sample);
 		button('Restart').click();
 		flushSync();
+		expect(document.querySelector('[data-stage]')?.textContent).not.toContain('Play retry');
+		expect(button('Play')).toBeDefined();
 		expect(document.body.textContent).toMatch(/Event\s+1 \/ 50/);
 	});
 
@@ -167,6 +204,7 @@ describe('graph run page in the DOM', () => {
 			);
 		const next = document.querySelector<HTMLButtonElement>('[aria-label="Next event"]')!;
 		expect(next.disabled).toBe(true);
+		expect(document.querySelector('[data-stage]')?.textContent).not.toContain('Finished');
 		expect(detail()).toContain('Check plan');
 		expect(detail()).toContain('Failed');
 		if (!small) expect(current()).toEqual(['plan_check']);
