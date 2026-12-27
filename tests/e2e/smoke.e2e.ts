@@ -376,6 +376,52 @@ test('the run replay keeps readable buttons and a visible focus outline', async 
 	else await expect(close).toHaveCSS('outline-color', 'rgb(84, 35, 231)');
 });
 
+/** Project the SVG endpoints into the same browser coordinates as the step shapes. */
+async function mapLineErrors(dialog: ReturnType<Page['locator']>) {
+	return dialog.evaluate((root) => {
+		const ids = [
+			'planner',
+			'plan_check',
+			'interviewer',
+			'judge',
+			'guard',
+			'scorer',
+			'evidence_check',
+			'authenticity',
+			'fluency',
+			'recruiter_gate'
+		];
+		const shapes = [...root.querySelectorAll('[data-steps] [data-kind]')];
+		const paths = [...root.querySelectorAll<SVGPathElement>('path[data-edge]')];
+		return ids.slice(1).flatMap((id, i) => {
+			const edge = ids[i] + '>' + id;
+			const path = paths.find((path) => path.dataset.edge === edge);
+			const matrix = path?.getScreenCTM();
+			if (!path || !matrix) return [edge + ' missing'];
+			const start = path.getPointAtLength(0).matrixTransform(matrix);
+			const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix);
+			const a = shapes[i].getBoundingClientRect();
+			const b = shapes[i + 1].getBoundingClientRect();
+			const centerX = (rect: DOMRect) => rect.left + rect.width / 2;
+			const centerY = (rect: DOMRect) => rect.top + rect.height / 2;
+			const right = i % 4 === 0;
+			const distances =
+				i % 2 === 1
+					? [
+							Math.hypot(start.x - centerX(a), start.y - a.bottom),
+							Math.hypot(end.x - centerX(b), end.y - b.top)
+						]
+					: [
+							Math.hypot(start.x - (right ? a.right : a.left), start.y - centerY(a)),
+							Math.hypot(end.x - (right ? b.left : b.right), end.y - centerY(b))
+						];
+			return distances.every((distance) => distance <= 4) && path.hasAttribute('marker-end')
+				? []
+				: [`${edge}: endpoint distances ${distances.map(Math.round).join(', ')}px`];
+		});
+	});
+}
+
 test.describe('public demo', () => {
 	// The mock `webServer` runs without DEMO_PASSWORD, so these tests preview the same build with
 	// it set. The fixture value is the mock password, so the shown password signs in.
@@ -418,6 +464,7 @@ test.describe('public demo', () => {
 			[768, 900, 1],
 			[568, 320, 1],
 			[320, 568, 2],
+			[390, 844, 2],
 			[1440, 900, 1]
 		]) {
 			test(`replay at ${width}x${height} text x${scale}`, async ({ page }, info) => {
@@ -489,14 +536,55 @@ test.describe('public demo', () => {
 						.toEqual([]);
 				}
 				await shot('steps');
-				const nodes = dialog.locator('[data-steps] button');
-				for (const node of await nodes.all()) {
-					const label = (await node.getAttribute('title'))!.split(' · ')[0];
-					expect.soft((await node.getByText(label).boundingBox())!.width).toBeGreaterThan(1);
+				const desktop = width >= 1024;
+				const nodes = dialog.locator(desktop ? '[data-step-grid] button' : '[data-steps] button');
+				const rows = dialog.locator('[data-events] button');
+				const headingName = desktop ? 'Check evidence · 2 events' : '07 · Check evidence';
+				await expect
+					.soft(dialog.getByRole('heading', { name: headingName }))
+					.toBeVisible({ timeout: 1000 });
+				await expect.soft(rows).toHaveCount(2, { timeout: 1000 });
+				if ((await rows.count()) === 2) {
+					await expect(rows.first()).toContainText('Event 10');
+					await expect(rows.last()).toContainText('Event 12');
 				}
-				expect.soft(await nodes.locator('[data-kind="ai"]').count()).toBe(6);
-				expect.soft(await nodes.locator('[data-kind="code"]').count()).toBe(3);
-				expect.soft(await nodes.locator('[data-kind="human"]').count()).toBe(1);
+				if (desktop) {
+					await expect
+						.soft(dialog.locator('[data-step-grid]'))
+						.toHaveCSS('grid-template-columns', /^\S+px \S+px$/, { timeout: 1000 });
+					await expect
+						.soft(nodes.nth(6))
+						.toHaveCSS('background-color', 'rgb(255, 194, 51)', { timeout: 1000 });
+					await expect
+						.soft(dialog.getByRole('button', { name: 'Steps', exact: true }))
+						.toHaveCSS('border-bottom-color', 'rgb(84, 35, 231)', { timeout: 1000 });
+				} else {
+					for (const node of await nodes.all()) {
+						const label = (await node.getAttribute('title'))!.split(' · ')[0];
+						expect.soft((await node.getByText(label).boundingBox())!.width).toBeGreaterThan(1);
+					}
+					expect.soft(await nodes.locator('[data-kind="ai"]').count()).toBe(6);
+					expect.soft(await nodes.locator('[data-kind="code"]').count()).toBe(3);
+					expect.soft(await nodes.locator('[data-kind="human"]').count()).toBe(1);
+					for (const [label, edge] of [
+						['Follow-up 05 → 03', 'guard>interviewer'],
+						['Retry 07 → 06', 'evidence_check>scorer']
+					]) {
+						await expect
+							.soft(dialog.getByText(label, { exact: true }))
+							.toBeVisible({ timeout: 1000 });
+						await expect
+							.soft(dialog.locator(`path[data-edge="${edge}"]`))
+							.toHaveCount(0, { timeout: 1000 });
+					}
+					const highlight = dialog.locator('[data-active-edge]');
+					await expect(highlight).toHaveCount(1);
+					await expect(highlight).toHaveAttribute('data-active-edge', 'scorer>evidence_check');
+					await expect(highlight).toHaveCSS('transition-duration', '0s');
+					if (width === 320 || width === 390) {
+						await expect.soft.poll(() => mapLineErrors(dialog), { timeout: 1200 }).toEqual([]);
+					}
+				}
 				if (process.env.AXE_PATH) {
 					const violations = await page.evaluate(async () => {
 						const axe = Reflect.get(window, 'axe');
@@ -506,30 +594,43 @@ test.describe('public demo', () => {
 				}
 				expect.soft(await dialog.evaluate((d) => d.scrollTop)).toBe(0);
 				await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
-				await expect(dialog.locator('[data-steps] button')).toHaveCount(10);
-				await expect(dialog.locator('[data-steps] button').nth(6)).toBeInViewport({ ratio: 1 });
-				await expect(dialog.getByText('05 → 03', { exact: false })).toBeVisible();
-				await expect(dialog.getByText('07 → 06', { exact: false })).toBeVisible();
-				await expect(dialog.locator('[data-active-edge]')).toHaveCount(1);
-				await expect(dialog.locator('[data-active-edge]')).toHaveAttribute(
-					'data-active-edge',
-					'scorer>evidence_check'
-				);
+				await expect(nodes).toHaveCount(10);
+				await expect(nodes.nth(6)).toBeInViewport({ ratio: 1 });
 				expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-				await expect(dialog.locator('[data-active-edge]')).toHaveCSS('transition-duration', '0s');
+				const showFull = dialog.getByRole('button', {
+					name: desktop ? 'Show all' : 'All 15 events'
+				});
+				if (!desktop) await expect.soft(showFull).toBeVisible({ timeout: 1000 });
+				if (await showFull.count()) {
+					await showFull.press('Enter');
+					await expect(dialog.getByRole('heading', { name: 'Event history' })).toBeFocused();
+					await expect(rows).toHaveCount(15);
+					await page.keyboard.press('Escape');
+					await all.press('Enter');
+				}
 				await expectNoHorizontalScroll(page);
 				if (width >= 1024) {
 					await dialog.getByRole('button', { name: 'History', exact: true }).click();
 					await expect(dialog.locator('[data-events] button')).toHaveCount(15);
 					await dialog.getByRole('button', { name: 'Steps', exact: true }).click();
 				}
-				await dialog.locator('[data-steps] button').nth(6).tap();
+				if (desktop) {
+					await nodes.nth(5).press('Enter');
+					await expect(
+						dialog.getByRole('heading', { name: 'Score answers · 2 events' })
+					).toBeVisible();
+					await expect(dialog.getByRole('button', { name: 'Steps', exact: true })).toHaveAttribute(
+						'aria-pressed',
+						'true'
+					);
+				}
+				await nodes.nth(6).tap();
 				await expect(dialog.locator('[data-events] button')).toHaveCount(2);
 				const first = dialog.locator('[data-events] button').first();
 				expect.soft(await first.innerText()).toMatch(/Event 10\s+Step 07/);
 				await expect.soft(first).toBeInViewport({ timeout: 1000 });
 				await expect.soft(first).toBeFocused({ timeout: 1000 });
-				const heading = dialog.getByRole('heading', { name: 'Events of Check evidence' });
+				const heading = dialog.getByRole('heading', { name: headingName });
 				const header = dialog.getByRole('heading', { name: 'All events' }).locator('..');
 				const bounds = (await header.boundingBox())!;
 				expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
@@ -544,6 +645,21 @@ test.describe('public demo', () => {
 				await expect(active).toBeFocused();
 				await expect(active).toBeInViewport();
 				await shot('history');
+				if (width === 390 && scale === 1) {
+					for (const [event, edge] of [
+						[6, 'guard>interviewer'],
+						[11, 'evidence_check>scorer']
+					] as const) {
+						await rows.nth(event - 1).press('Enter');
+						await all.press('Enter');
+						const highlight = dialog.locator('span[data-active-edge]');
+						await expect(highlight).toHaveCount(1);
+						await expect(highlight).toHaveAttribute('data-active-edge', edge);
+						await expect(highlight).toHaveCSS('transition-duration', '0s');
+						await expect(highlight).toHaveCSS('color', 'rgb(255, 194, 51)');
+						await dialog.getByRole('button', { name: 'Current event' }).press('Enter');
+					}
+				}
 				await page.keyboard.press('Escape');
 				await expect(all).toBeFocused();
 				await all.press('Enter');
@@ -2173,9 +2289,39 @@ test.describe('Swiss Paper recruiter', () => {
 	}
 	const detail = (page: Page) => page.getByRole('region', { name: 'Step detail' });
 
-	test('running replay keeps future steps connected and focuses Show all for empty history', async ({
+	test('incoming events preserve the map scroll while a running replay is held', async ({
 		page
 	}) => {
+		await page.setViewportSize({ width: 390, height: 410 });
+		await page.clock.install();
+		await openRun(page, '2c4e6a8b-5d7f-4b9a-a1c3-7e9b1d3f5a60');
+		const stage = page.locator('[data-stage]');
+		await expect(stage).toContainText('Receiving events');
+		await expect(stage.getByRole('button', { name: 'Play', exact: true })).toHaveCount(0);
+		await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+		await page.getByRole('radio', { name: 'Replay' }).click();
+		await stage.getByRole('button', { name: 'All events' }).click();
+		const dialog = page.getByRole('dialog', { name: 'All events' });
+		const map = dialog.locator('[data-steps]').locator('../..');
+		await expect(dialog.locator('[data-edge$=">recruiter_gate"]')).toHaveAttribute(
+			'data-state',
+			'idle'
+		);
+		const before = await map.evaluate((el) => {
+			el.scrollTop = el.scrollHeight;
+			return el.scrollTop;
+		});
+		expect(before).toBeGreaterThan(0);
+		const description = dialog.getByText(/\d+ steps · \d+ events/);
+		const count = async () => Number((await description.innerText()).match(/(\d+) events/)?.[1]);
+		const shown = await count();
+		await page.clock.runFor(1200);
+		await expect.poll(count).toBeGreaterThan(shown);
+		await expect(stage).toContainText(`Event ${shown} /`);
+		expect(await map.evaluate((el) => el.scrollTop)).toBe(before);
+	});
+
+	test('running replay focuses Show all for empty history', async ({ page }) => {
 		await page.clock.install();
 		await openRun(page, '2c4e6a8b-5d7f-4b9a-a1c3-7e9b1d3f5a60');
 		const stage = page.locator('[data-stage]');
@@ -2186,7 +2332,6 @@ test.describe('Swiss Paper recruiter', () => {
 		await expect(stage.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 		await stage.getByRole('button', { name: 'All events' }).click();
 		const dialog = page.getByRole('dialog');
-		await expect(dialog.locator('[data-edge$=">recruiter_gate"]')).toHaveCSS('opacity', '0.35');
 		await dialog.getByRole('button', { name: /Your decision/ }).press('Enter');
 		await expect(dialog.getByRole('button', { name: 'Show all' })).toBeFocused();
 	});
@@ -2262,6 +2407,7 @@ test.describe('Swiss Paper recruiter', () => {
 			const dialog = page.getByRole('dialog', { name: 'All events' });
 			await all.press('Enter');
 			if (width >= 1024) await dialog.getByRole('button', { name: 'History' }).press('Enter');
+			else await dialog.getByRole('button', { name: 'All 50 events' }).press('Enter');
 			await expect(dialog.locator('ol[data-events] button')).toHaveCount(50);
 			const sheet = await dialog.boundingBox();
 			expect((sheet?.x ?? 0) + (sheet?.width ?? 0)).toBeLessThanOrEqual(width);
@@ -2274,6 +2420,7 @@ test.describe('Swiss Paper recruiter', () => {
 			await expect(all).toBeFocused();
 			await all.press('Enter');
 			if (width >= 1024) await dialog.getByRole('button', { name: 'History' }).press('Enter');
+			else await dialog.getByRole('button', { name: 'All 50 events' }).press('Enter');
 			await dialog.locator('ol[data-events] button').nth(6).press('Enter');
 			await expect(dialog).toHaveCount(0);
 			await at(7);

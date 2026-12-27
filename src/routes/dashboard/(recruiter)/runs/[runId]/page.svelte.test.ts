@@ -76,26 +76,27 @@ describe('graph run page in the DOM', () => {
 		expect(stage.textContent).not.toContain('Replay');
 	});
 
-	it('connects unreached steps and focuses Show all for an empty step', async () => {
+	it('focuses Show all for an empty step and moves focus to the full history', async () => {
 		openRunning();
 		vi.advanceTimersByTime(4000);
 		flushSync();
 		button('All events').click();
 		flushSync();
-		const map = document.querySelector('dialog')!;
-		expect
-			.soft(
-				map.querySelector('[data-edge="authenticity>recruiter_gate"]')?.getAttribute('data-state')
-			)
-			.toBe('idle');
-		expect
-			.soft(map.querySelector('[data-edge="planner>plan_check"]')?.getAttribute('data-state'))
-			.toBe('taken');
-		map.querySelectorAll<HTMLButtonElement>('[data-steps] button')[8].click();
-		flushSync();
+		const dialog = document.querySelector('dialog')!;
+		dialog
+			.querySelector<HTMLButtonElement>(
+				'[data-step-grid] button:last-child[title^="Your decision"]'
+			)!
+			.click();
 		await tick();
-		expect(map.textContent).toContain('This step has no events yet');
-		expect(document.activeElement === button('Show all')).toBe(true);
+		expect(dialog.textContent).toContain('This step has no events yet');
+		const showAll = dialog.querySelector<HTMLButtonElement>('h3 + button')!;
+		expect(document.activeElement).toBe(showAll);
+		showAll.click();
+		await tick();
+		expect(document.activeElement).toBe(dialog.querySelector('h3'));
+		expect(dialog.querySelector('h3')?.textContent?.trim()).toBe('Event history');
+		expect(dialog.querySelectorAll('[data-events] button').length).toBeGreaterThan(0);
 	});
 
 	it('switches to Replay at the last event when a live run ends, and makes Replay the tab stop', () => {
