@@ -31,9 +31,8 @@
 
 	const spoken = (step: GraphStep) =>
 		[
-			PLAIN_NAMES[step.id],
+			`Step ${stepNumber(steps, step.id)} ${PLAIN_NAMES[step.id]} ${step.status}`,
 			TAG_LABELS[NODE_KIND[step.id]],
-			step.status,
 			(step.attempt ?? 1) > 1 ? `attempt ${step.attempt}` : null
 		]
 			.filter(Boolean)

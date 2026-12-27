@@ -96,6 +96,9 @@ describe('graph run page in the DOM', () => {
 
 		button('All events').click();
 		flushSync();
+		expect(document.body.textContent).not.toMatch(/Play retry|Watch the retry|Event 10 \/ 15/);
+		button('History').click();
+		flushSync();
 		document.querySelectorAll<HTMLButtonElement>('ol[data-events] button')[1].click();
 		flushSync();
 		expect(radio('Replay').getAttribute('aria-checked')).toBe('true');
@@ -111,6 +114,9 @@ describe('graph run page in the DOM', () => {
 		vi.advanceTimersByTime(10 * 60_000);
 		flushSync();
 		button('All events').click();
+		flushSync();
+		expect(document.body.textContent).not.toMatch(/Play retry|Watch the retry|Event 10 \/ 15/);
+		button('History').click();
 		flushSync();
 		const times = [...document.querySelectorAll('ol[data-events] button')].map(
 			(row) => row.lastElementChild?.textContent

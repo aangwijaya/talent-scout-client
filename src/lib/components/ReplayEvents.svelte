@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import ReplayEventsMap from './ReplayEventsMap.svelte';
+	import { onMount, tick } from 'svelte';
 	import type { NodeId } from '$lib/server/api/types';
 	import Dialog from './Dialog.svelte';
 	import { PLAIN_NAMES } from './graph-copy';
@@ -19,7 +20,23 @@
 
 	let dialog: Dialog;
 	let only = $state<NodeId | null>(null);
-	const current = $derived(moments[position - 1]?.step);
+	let history = $state(false);
+	let log: HTMLOListElement;
+
+	async function goToCurrent() {
+		only = null;
+		history = true;
+		await tick();
+		const row = log.querySelector<HTMLButtonElement>('[aria-current]');
+		row?.focus({ preventScroll: true });
+		row?.scrollIntoView({ block: 'center' });
+	}
+	async function filter(id: NodeId) {
+		only = only === id ? null : id;
+		history = true;
+		await tick();
+		if (only && matchMedia('(min-width: 1024px)').matches) log.querySelector('button')?.focus();
+	}
 	const rows = $derived(
 		moments
 			.map((moment, i) => ({ moment, at: i + 1 }))
@@ -41,34 +58,30 @@
 	description="{steps.length} steps · {moments.length} events"
 	{onclose}
 >
-	<div class="lg:hidden">
-		<h3 class="px-5 pt-4 text-[17px] font-bold">Steps</h3>
-		<p class="px-5 text-[15px] text-swiss-muted">Tap a step to see its events.</p>
-		<ol data-steps class="mt-2 grid grid-cols-2 border-t border-swiss-line">
-			{#each steps as { id, status } (id)}
-				<li class="border-b border-swiss-line odd:border-r">
-					<button
-						type="button"
-						aria-pressed={only === id}
-						onclick={() => (only = only === id ? null : id)}
-						class={[
-							'flex size-full min-h-14 cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-[15px] leading-tight -outline-offset-2',
-							only === id
-								? 'bg-obsidian text-paper'
-								: id === current
-									? 'bg-lemon-zest'
-									: 'hover:bg-swiss-wash'
-						]}
-					>
-						<span aria-hidden="true" class="font-bold tabular-nums">{stepNumber(steps, id)}</span>
-						<span class="min-w-0">
-							<span class="block font-semibold">{PLAIN_NAMES[id]}</span>
-							<span class="block text-[14px]">{status}</span>
-						</span>
-					</button>
-				</li>
-			{/each}
-		</ol>
+	<div class="flex items-center gap-3 px-4 py-1 text-[15px] font-semibold">
+		{#each ['Steps', 'History'] as view (view)}
+			<button
+				type="button"
+				aria-pressed={history === (view === 'History')}
+				onclick={() => {
+					history = view === 'History';
+					only = null;
+				}}
+				class="hidden min-h-11 cursor-pointer px-2 aria-pressed:bg-obsidian aria-pressed:text-paper lg:block"
+				>{view}</button
+			>
+		{/each}
+		<button
+			type="button"
+			onclick={goToCurrent}
+			class="ml-auto min-h-11 cursor-pointer text-swiss-brand underline underline-offset-2"
+			>Current event</button
+		>
+	</div>
+	<div class={history ? 'lg:hidden' : ''}>
+		<ReplayEventsMap {steps} {moments} {position} {only} onfilter={filter} />
+	</div>
+	<div class={history ? '' : 'lg:hidden'}>
 		<div class="flex min-h-14 flex-wrap items-center justify-between gap-x-3 px-5">
 			<h3 class="text-[17px] font-bold">
 				{only ? `Events of ${PLAIN_NAMES[only]}` : 'Event history'}
@@ -82,44 +95,43 @@
 				>
 			{/if}
 		</div>
-	</div>
-	<ol data-events class="border-t border-swiss-line">
-		{#each rows as { moment, at } (at)}
-			<li class="border-b border-swiss-line">
-				<button
-					type="button"
-					aria-current={at === position ? 'step' : undefined}
-					data-autofocus={at === position ? '' : undefined}
-					onclick={() => pick(at)}
-					class={[
-						'flex min-h-14 w-full cursor-pointer gap-4 px-5 py-3 text-left [overflow-wrap:anywhere] -outline-offset-2',
-						at === position ? 'bg-lemon-zest' : 'hover:bg-swiss-wash'
-					]}
-				>
-					<span
-						aria-hidden="true"
+		<ol bind:this={log} data-events class="border-t border-swiss-line">
+			{#each rows as { moment, at } (at)}
+				<li class="border-b border-swiss-line">
+					<button
+						type="button"
+						aria-current={at === position ? 'step' : undefined}
+						onclick={() => pick(at)}
 						class={[
-							'w-7 shrink-0 text-[18px] leading-tight font-bold tabular-nums',
-							at === position ? 'text-obsidian' : 'text-royal-violet'
-						]}>{stepNumber(steps, moment.step)}</span
+							'flex min-h-14 w-full cursor-pointer scroll-mt-24 gap-4 px-5 py-3 text-left [overflow-wrap:anywhere] -outline-offset-2',
+							at === position ? 'bg-lemon-zest' : 'hover:bg-swiss-wash'
+						]}
 					>
-					<span class="min-w-0 flex-1">
-						<span class="block text-[16px] leading-snug font-semibold">{moment.title}</span>
-						{#if moment.detail}
-							<span class="block text-[15px] leading-snug">{moment.detail}</span>
+						<span
+							aria-hidden="true"
+							class={[
+								'w-7 shrink-0 text-[18px] leading-tight font-bold tabular-nums',
+								at === position ? 'text-obsidian' : 'text-royal-violet'
+							]}>{stepNumber(steps, moment.step)}</span
+						>
+						<span class="min-w-0 flex-1">
+							<span class="block text-[16px] leading-snug font-semibold">{moment.title}</span>
+							{#if moment.detail}
+								<span class="block text-[15px] leading-snug">{moment.detail}</span>
+							{/if}
+							{#if moment.raw}
+								<span class="mt-0.5 block font-mono text-[13px]">{moment.raw}</span>
+							{/if}
+						</span>
+						{#if moment.time}
+							<span class="shrink-0 font-mono text-[13px] leading-6">{moment.time}</span>
 						{/if}
-						{#if moment.raw}
-							<span class="mt-0.5 block font-mono text-[13px]">{moment.raw}</span>
-						{/if}
-					</span>
-					{#if moment.time}
-						<span class="shrink-0 font-mono text-[13px] leading-6">{moment.time}</span>
-					{/if}
-				</button>
-			</li>
-		{/each}
-		{#if rows.length === 0}
-			<li class="px-5 py-4 text-[15px]">This step has no events yet.</li>
-		{/if}
-	</ol>
+					</button>
+				</li>
+			{/each}
+			{#if rows.length === 0}
+				<li class="px-5 py-4 text-[15px]">This step has no events yet.</li>
+			{/if}
+		</ol>
+	</div>
 </Dialog>

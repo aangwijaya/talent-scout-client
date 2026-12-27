@@ -49,7 +49,7 @@ describe('GraphView', () => {
 		expect(attribute(step(body, 'plan_check'), 'data-shape')).toBe('code');
 		expect(attribute(step(body, 'recruiter_gate'), 'data-shape')).toBe('human');
 		expect(attribute(step(body, 'authenticity'), 'aria-label')).toBe(
-			'Check authenticity, AI step, Passed'
+			'Step 08 Check authenticity Passed, AI step'
 		);
 		expect(body).toContain('follow-up or next topic');
 	});
@@ -105,7 +105,7 @@ describe('GraphView', () => {
 		);
 		const body = draw(runAt(MOCK_PLANNER_RETRY_RUN_ID, loop));
 		expect(attribute(step(body, 'planner'), 'aria-label')).toBe(
-			'Plan interview, AI step, Retry 3/4, attempt 3'
+			'Step 01 Plan interview Retry 3/4, AI step, attempt 3'
 		);
 		const line = (id: string) =>
 			body.match(new RegExp(`<path[^>]*data-edge="${id.replace('>', '(?:>|&gt;)')}"[^>]*>`))?.[0] ??
