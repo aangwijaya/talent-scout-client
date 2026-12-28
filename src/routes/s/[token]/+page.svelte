@@ -71,6 +71,20 @@
 	let stopReplay = () => {};
 
 	const ended = $derived(chat.finish_reason !== null);
+	const stage = $derived.by(() => {
+		switch (chat.finish_reason) {
+			case 'time_limit':
+				return 'timeout';
+			case 'failed':
+				return 'interrupted';
+			case 'completed':
+			case 'question_limit':
+			case 'abandoned':
+				return 'finished';
+			default:
+				return chat.status === 'invited' ? 'intro' : 'interview';
+		}
+	});
 	const remainingMs = $derived(
 		chat.deadline_at ? Math.max(0, Date.parse(chat.deadline_at) - now) : null
 	);
@@ -247,7 +261,7 @@
 	</p>
 {/snippet}
 
-<ApplyShell space={!ended && chat.status !== 'invited' ? 'chat' : 'interview'}>
+<ApplyShell {stage} space="interview">
 	{#if ended}
 		<SessionEnd reason={chat.finish_reason ?? 'completed'} jobTitle={data.session.job_title} />
 	{:else if chat.status === 'invited'}

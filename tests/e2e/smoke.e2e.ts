@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect, request, test, type Locator, type Page } from '@playwright/test';
 import { DEMO_PORT, FAKE_API_PORT, REAL_PORT } from './ports';
 
@@ -29,6 +31,22 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
 		clientWidth: document.documentElement.clientWidth
 	}));
 	expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+}
+
+const progress = (page: Page) => page.getByRole('list', { name: 'Application progress' });
+
+async function expectStage(page: Page, name: string, status: string) {
+	await expect.soft(progress(page).getByRole('listitem')).toHaveCount(3, { timeout: 1000 });
+	await expect
+		.soft(progress(page).locator('[aria-current="step"]'))
+		.toHaveText(new RegExp(name + '\\s*' + status), { timeout: 1000 });
+	// Exactly the stages before this one are done.
+	const names = ['Application', 'Interview link', 'Interview'];
+	const done = progress(page).getByRole('listitem').filter({ hasText: 'Completed' });
+	await expect.soft(done).toHaveText(
+		names.slice(0, names.indexOf(name)).map((before) => new RegExp(`Completed\\s*${before}\\s*$`)),
+		{ timeout: 1000 }
+	);
 }
 
 /** WCAG contrast of `el`'s text on its own background, or of its focus outline on the dark plot. */
@@ -118,16 +136,19 @@ test('apply, finish the screening chat, then review the application', async ({ p
 		});
 		await page.getByRole('button', { name: 'Submit application' }).click();
 		await expect(page.getByRole('heading', { name: 'Application received' })).toBeVisible();
+		await expectStage(page, 'Interview link', 'Application received');
 	});
 
 	await test.step('start the screening: the typing indicator shows until the first words', async () => {
 		// Mock mode replays the first question 60–150 ms after Start; a paused clock holds it.
 		await page.clock.install();
 		await page.goto(`/s/${INVITED_TOKEN}`);
+		await expectStage(page, 'Interview link', 'Introduction');
 		const start = page.getByRole('button', { name: 'Start screening' });
 		await expect(start).toBeEnabled();
 		await page.clock.pauseAt(Date.now() + 60_000);
 		await start.click();
+		await expectStage(page, 'Interview', 'In progress');
 
 		const typing = page.getByRole('status', {
 			name: 'The interviewer is preparing your first question'
@@ -198,6 +219,7 @@ test('apply, finish the screening chat, then review the application', async ({ p
 			await send.click();
 		}
 		await expect(done).toBeVisible();
+		await expectStage(page, 'Interview', 'Finished');
 	});
 
 	await test.step('sign in and see the scores', async () => {
@@ -1186,6 +1208,10 @@ test.describe('public demo', () => {
 		await expect(page.getByRole('status').filter({ hasText: 'public demo' })).toContainText(
 			'This is a public demo: anyone can read what you submit. Use a sample CV, not your real one.'
 		);
+		await expect(page.locator('input[name="cv"]')).toHaveAccessibleDescription(
+			/This is a public demo/
+		);
+		await expect(page.getByRole('button', { name: /sample cv/i })).toHaveCount(0);
 	});
 });
 
@@ -1352,6 +1378,17 @@ test.describe('voice interview (mock)', () => {
 		await page.getByRole('button', { name: 'Stop recording' }).click();
 		await expect(page.getByTestId('transcript')).toContainText(TRANSCRIPT);
 
+		for (const [width, height] of [
+			[390, 400],
+			[320, 300]
+		]) {
+			await page.setViewportSize({ width, height });
+			const send = page.getByRole('button', { name: 'Send answer' });
+			await send.focus();
+			await expect(send).toBeInViewport({ ratio: 1 });
+			await expect(page.getByTestId('time-left')).toBeInViewport({ ratio: 1 });
+			await expectNoHorizontalScroll(page);
+		}
 		const form = await sendAnswer(page);
 		expect(form.get('audio_id')).toMatch(/^[0-9a-f-]{36}$/);
 		expect(form.has('content')).toBe(false);
@@ -1780,6 +1817,10 @@ test.describe('Swiss Paper applicant', () => {
 			await page.goto(SHORT_JD);
 			const h1 = page.getByRole('heading', { level: 1, name: 'Short JD Engineer' });
 			await expect(h1).toBeVisible();
+			await expectStage(page, 'Application', 'Form');
+			await expect
+				.soft(page.locator('.apply-sheet .applicant-clip'))
+				.toBeVisible({ timeout: 1000 });
 			await expectSwissPage(page);
 			const title = await box(h1);
 			const role = await box(page.getByRole('region', { name: 'About the role' }));
@@ -1799,7 +1840,7 @@ test.describe('Swiss Paper applicant', () => {
 				expect(form.right).toBeCloseTo(1360.8, 0);
 				expect(Math.abs(form.width - 480)).toBeLessThanOrEqual(2);
 				expect(form.x).toBeGreaterThan(steps.right);
-				expect(Math.abs(form.y - 134)).toBeLessThanOrEqual(2);
+				expect(form.y).toBeGreaterThanOrEqual((await box(progress(page))).bottom + 16);
 				await expect(goTo(page)).toBeHidden();
 				// Painted behind the white sheet, on the wrapper, so it never tints the form.
 				const offset = await page
@@ -1889,6 +1930,10 @@ test.describe('Swiss Paper applicant', () => {
 			await expect(h1).toBeFocused();
 			await expect(h1).toBeInViewport({ ratio: 1 });
 			await expect(page.getByText('Short JD Engineer', { exact: true })).toBeVisible();
+			await expectStage(page, 'Interview link', 'Application received');
+			await expect
+				.soft(page.locator('.apply-sheet .applicant-clip'))
+				.toBeVisible({ timeout: 1000 });
 			await expect(page.getByRole('status')).toHaveText(
 				'Thanks! Your application was received. The recruiter will send your screening link.'
 			);
@@ -1908,6 +1953,7 @@ test.describe('Swiss Paper applicant', () => {
 			);
 			await expect(page.locator('form')).toHaveCount(0);
 			await expect(goTo(page)).toHaveCount(0);
+			await expect(progress(page)).toHaveCount(0);
 			await expectSwissPage(page);
 
 			await page.goto('/apply/00000000-0000-4000-8000-000000000000');
@@ -1927,6 +1973,30 @@ test.describe('Swiss Paper applicant', () => {
 		await expect(page.getByRole('heading', { name: 'Your details' })).toBeInViewport();
 	});
 
+	test('touch opens the description and reaches the application with reduced motion', async ({
+		browser
+	}) => {
+		const context = await browser.newContext({
+			hasTouch: true,
+			isMobile: true,
+			viewport: { width: 390, height: 844 },
+			reducedMotion: 'reduce'
+		});
+		try {
+			const page = await context.newPage();
+			await page.goto(`http://localhost:${REAL_PORT}/apply/0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e01`);
+			await page.getByRole('button', { name: 'Show full description' }).tap();
+			const less = page.getByRole('button', { name: 'Show less' });
+			await expect(less).toHaveAttribute('aria-expanded', 'true');
+			await less.tap();
+			await goTo(page).tap();
+			await expect(page.getByLabel('Full name')).toBeFocused();
+			await expect(page.getByLabel('Full name')).toBeInViewport();
+		} finally {
+			await context.close();
+		}
+	});
+
 	test('errors keep the typed values and move focus', async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto(SHORT_JD);
@@ -1935,6 +2005,20 @@ test.describe('Swiss Paper applicant', () => {
 		await submit(page).click();
 		await expect(page.getByLabel('Email')).toBeFocused();
 		await expect(page.getByRole('alert')).toHaveCount(2);
+		await expect(page.getByText('Please attach your CV as a PDF.')).toBeVisible();
+		await page.getByLabel('Email').fill('accepted@example.com');
+		for (const [file, error] of [
+			[{ ...CV, name: 'cv.txt', mimeType: 'text/plain' }, 'Your CV must be a PDF file.'],
+			[{ ...CV, buffer: Buffer.alloc(2 * 1024 * 1024 + 1) }, 'Your CV must be 2 MB or smaller.']
+		] as const) {
+			const input = page.locator('input[name="cv"]');
+			await input.setInputFiles(file);
+			await submit(page).click();
+			await expect(input).toBeFocused();
+			await expect(page.getByRole('alert')).toHaveText(error);
+			await expect(page.getByLabel('Full name')).toHaveValue('Rani Putri');
+			await expect(page.getByLabel('Email')).toHaveValue('accepted@example.com');
+		}
 		await page.locator('input[name="cv"]').setInputFiles(CV);
 		for (const [email, message] of [
 			[
@@ -1948,6 +2032,7 @@ test.describe('Swiss Paper applicant', () => {
 			await submit(page).click();
 			await expect(page.getByRole('alert')).toHaveText(message);
 			await expect(page.getByRole('alert')).toBeInViewport();
+			await expect(page.locator('[data-form-error]')).toBeFocused();
 			await expect(page.getByLabel('Full name')).toHaveValue('Rani Putri');
 			await expect(page.getByLabel('Email')).toHaveValue(email);
 			await expect(page.getByRole('button', { name: /^Remove / })).toBeVisible();
@@ -2026,6 +2111,99 @@ test.describe('Swiss Paper applicant', () => {
 			}
 		});
 
+	for (const [width, height, scale] of [
+		[1440, 900, 1],
+		[390, 844, 1],
+		[320, 568, 1],
+		[360, 720, 1],
+		[430, 932, 1],
+		[768, 1024, 1],
+		[844, 390, 1],
+		[320, 568, 2]
+	]) {
+		test(`applicant fixture evidence at ${width}×${height}, ${scale * 100}% text`, async ({
+			page,
+			context
+		}) => {
+			await page.setViewportSize({ width, height });
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			const output = process.env.APPLICANT_SCREENSHOTS;
+			const capture = scale === 1 && [1440, 390, 320].includes(width);
+			const record = async (state: string) => {
+				await expectNoHorizontalScroll(page);
+				if (scale > 1) {
+					const overflow = await page.evaluate((scale) => {
+						const sizes = Array.from(document.querySelectorAll<HTMLElement>('body *'), (el) => ({
+							el,
+							size: parseFloat(getComputedStyle(el).fontSize),
+							inline: el.style.fontSize
+						}));
+						for (const { el, size } of sizes) el.style.fontSize = size * scale + 'px';
+						const { scrollWidth, clientWidth } = document.documentElement;
+						for (const { el, inline } of sizes) el.style.fontSize = inline;
+						return scrollWidth - clientWidth;
+					}, scale);
+					expect.soft(overflow, `${state} at ${scale * 100}% text`).toBeLessThanOrEqual(0);
+				}
+				if (process.env.AXE_PATH && capture) {
+					if (!(await page.evaluate(() => Reflect.has(window, 'axe')))) {
+						await page.addScriptTag({ path: process.env.AXE_PATH });
+					}
+					const violations = await page.evaluate(async () => {
+						const { violations } = await Reflect.get(window, 'axe').run('main', {
+							runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+						});
+						return violations.map(({ id }: { id: string }) => id);
+					});
+					expect.soft(violations, state).toEqual([]);
+				}
+				if (!output || !capture) return;
+				await page.screenshot({ path: join(output, `${width}-${state}-app.png`) });
+				if (state === 'chat') {
+					await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+					await page.screenshot({ path: join(output, `${width}-chat-top-app.png`) });
+				}
+				const reference = await context.newPage();
+				const layout = width === 1440 ? 'desktop' : 'mobile';
+				const url = pathToFileURL(
+					join(process.cwd(), 'docs/design-refs/swiss-flow', `${layout}-pages.html`)
+				);
+				url.hash = `${state}/0`;
+				try {
+					await reference.setViewportSize({ width, height });
+					await reference.goto(url.href);
+					await expect(reference.locator('body')).toHaveAttribute('data-view', state);
+					await reference.screenshot({ path: join(output, `${width}-${state}-reference.png`) });
+				} finally {
+					await reference.close();
+				}
+			};
+			await page.goto(SHORT_JD);
+			await record('apply');
+			await page.getByLabel('Full name').fill('Rani Putri');
+			await page.getByLabel('Email').fill('accepted@example.com');
+			await page.locator('input[name="cv"]').setInputFiles(CV);
+			await submit(page).click();
+			await expect(page.getByRole('heading', { name: 'Application received' })).toBeVisible();
+			await record('received');
+			await page.goto(sessionUrl(interview('invited')));
+			await expect(page.getByText(/You cannot edit an answer once sent/)).toBeVisible();
+			await record('intro');
+			for (const [state, reason, heading] of [
+				['timeout', 'time_limit', "Time's up"],
+				['done', 'completed', 'Interview complete']
+			]) {
+				const token = interview('short');
+				await page.goto(sessionUrl(token));
+				await expect(sendButton(page)).toBeVisible();
+				if (state === 'timeout') await record('chat');
+				await push(page, token, 'session.ended', { finish_reason: reason });
+				await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+				await record(state);
+			}
+		});
+	}
+
 	test('the header shadow is painted over the page', async ({ page }) => {
 		for (const url of [SHORT_JD, sessionUrl(interview('invited'))]) {
 			await page.goto(url);
@@ -2056,6 +2234,8 @@ test.describe('Swiss Paper applicant', () => {
 				const sheet = page.locator('.apply-sheet');
 				await expect(page.getByText('Seeded Engineer', { exact: true })).toBeVisible();
 				await expect(page.getByText('Hi Paste Tester,')).toBeVisible();
+				await expectStage(page, 'Interview link', 'Introduction');
+				await expect.soft(sheet.locator('.applicant-clip')).toBeVisible({ timeout: 1000 });
 				await expect(page.locator('[data-rule]')).toHaveCount(4);
 				await expect(h1).toHaveCSS(
 					'font-size',
@@ -2068,7 +2248,9 @@ test.describe('Swiss Paper applicant', () => {
 				const note = await box(sheet.getByText(/^We note .* A person reviews this\.$/));
 				expect(note.bottom).toBeLessThanOrEqual((await box(buttons.first())).y);
 				if (desktop) {
-					expect(Math.abs((await box(sheet)).y - 134)).toBeLessThanOrEqual(2);
+					expect((await box(sheet)).y).toBeGreaterThanOrEqual(
+						(await box(progress(page))).bottom + 16
+					);
 					expect((await box(sheet)).right).toBeCloseTo(1360.8, 0);
 				}
 				await expectTouchTargets(page);
@@ -2084,6 +2266,8 @@ test.describe('Swiss Paper applicant', () => {
 			await expect(sheet.getByRole('heading', { level: 2, name: 'Interview' })).toBeVisible();
 			await expect(page.getByRole('heading', { level: 1, name: 'Seeded Engineer' })).toBeAttached();
 			await expect(page.getByText('Topic 1 of 2')).toBeVisible();
+			await expectStage(page, 'Interview', 'In progress');
+			await expect(sheet.locator('.applicant-clip')).toHaveCount(0);
 			await expect(timer(page)).toHaveCSS('background-color', 'rgb(18, 18, 23)');
 			await expect(timer(page)).toHaveText(/^Time left\s*1[34]:\d\d$/);
 			// Not a live region, or a screen reader would read every second.
@@ -2101,7 +2285,7 @@ test.describe('Swiss Paper applicant', () => {
 				const right = await box(sheet);
 				expect(right.x).toBeGreaterThan(left.right);
 				expect(Math.abs(right.width - 655)).toBeLessThanOrEqual(3);
-				expect(Math.abs(right.y - 100)).toBeLessThanOrEqual(3);
+				expect(right.y).toBeGreaterThanOrEqual((await box(progress(page))).bottom + 16);
 				const offset = await page.locator('.apply-stack').evaluate((el) => {
 					const { backgroundColor, display, width, height } = getComputedStyle(el, '::before');
 					return {
@@ -2135,6 +2319,16 @@ test.describe('Swiss Paper applicant', () => {
 					name: 'What happens next'
 				});
 				await expect(next).toHaveCount(reason === 'failed' ? 0 : 1);
+				await expectStage(
+					page,
+					'Interview',
+					{ failed: 'Interrupted', time_limit: "Time's up" }[reason] ?? 'Finished'
+				);
+				if (reason !== 'failed') {
+					await expect
+						.soft(page.locator('.apply-sheet .applicant-clip'))
+						.toBeVisible({ timeout: 1000 });
+				}
 				if (reason === 'time_limit') {
 					await expect(page.getByRole('status')).toContainText('answers you gave so far were sent');
 				}
@@ -2171,6 +2365,7 @@ test.describe('Swiss Paper applicant', () => {
 				).toBeVisible();
 				await expect(page.getByRole('alert')).toBeVisible();
 				await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+				await expect(progress(page)).toHaveCount(0);
 				await expectSwissPage(page);
 			}
 		});
@@ -2245,6 +2440,35 @@ test.describe('Swiss Paper applicant', () => {
 			await expect(part).toBeInViewport({ ratio: 1 });
 		}
 	});
+
+	for (const [width, height] of [
+		[390, 400],
+		[320, 300]
+	]) {
+		for (const mode of ['text', 'voice fallback']) {
+			test(`short keyboard ${width}×${height}: ${mode} keeps the timer and Send reachable`, async ({
+				page
+			}) => {
+				await page.setViewportSize({ width, height: 844 });
+				await page.goto(sessionUrl(interview(mode === 'text' ? 'many' : 'voiceLong')));
+				if (mode === 'voice fallback') {
+					await page.getByRole('button', { name: 'Type instead' }).click();
+				}
+				await answer(page).fill('Several lines of draft text. '.repeat(28));
+				await page.setViewportSize({ width, height });
+				const send = sendButton(page);
+				await expect(send).toBeEnabled();
+				await page.keyboard.press('Escape');
+				await expect(answer(page)).toBeFocused();
+				await page.keyboard.press('Tab');
+				await expect(send).toBeFocused();
+				await expect(timer(page)).toBeInViewport({ ratio: 1 });
+				await expect(send).toBeInViewport({ ratio: 1 });
+				expect((await box(send)).y).toBeGreaterThanOrEqual((await box(timer(page))).bottom);
+				await expectNoHorizontalScroll(page);
+			});
+		}
+	}
 
 	test('low time, errors and a lost connection keep their text', async ({ page, context }) => {
 		await page.setViewportSize({ width: 390, height: 844 });

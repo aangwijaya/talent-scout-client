@@ -264,6 +264,20 @@
 	@apply min-w-0 border border-swiss-line bg-swiss-card p-[18px] lg:p-[clamp(26px,2.6vw,44px)];
 	box-shadow: 0 8px 22px color-mix(in srgb, var(--color-swiss-ink) 8%, transparent);
 }
+.apply-sheet--clipped {
+	position: relative;
+	border-top: 3px solid var(--color-lilac-mist);
+	background-image: var(--paper-grain);
+}
+.applicant-clip {
+	position: absolute;
+	top: -16px;
+	right: 16px;
+	color: var(--color-swiss-muted);
+	transform: rotate(-35deg);
+	filter: drop-shadow(1px 2px 1px color-mix(in srgb, var(--color-obsidian) 13%, transparent));
+	pointer-events: none;
+}
 /* `::before` is painted over the background of the box that isolates it: `.job-details` turns
    pink, while the white `.apply-sheet` inside `.apply-stack` covers it. */
 .job-details,
