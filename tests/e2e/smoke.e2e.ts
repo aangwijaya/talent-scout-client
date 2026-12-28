@@ -3442,7 +3442,19 @@ test.describe('Run header', () => {
 			await expect.soft(back).toHaveAttribute('href', review, { timeout: 1000 });
 			const summary = header.getByText('Run details', { exact: true });
 			await expect(summary).toBeVisible({ timeout: 1000 });
+			const places = async () => {
+				const parts = [
+					header.getByRole('heading', { level: 1 }),
+					summary,
+					header.getByRole('radiogroup', { name: 'View mode' })
+				];
+				const boxes = await Promise.all(parts.map((part) => part.boundingBox()));
+				return boxes.map((box) => [Math.round(box!.x), Math.round(box!.y)]);
+			};
+			const closed = await places();
 			await summary.press('Enter');
+			await expect(header.getByText('Run ID', { exact: true })).toBeVisible();
+			expect(await places(), 'opening Run details moves nothing in the header').toEqual(closed);
 			await expect(summary).toBeFocused();
 			expect(await summary.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
 			for (const label of ['Session', 'Run ID', 'Tokens', 'Cost', 'Started']) {

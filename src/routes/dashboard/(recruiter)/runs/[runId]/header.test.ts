@@ -21,6 +21,40 @@ describe('runHeader', () => {
 			`${formatCount(completed.data.total_tokens_in)} in · ${formatCount(completed.data.total_tokens_out)} out`
 		);
 	});
+
+	it('adds the work done after the snapshot, and only that', () => {
+		// Code-only steps cost nothing, so they could not show a missing sum.
+		const done = events.flatMap((event) =>
+			event.event === 'node.completed' && event.data.cost_usd > 0 ? [event] : []
+		);
+		const [counted, later] = [done[0], done[1]];
+		const live = {
+			...snapshot,
+			status: 'running' as const,
+			last_seq: counted.seq,
+			cost_usd: 1,
+			total_tokens_in: 100,
+			total_tokens_out: 10
+		};
+		expect(runHeader(live, [counted, later])).toEqual({
+			status: 'running',
+			cost: formatCost(1 + later.data.cost_usd),
+			tokens: `${formatCount(100 + later.data.tokens_in)} in · ${formatCount(10 + later.data.tokens_out)} out`
+		});
+	});
+
+	it('shows a run that fails while it is open as failed', () => {
+		const failed = {
+			run_id: MOCK_RUN_ID,
+			seq: 99,
+			ts: '',
+			attempt: 1,
+			node_id: null,
+			event: 'run.failed' as const,
+			data: { error: 'boom' }
+		};
+		expect(runHeader({ ...snapshot, status: 'running' }, [failed]).status).toBe('failed');
+	});
 });
 
 describe('receivedSeq', () => {

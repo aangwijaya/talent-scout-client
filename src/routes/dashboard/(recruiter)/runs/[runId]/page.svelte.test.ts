@@ -127,9 +127,12 @@ describe('graph run page in the DOM', () => {
 	it('shows complete totals during stream catch-up and keeps updating in Replay', () => {
 		openRunning(MOCK_RUN_ID, true);
 		const snapshot = graphRunSnapshot(MOCK_RUN_ID)!;
-		const details = document.querySelector<HTMLDetailsElement>('header details')!;
-		expect(details).not.toBeNull();
-		details.open = true;
+		const toggle = document.querySelector<HTMLButtonElement>('[aria-controls="run-details"]')!;
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		toggle.click();
+		flushSync();
+		expect(toggle.getAttribute('aria-expanded')).toBe('true');
+		const details = document.getElementById('run-details')!;
 		const fact = (label: string) =>
 			[...details.querySelectorAll('dt')]
 				.find((dt) => dt.textContent === label)

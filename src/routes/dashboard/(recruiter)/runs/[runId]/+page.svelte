@@ -181,6 +181,7 @@
 		},
 		{ value: 'replay', label: 'Replay' }
 	]);
+	let detailsOpen = $state(false);
 	const backClass =
 		'inline-flex min-h-11 min-w-11 items-center gap-2 text-[15px] font-semibold underline-offset-4 hover:underline';
 </script>
@@ -217,27 +218,20 @@
 			</div>
 
 			<div class="flex max-w-full min-w-0 flex-wrap items-center gap-x-4 max-lg:w-full sm:gap-x-6">
-				<details class="group max-w-full min-w-0 open:basis-full">
-					<summary
-						class="flex min-h-12 w-fit cursor-pointer list-none items-center gap-1.5 text-[15px] font-semibold underline-offset-4 hover:underline"
-					>
-						Run details
-						<ChevronDown size={16} aria-hidden="true" class="shrink-0 group-open:rotate-180" />
-					</summary>
-					<dl class="grid gap-3 border-y border-swiss-line py-3 text-[15px] sm:grid-cols-2">
-						{#snippet fact(label: string, value: string)}
-							<div class="min-w-0">
-								<dt class="text-swiss-muted">{label}</dt>
-								<dd class="font-mono [overflow-wrap:anywhere]">{value}</dd>
-							</div>
-						{/snippet}
-						{@render fact('Run ID', data.run.id)}
-						{@render fact('Session', data.run.session_id)}
-						{@render fact('Started', startedLabel ?? 'Waiting for start event')}
-						{@render fact('Tokens', header.tokens)}
-						{@render fact('Cost', header.cost)}
-					</dl>
-				</details>
+				<button
+					type="button"
+					aria-expanded={detailsOpen}
+					aria-controls="run-details"
+					onclick={() => (detailsOpen = !detailsOpen)}
+					class="flex min-h-12 cursor-pointer items-center gap-1.5 text-[15px] font-semibold underline-offset-4 hover:underline"
+				>
+					Run details
+					<ChevronDown
+						size={16}
+						aria-hidden="true"
+						class={['shrink-0', detailsOpen && 'rotate-180']}
+					/>
+				</button>
 				{#if ended}
 					<p id="live-ended" class="text-[14px] text-swiss-muted max-lg:sr-only">
 						The run has ended, so only replay is available.
@@ -253,6 +247,26 @@
 				/>
 			</div>
 		</div>
+		<!-- A row of its own, so opening it moves nothing in the header above. -->
+		<dl
+			id="run-details"
+			class={[
+				'mt-2 gap-x-6 gap-y-3 border-y border-swiss-line py-3 text-[15px] sm:grid-cols-2 lg:grid-cols-3',
+				detailsOpen ? 'grid' : 'hidden'
+			]}
+		>
+			{#snippet fact(label: string, value: string)}
+				<div class="min-w-0">
+					<dt class="text-swiss-muted">{label}</dt>
+					<dd class="font-mono [overflow-wrap:anywhere]">{value}</dd>
+				</div>
+			{/snippet}
+			{@render fact('Run ID', data.run.id)}
+			{@render fact('Session', data.run.session_id)}
+			{@render fact('Started', startedLabel ?? 'Waiting for start event')}
+			{@render fact('Tokens', header.tokens)}
+			{@render fact('Cost', header.cost)}
+		</dl>
 		<p role="status" class="sr-only">{announced}</p>
 	</header>
 

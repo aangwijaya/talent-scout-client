@@ -77,7 +77,8 @@ describe('graph run page', () => {
 
 	it('shows the full run id in a closed disclosure and a generic heading', () => {
 		const body = page(MOCK_RUN_ID);
-		expect(body).toMatch(/<details[^>]*><summary[^>]*>Run details/);
+		expect(body).toMatch(/<button[^>]*aria-expanded="false"[^>]*>\s*Run details/);
+		expect(body).toMatch(/<dl[^>]*id="run-details"[^>]*class="[^"]*\bhidden\b/);
 		expect(body).toContain(MOCK_RUN_ID);
 		expect(body).toMatch(/<h1[^>]*>\s*Graph run\s*<\/h1>/);
 	});
