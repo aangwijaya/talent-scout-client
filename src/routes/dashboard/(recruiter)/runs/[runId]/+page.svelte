@@ -182,6 +182,12 @@
 		{ value: 'replay', label: 'Replay' }
 	]);
 	let detailsOpen = $state(false);
+	// Beside the applicant's name, "Passed" or "Failed" would read as a verdict on the person.
+	const statusLabel = $derived(
+		data.applicantName
+			? { succeeded: 'Run finished', failed: 'Run failed', running: undefined }[header.status]
+			: undefined
+	);
 	const backClass =
 		'inline-flex min-h-11 min-w-11 items-center gap-2 text-[15px] font-semibold underline-offset-4 hover:underline';
 </script>
@@ -214,7 +220,7 @@
 				>
 					{data.applicantName || 'Graph run'}
 				</h1>
-				<StatusBadge status={header.status} />
+				<StatusBadge status={header.status} label={statusLabel} />
 			</div>
 
 			<div class="flex max-w-full min-w-0 flex-wrap items-center gap-x-4 max-lg:w-full sm:gap-x-6">

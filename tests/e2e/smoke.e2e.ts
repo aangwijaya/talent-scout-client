@@ -3437,7 +3437,9 @@ test.describe('Run header', () => {
 			await expect.soft(header.getByRole('heading', { name: 'Rani Putri' })).toBeVisible({
 				timeout: 1000
 			});
-			await expect.soft(header.getByText('Passed', { exact: true })).toBeVisible();
+			// Beside a name, "Passed" would read as a verdict on the applicant.
+			await expect.soft(header.getByText('Run finished', { exact: true })).toBeVisible();
+			await expect.soft(header.getByText('Passed', { exact: true })).toHaveCount(0);
 			const back = header.getByRole('link', { name: 'Back to review' });
 			await expect.soft(back).toHaveAttribute('href', review, { timeout: 1000 });
 			const summary = header.getByText('Run details', { exact: true });
