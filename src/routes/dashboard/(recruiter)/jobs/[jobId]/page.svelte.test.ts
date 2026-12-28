@@ -99,17 +99,22 @@ describe('applicant list sorting in the DOM', () => {
 		expect(names()).toEqual(['Older High', 'Newer Low']);
 	});
 
-	it('the phone selects change order and navigate to a status', () => {
+	it('keeps the phone sort choice when navigating to a status', () => {
 		const { names } = setup();
-		const [status, sort] = document.querySelectorAll('select');
+		const sort = document.querySelector('select')!;
 		expect(sort.value).toBe('score');
 		sort.value = 'applied';
 		sort.dispatchEvent(new Event('change', { bubbles: true }));
 		flushSync();
 		expect(names()).toEqual(['Newer Low', 'Older High']);
-		status.value = 'review';
-		status.dispatchEvent(new Event('change', { bubbles: true }));
-		expect(nav.goto).toHaveBeenCalledWith('/dashboard/jobs/job-1?status=review', { reset: false });
+		expect(nav.goto).toHaveBeenCalledWith('/dashboard/jobs/job-1?sort=applied', {
+			replace: true,
+			reset: false
+		});
+		document.querySelector<HTMLButtonElement>('[role="radio"]:last-child')!.click();
+		expect(nav.goto).toHaveBeenCalledWith('/dashboard/jobs/job-1?status=review&sort=applied', {
+			reset: false
+		});
 	});
 	it('navigates to ?status= when a filter segment is chosen', () => {
 		setup();

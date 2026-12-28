@@ -47,6 +47,21 @@ describe('applicants load', () => {
 		expect(data?.status).toBeNull();
 	});
 
+	it('does not report status counts from a partial response', async () => {
+		const full = await mockApi.listApplications(MOCK_JOB_ID);
+		const spy = vi.spyOn(mockApi, 'listApplications').mockResolvedValueOnce({
+			items: full.items.slice(0, 1),
+			next_cursor: 'more'
+		});
+		try {
+			const data = await run(MOCK_JOB_ID);
+			expect(data?.counts).toBeNull();
+			expect(data?.applications).toHaveLength(1);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
 	it('turns an unknown job into a 404', async () => {
 		const thrown = await run('00000000-0000-4000-8000-000000000000').catch((e: unknown) => e);
 		expect(isHttpError(thrown) && thrown.status).toBe(404);
