@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ApplyShellClip from './ApplyShellClip.svelte';
 	import Mail from '@lucide/svelte/icons/mail';
 	import UserCheck from '@lucide/svelte/icons/user-check';
 	import X from '@lucide/svelte/icons/x';
@@ -19,7 +20,7 @@
 		},
 		failed: {
 			heading: 'We could not finish your screening',
-			text: 'Something went wrong on our side, not yours. The recruiter has been notified and will send you a new link.'
+			text: 'Something went wrong on our side, not yours. Your recruiter can send you a new interview link.'
 		},
 		nextHeading: 'What happens next',
 		next: [
@@ -39,7 +40,8 @@
 	</div>
 	{#if reason !== 'failed'}
 		<div class="apply-stack relative min-w-0">
-			<div class="apply-sheet">
+			<div class="apply-sheet apply-sheet--clipped">
+				<ApplyShellClip />
 				<h2 class="apply-subhead">{COPY.nextHeading}</h2>
 				<ul class="mt-[18px] list-none lg:mt-[22px]">
 					{#each COPY.next as item (item.text)}

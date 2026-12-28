@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ApplyShellClip from './ApplyShellClip.svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import Clock from '@lucide/svelte/icons/clock';
 	import Lock from '@lucide/svelte/icons/lock';
@@ -104,7 +105,8 @@
 	</div>
 
 	<div class="apply-stack relative min-w-0">
-		<div class="apply-sheet interview-sheet">
+		<div class="apply-sheet apply-sheet--clipped interview-sheet">
+			<ApplyShellClip />
 			<h2 class="apply-subhead">{COPY.sheetHeading}</h2>
 			{#if voice}
 				<section

@@ -41,6 +41,7 @@ describe('SessionEnd', () => {
 		const body = end('failed');
 		expect(body).toMatch(/<h1[^>]*>\s*We could not finish your screening\s*<\/h1>/);
 		expect(body).toContain('Something went wrong on our side, not yours.');
+		expect(body).toContain('Your recruiter can send you a new interview link.');
 		expect(body).not.toContain('<li');
 	});
 });
