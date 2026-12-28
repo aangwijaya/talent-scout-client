@@ -255,7 +255,7 @@ test('a voice application: play a spoken answer and read the Spoken English card
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page).toHaveURL(new RegExp(`/dashboard/applications/${VOICE_APPLICATION_ID}$`));
 
-	await expect(page.getByText('Chose to type')).toBeVisible();
+	await expect(page.getByText('Typed · Chose to type')).toBeVisible();
 	const play = page.getByRole('button', { name: 'Play answer, 42 seconds', exact: true });
 	await play.focus();
 	await page.keyboard.press('Enter');
@@ -272,7 +272,7 @@ test('a voice application: play a spoken answer and read the Spoken English card
 	await expect(page.getByText('Advisory only · No impact on the score')).toBeVisible();
 	const card = page.getByRole('region', { name: 'Spoken English' });
 	await expect(card).toContainText('132 wpm');
-	await expect(card).toContainText('1 spoken, 1 typed · English');
+	await expect(card).toContainText('3 spoken, 1 typed · English');
 	await expect(card).toContainText("It doesn't change the scores and never rejects anyone.");
 });
 
@@ -3067,4 +3067,293 @@ test('Swiss Paper recruiter tickets respond to touch at 320px', async ({ page, h
 	await closed.tap();
 	await expect(closed).toBeChecked();
 	await expect(page.getByText('No closed jobs')).toBeInViewport();
+});
+
+test.describe('Recorded answers review', () => {
+	const SEVEN = '851ed818-b66b-45f1-8a40-e20d8cf04c24';
+
+	async function open(page: Page, id: string) {
+		await page.goto(`/dashboard/applications/${id}`);
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page.locator('.review h1')).toBeVisible();
+	}
+
+	test('offers applicant recordings only where audio exists', async ({ page }) => {
+		await open(page, VOICE_APPLICATION_ID);
+		const start = page.getByRole('button', { name: 'Play recorded answers', exact: true });
+		await expect(start).toBeVisible();
+		await expect(page.getByText('Typed · Chose to type')).toBeVisible();
+		await expect(page.getByText("The recording wasn't saved.")).toBeVisible();
+		await expect(page.getByText('AI interviewer', { exact: true }).first()).toBeVisible();
+		await start.click();
+		await expect(page.getByText('1 of 1', { exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Next recording' })).toBeDisabled();
+		await page.goto('/dashboard/applications/f2b8d4a1-6c3e-4d9f-8a27-4e3b9c8d5f62');
+		await expect(page.getByText(/Recording deleted after 30 days/)).toBeVisible();
+		await expect(start).toHaveCount(0);
+		await page.goto('/dashboard/applications/110ec58a-a0f2-4ac4-8393-c866d813b8d1');
+		await expect(page.getByRole('heading', { name: 'Maya Lestari' })).toBeVisible();
+		await expect(start).toHaveCount(0);
+	});
+
+	test('starts in question order, with the next recording ready if autoplay is blocked', async ({
+		page,
+		isMobile
+	}) => {
+		await page.addInitScript(() => {
+			const play = HTMLMediaElement.prototype.play;
+			let attempts = 0;
+			HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+				if (++attempts === 2)
+					return Promise.reject(new DOMException('Tap to play', 'NotAllowedError'));
+				return play.call(this);
+			};
+		});
+		await open(page, SEVEN);
+		const start = page.getByRole('button', { name: 'Play recorded answers', exact: true });
+		if (isMobile) await start.tap();
+		else await start.click();
+		await expect(page.getByText('2 of 7', { exact: true })).toBeVisible();
+		await expect(page.getByText(/Press play to continue/)).toBeVisible();
+		await page.getByRole('button', { name: 'Play recording 2' }).click();
+		await expect(page.getByText(/Press play to continue/)).toHaveCount(0);
+		await expect(page.getByText('3 of 7', { exact: true })).toBeVisible();
+	});
+
+	test('pauses, steps, skips a load failure, and stops after manual playback and navigation', async ({
+		page
+	}) => {
+		await open(page, SEVEN);
+		const media = page.locator('audio');
+		await expect(media).toHaveCount(7);
+		await media.evaluateAll((elements: HTMLAudioElement[]) => {
+			for (const element of elements) element.loop = true;
+		});
+		await page.route((await media.nth(1).getAttribute('src'))!, (route) =>
+			route.fulfill({ status: 500 })
+		);
+		const controls = page.getByRole('group', { name: 'Recorded answers' });
+		const playing = page.locator('[data-playing]');
+		const selected = (answer: number) =>
+			media.nth(answer - 1).locator('xpath=ancestor::div[@id][1]');
+		const expectPlaying = async (answer: number) => {
+			await expect(selected(answer)).toHaveAttribute('data-playing', '');
+			await expect(playing).toHaveCount(1);
+			expect(
+				await media.evaluateAll(
+					(items: HTMLAudioElement[]) => items.filter((m) => !m.paused).length
+				)
+			).toBe(1);
+		};
+		await controls.getByRole('button', { name: 'Play recorded answers' }).press('Enter');
+		await expectPlaying(1);
+		await controls.getByRole('button', { name: 'Pause', exact: true }).press('Space');
+		await expect(playing).toHaveCount(0);
+		await controls.getByRole('button', { name: 'Play recording 1' }).click();
+		await controls.getByRole('button', { name: 'Next recording' }).click();
+		await expect(page.getByText("Couldn't play answer 2.", { exact: true })).toBeVisible();
+		await expectPlaying(3);
+		await expect(controls.getByText('3 of 7')).toBeVisible();
+		await controls.getByRole('button', { name: 'Previous recording' }).click();
+		await expectPlaying(1);
+		await selected(4)
+			.getByRole('button', { name: /^Play answer/ })
+			.click();
+		await expectPlaying(4);
+		await controls.getByRole('button', { name: 'Play recorded answers' }).click();
+		await expectPlaying(1);
+		const element = await media.first().elementHandle();
+		await page.getByRole('link', { name: 'Graph run', exact: true }).click();
+		await expect(page).toHaveURL(/\/dashboard\/runs\//);
+		await expect
+			.poll(() => element!.evaluate((audio) => audio instanceof HTMLAudioElement && audio.paused))
+			.toBe(true);
+	});
+
+	test('a recording resumed with a media key stays the only one playing', async ({ page }) => {
+		await open(page, SEVEN);
+		const media = page.locator('audio');
+		await expect(media).toHaveCount(7);
+		await media.evaluateAll((all: HTMLAudioElement[]) => all.forEach((m) => (m.loop = true)));
+		const controls = page.getByRole('group', { name: 'Recorded answers' });
+		const active = () =>
+			media.evaluateAll((all: HTMLAudioElement[]) =>
+				all.flatMap((m, i) => (m.paused ? [] : [i + 1])).join()
+			);
+		// A media key or headset button plays the element without going through the page's buttons.
+		const mediaKey = (answer: number) =>
+			media.nth(answer - 1).evaluate((m: HTMLAudioElement) => m.play());
+
+		await controls.getByRole('button', { name: 'Play recorded answers' }).click();
+		await expect.poll(active).toBe('1');
+		await controls.getByRole('button', { name: 'Pause', exact: true }).click();
+		await expect.poll(active).toBe('');
+		await mediaKey(1);
+		await expect(page.locator('[data-playing]')).toHaveCount(1);
+		await controls.getByRole('button', { name: 'Next recording' }).click();
+		await expect(controls.getByText('2 of 7')).toBeVisible();
+		await expect.poll(active).toBe('2');
+
+		await mediaKey(5);
+		await expect.poll(active).toBe('5');
+		await page.getByRole('button', { name: /^Pause answer/ }).click();
+		await expect.poll(active).toBe('');
+		await expect(page.locator('[data-playing]')).toHaveCount(0);
+	});
+
+	test('leaving while a recording loads raises no error', async ({ page }) => {
+		const errors: string[] = [];
+		page.on('pageerror', (error) => errors.push(error.message));
+		await open(page, SEVEN);
+		await page.route(/\/messages\/[^/]+\/audio$/, () => {}); // never answers
+		const requested = page.waitForRequest(/\/messages\/[^/]+\/audio$/);
+		await page.getByRole('button', { name: 'Play recorded answers' }).click();
+		await requested;
+		await page.getByRole('link', { name: 'Graph run', exact: true }).click();
+		await expect(page).toHaveURL(/\/dashboard\/runs\//);
+		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		expect(errors).toEqual([]);
+	});
+
+	test('a small phone shows why a recording was skipped', async ({ page, isMobile }) => {
+		test.skip(isMobile, 'uses an explicit viewport');
+		await page.setViewportSize({ width: 320, height: 568 });
+		await open(page, SEVEN);
+		await page.route((await page.locator('audio').nth(1).getAttribute('src'))!, (route) =>
+			route.fulfill({ status: 500 })
+		);
+		const controls = page.getByRole('group', { name: 'Recorded answers' });
+		await controls.getByRole('button', { name: 'Play recorded answers' }).click();
+		await controls.getByRole('button', { name: 'Next recording' }).click();
+		const reason = page.getByText("Couldn't play answer 2.", { exact: true });
+		await expect(reason).toBeVisible();
+		const dock = page.getByRole('button', { name: 'Shortlist' }).locator('..');
+		await expect
+			.poll(async () => {
+				const [text, bar] = [await reason.boundingBox(), await dock.boundingBox()];
+				return text!.y >= 0 && text!.y + text!.height <= bar!.y;
+			})
+			.toBe(true);
+	});
+
+	test.describe('viewport and keyboard', () => {
+		test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
+		for (const [width, height, scale = 1] of [
+			[1440, 900],
+			[390, 844],
+			[320, 568],
+			[360, 740],
+			[430, 932],
+			[768, 1024],
+			[844, 390],
+			[390, 844, 2]
+		]) {
+			test(`fits ${width}×${height} with ${scale * 100}% text`, async ({ page }, info) => {
+				await page.setViewportSize({ width, height });
+				await page.emulateMedia({ reducedMotion: 'reduce' });
+				await open(page, SEVEN);
+				const header = page.locator('.review > header');
+				for (const fact of [
+					'Ready to review',
+					'Session Completed',
+					'7 questions',
+					'15 min',
+					'Cost $0.0041'
+				]) {
+					await expect(header.getByText(fact, { exact: true })).toBeVisible();
+				}
+				await expect(header.getByRole('link', { name: 'Download CV (PDF)' })).toHaveAttribute(
+					'href',
+					/\/dashboard\/applications\/[^/]+\/cv$/
+				);
+				await expect(page.getByRole('region', { name: 'Overall score' })).toContainText('3.40');
+				await page.evaluate(() => document.fonts.ready.then(() => {}));
+				if (scale > 1) {
+					await page.evaluate(() => {
+						const sizes = Array.from(document.querySelectorAll<HTMLElement>('body *'), (el) => ({
+							el,
+							size: parseFloat(getComputedStyle(el).fontSize)
+						}));
+						for (const { el, size } of sizes) el.style.fontSize = size * 2 + 'px';
+					});
+				}
+				await expectNoHorizontalScroll(page);
+				const capture = (name: string) =>
+					page.screenshot({
+						path: info.outputPath(`${name}.png`),
+						animations: 'disabled'
+					});
+				await capture('spoken-transcript');
+				if (width === 320 && scale === 1) {
+					const play = await page
+						.getByRole('button', { name: 'Play recorded answers' })
+						.boundingBox();
+					const dock = await page.locator('.job-actions').boundingBox();
+					expect(play!.y + play!.height).toBeLessThanOrEqual(dock!.y);
+				}
+				const audit = async () => {
+					if (!process.env.AXE_PATH || scale !== 1 || ![1440, 390, 320].includes(width)) return;
+					const violations = await page.evaluate(async () => {
+						const { violations } = await Reflect.get(window, 'axe').run({
+							runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+						});
+						return violations.map(
+							({ id, nodes }: { id: string; nodes: { target: string[] }[] }) => ({
+								id,
+								targets: nodes.map(({ target }) => target)
+							})
+						);
+					});
+					expect(violations).toEqual([]);
+				};
+				if (process.env.AXE_PATH) await page.addScriptTag({ path: process.env.AXE_PATH });
+				await audit();
+
+				const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+				if (width < 1024) {
+					await expect(tab('Transcript')).toHaveAttribute('data-tone', 'ink');
+					await expect(tab('Scores')).toHaveAttribute('data-tone', 'blush');
+					await expect(tab('Insights')).toHaveAttribute('data-tone', 'yellow');
+					await tab('Transcript').press('ArrowRight');
+					await expect(tab('Scores')).toBeFocused();
+					await expect(tab('Scores')).toHaveCSS('outline-style', 'solid');
+					await expect(tab('Scores').locator('.ticket-face')).toHaveCSS('transform', 'none');
+					await expectNoHorizontalScroll(page);
+					await audit();
+					await capture('spoken-scores');
+				}
+				const link = page.getByRole('link', { name: /Jump to answer/ }).first();
+				const targetId = (await link.getAttribute('href'))!.slice(1);
+				await link.press('Enter');
+				await expect(page.locator(`[id="${targetId}"]`)).toBeFocused();
+				if (width < 1024) await tab('Scores').click();
+				await page.locator('#criterion-frontend_depth summary').click();
+				const criterion = page.locator('#criterion-communication summary');
+				await criterion.click();
+				if (width < 1024) {
+					await tab('Insights').click();
+					await expect(page.getByRole('region', { name: 'Spoken English' })).toContainText(
+						'Advisory only'
+					);
+					await expect(page.getByRole('region', { name: 'Answer authenticity' })).toContainText(
+						'Advisory only'
+					);
+					await expectNoHorizontalScroll(page);
+					await audit();
+					await capture('spoken-insights');
+					await tab('Transcript').click();
+				}
+				const back = page.getByRole('button', { name: 'Back to score' });
+				await back.press('Enter');
+				await expect(link).toBeFocused();
+				await expect(link).toBeInViewport();
+				if (scale === 1 && [1440, 390, 320].includes(width)) {
+					await page.goto('/dashboard/applications/110ec58a-a0f2-4ac4-8393-c866d813b8d1');
+					await expect(page.getByRole('heading', { name: 'Maya Lestari' })).toBeVisible();
+					await capture('typed-transcript');
+				}
+			});
+		}
+	});
 });

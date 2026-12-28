@@ -138,10 +138,20 @@ describe('mockApi', () => {
 
 	it('demos a voice review: mode per answer, a spoken recording and the fluency card', async () => {
 		const detail = await mockApi.getApplication(MOCK_APPLICATION_IDS.voice);
-		expect(detail.fluency).toMatchObject({ spoken_answers: 1, typed_answers: 1 });
+		expect(detail.fluency).toMatchObject({ spoken_answers: 3, typed_answers: 1 });
 		const answers = detail.messages.filter(({ role }) => role === 'applicant');
-		expect(answers.map(({ entry }) => entry?.mode)).toEqual(['spoken', 'typed']);
-		expect(answers[0].audio?.status).toBe('available');
+		expect(answers.map(({ entry }) => entry?.mode)).toEqual([
+			'spoken',
+			'typed',
+			'spoken',
+			'spoken'
+		]);
+		expect(answers.map(({ audio }) => audio?.status)).toEqual([
+			'available',
+			undefined,
+			'deleted',
+			'not_stored'
+		]);
 		expect(answers[1].entry?.fallback_reason).toBe('chose_text');
 	});
 

@@ -28,8 +28,8 @@
 			{/each}
 		</dl>
 		<p class="text-body-sm text-swiss-muted">{view.counts}</p>
-		<p class="text-body-sm text-swiss-muted">{FLUENCY_ADVISORY}</p>
 	{:else}
 		<p>{FLUENCY_UNAVAILABLE}</p>
 	{/if}
+	<p class="text-body-sm text-swiss-muted">{FLUENCY_ADVISORY}</p>
 </AdvisoryCard>
