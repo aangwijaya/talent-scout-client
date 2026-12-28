@@ -3357,3 +3357,165 @@ test.describe('Recorded answers review', () => {
 		}
 	});
 });
+
+test.describe('Run header', () => {
+	test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
+
+	for (const [width, height, scale] of [
+		[1440, 900, 1],
+		[390, 844, 1],
+		[320, 568, 1],
+		[360, 800, 1],
+		[430, 932, 1],
+		[768, 1024, 1],
+		[568, 320, 1],
+		[320, 568, 2]
+	]) {
+		test(`review run at ${width}×${height}, text ×${scale}`, async ({ page }, info) => {
+			await page.setViewportSize({ width, height });
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			const review = `/dashboard/applications/${REVIEW_APPLICATION_ID}`;
+			await page.goto(review);
+			await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+			await page.getByRole('button', { name: 'Sign in' }).click();
+			let skeletonTop: number | undefined;
+			const link = page.getByRole('link', { name: 'Graph run', exact: true });
+			if (width === 320 && scale === 1) {
+				let release = () => {};
+				const resume = new Promise<void>((resolve) => (release = resolve));
+				await page.route('**/dashboard/runs/*/__data.json*', async (route) => {
+					await resume;
+					await route.continue();
+				});
+				try {
+					await link.click();
+					const skeleton = page.getByRole('status').filter({ hasText: 'Loading graph run' });
+					await expect(skeleton).toBeAttached();
+					const plot = page.locator('main [aria-busy="true"] > .bg-obsidian');
+					skeletonTop = (await plot.boundingBox())?.y;
+					expect(skeletonTop).toBeDefined();
+					await page.screenshot({ path: info.outputPath('loading.png') });
+				} finally {
+					release();
+				}
+			} else {
+				await link.click();
+			}
+			const header = page.locator('main header').first();
+			const stage = page.locator('[data-stage]:visible');
+			await expect(stage.getByText(/^Run replay/)).toBeVisible();
+			await page.evaluate(() => document.fonts.ready);
+			if (scale === 2) {
+				await page.locator('main').evaluate((main) => {
+					const sizes = [...main.querySelectorAll<HTMLElement>('*')].map(
+						(el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const
+					);
+					for (const [el, size] of sizes) el.style.fontSize = size * 2 + 'px';
+				});
+			}
+			await page.evaluate(() => window.scrollTo(0, 0));
+			await page.screenshot({ path: info.outputPath('opening.png') });
+			if (scale === 1 && [1440, 390, 320].includes(width)) {
+				const box = (await stage.boundingBox())!;
+				const visible = Math.min(height, box.y + box.height) - Math.max(0, box.y);
+				if (skeletonTop !== undefined) expect(Math.abs(box.y - skeletonTop)).toBeLessThan(2);
+				console.log(`Run stage at ${width}×${height}: top ${box.y}px, visible ${visible}px`);
+				if (width === 1440) {
+					const plot = (await stage.locator('.plot').boundingBox())!;
+					console.log(
+						`Run plot at 1440×900: top ${plot.y}px, visible ${Math.min(height, plot.y + plot.height) - plot.y}px`
+					);
+				}
+				await expect.soft(stage.getByText(/^Run replay/)).toBeInViewport({
+					ratio: 1
+				});
+				await expect.soft(stage.getByRole('region', { name: 'Step detail' })).toBeInViewport();
+				if (width === 320) await expect(stage.locator('[data-film]')).toBeInViewport({ ratio: 1 });
+				if (process.env.AXE_PATH) await page.addScriptTag({ path: process.env.AXE_PATH });
+			}
+			await expectNoHorizontalScroll(page);
+			await expect.soft(header.getByRole('heading', { name: 'Rani Putri' })).toBeVisible({
+				timeout: 1000
+			});
+			// Beside a name, "Passed" would read as a verdict on the applicant.
+			await expect.soft(header.getByText('Run finished', { exact: true })).toBeVisible();
+			await expect.soft(header.getByText('Passed', { exact: true })).toHaveCount(0);
+			const back = header.getByRole('link', { name: 'Back to review' });
+			await expect.soft(back).toHaveAttribute('href', review, { timeout: 1000 });
+			const summary = header.getByText('Run details', { exact: true });
+			await expect(summary).toBeVisible({ timeout: 1000 });
+			const places = async () => {
+				const parts = [
+					header.getByRole('heading', { level: 1 }),
+					summary,
+					header.getByRole('radiogroup', { name: 'View mode' })
+				];
+				const boxes = await Promise.all(parts.map((part) => part.boundingBox()));
+				return boxes.map((box) => [Math.round(box!.x), Math.round(box!.y)]);
+			};
+			const closed = await places();
+			await summary.press('Enter');
+			await expect(header.getByText('Run ID', { exact: true })).toBeVisible();
+			expect(await places(), 'opening Run details moves nothing in the header').toEqual(closed);
+			await expect(summary).toBeFocused();
+			expect(await summary.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
+			for (const label of ['Session', 'Run ID', 'Tokens', 'Cost', 'Started']) {
+				await expect(header.getByText(label, { exact: true })).toBeVisible();
+			}
+			await expect(header.getByText(SUCCEEDED_RUN_ID, { exact: true })).toBeVisible();
+			await expectNoHorizontalScroll(page);
+			if (process.env.AXE_PATH && scale === 1 && [1440, 390, 320].includes(width)) {
+				const violations = await page.evaluate(async () => {
+					const result = await Reflect.get(window, 'axe').run('main', {
+						runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+					});
+					return result.violations.map(({ id }: { id: string }) => id);
+				});
+				expect(violations).toEqual([]);
+				await page.screenshot({ path: info.outputPath('run-details.png') });
+			}
+			await summary.press('Space');
+			await expect(header.getByText('Run ID', { exact: true })).toBeHidden();
+
+			if (width === 320 && scale === 1) {
+				const all = stage.getByRole('button', { name: 'All events' });
+				const card = (await stage.getByRole('region', { name: 'Step detail' }).boundingBox())!;
+				const controls = (await stage.getByRole('button', { name: 'Restart' }).boundingBox())!;
+				expect(card.y + card.height).toBeLessThanOrEqual(controls.y);
+				await all.press('Enter');
+				const dialog = page.getByRole('dialog', { name: 'All events' });
+				await expect(dialog).toBeVisible();
+				await expect(dialog.locator('[data-steps]').locator('li').first()).toBeInViewport();
+				const map = dialog.locator('[data-steps]').locator('../..');
+				expect(await map.evaluate((el) => el.scrollTop)).toBe(0);
+				await page.keyboard.press('Escape');
+				await expect(dialog).toHaveCount(0);
+				await expect(all).toBeFocused();
+			}
+			await back.click();
+			await expect(page).toHaveURL(review);
+		});
+	}
+});
+
+test('Run header opens and closes with touch on a direct run link', async ({ page, isMobile }) => {
+	test.skip(!isMobile, 'uses a touch viewport');
+	const run = `/dashboard/runs/${SUCCEEDED_RUN_ID}`;
+	await page.goto(run);
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByRole('button', { name: 'Sign in' }).tap();
+	const header = page.locator('main header').first();
+	await expect(header.getByRole('heading', { name: 'Graph run', exact: true })).toBeVisible();
+	await expect(header.getByText('Passed', { exact: true })).toBeVisible();
+	await expect(header.getByRole('link', { name: 'Jobs', exact: true })).toHaveAttribute(
+		'href',
+		'/dashboard/jobs'
+	);
+	const summary = header.getByText('Run details', { exact: true });
+	await summary.tap();
+	await expect(header.getByText(SUCCEEDED_RUN_ID, { exact: true })).toBeVisible();
+	await summary.tap();
+	await expect(header.getByText(SUCCEEDED_RUN_ID, { exact: true })).toBeHidden();
+	await page.goto('/dashboard/runs/11111111-2222-4333-8444-555555555555');
+	await expect(page.getByRole('heading', { name: 'Graph run not found' })).toBeVisible();
+});
