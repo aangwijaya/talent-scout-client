@@ -40,6 +40,13 @@ async function expectStage(page: Page, name: string, status: string) {
 	await expect
 		.soft(progress(page).locator('[aria-current="step"]'))
 		.toHaveText(new RegExp(name + '\\s*' + status), { timeout: 1000 });
+	// Exactly the stages before this one are done.
+	const names = ['Application', 'Interview link', 'Interview'];
+	const done = progress(page).getByRole('listitem').filter({ hasText: 'Completed' });
+	await expect.soft(done).toHaveText(
+		names.slice(0, names.indexOf(name)).map((before) => new RegExp(`Completed\\s*${before}\\s*$`)),
+		{ timeout: 1000 }
+	);
 }
 
 /** WCAG contrast of `el`'s text on its own background, or of its focus outline on the dark plot. */

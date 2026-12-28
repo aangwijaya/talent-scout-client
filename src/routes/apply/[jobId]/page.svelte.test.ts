@@ -142,6 +142,19 @@ describe('apply page', () => {
 		expect(document.activeElement).toBe(body.querySelector('input[name="email"]'));
 	});
 
+	it('focuses a wrong field, not the older refusal still shown above it', async () => {
+		const body = setup('open', {
+			error: 'You have already applied for this job with this email address.',
+			values: { name: 'Rani Putri', email: 'rani@example.com' }
+		});
+		expect(body.querySelector('[data-form-error]')).not.toBeNull();
+		const formData = new FormData();
+		formData.set('name', 'Rani Putri');
+		formData.set('email', 'nope');
+		await submitForm(formData, vi.fn());
+		expect(document.activeElement).toBe(body.querySelector('input[name="email"]'));
+	});
+
 	it('focuses the first field the server refused', async () => {
 		const body = setup('open', {
 			errors: { cv: 'Your CV must be a PDF file.' },

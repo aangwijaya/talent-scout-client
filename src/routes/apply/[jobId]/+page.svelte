@@ -69,7 +69,11 @@
 	/** The first field with an error, or the message when the whole application was refused. */
 	async function focusError() {
 		await tick();
-		sheet?.querySelector<HTMLElement>('[aria-invalid="true"], [data-form-error]')?.focus();
+		// A refusal from an earlier submit can still be shown above a field that is wrong now.
+		const target =
+			sheet?.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+			sheet?.querySelector<HTMLElement>('[data-form-error]');
+		target?.focus();
 	}
 
 	const submit: SubmitFunction = async ({ formData, cancel }) => {
