@@ -20,7 +20,7 @@ export const RECORDING_NOTES = {
 } as const;
 
 export const FLUENCY_ADVISORY =
-	"Notes how the applicant spoke. It doesn't change the scores and never rejects anyone.";
+	"Advisory only. It doesn't change the scores and never rejects anyone.";
 export const FLUENCY_UNAVAILABLE =
 	"The spoken English check didn't finish for this interview. The scores are unaffected.";
 

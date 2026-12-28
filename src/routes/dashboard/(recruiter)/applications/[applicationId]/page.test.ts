@@ -92,7 +92,7 @@ describe('review page, scored application', () => {
 	it('hides the calculation without an overall score', () => {
 		const none = page({ ...detail, application: { ...detail.application, overall_score: null } });
 		expect(none).not.toContain('How the score is calculated');
-		expect(none).toContain('—');
+		expect(none).toMatch(/Overall score[\s\S]+?>Unavailable<\/p>/);
 	});
 
 	it('offers transcript, scores and insights tabs for narrow screens', () => {

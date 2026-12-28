@@ -12,9 +12,14 @@
 		audio: MessageAudio;
 		/** 1-based position among the applicant's answers, for the control labels. */
 		number: number;
+		ontoggle?: (element: HTMLAudioElement) => void;
+		onplaying?: (playing: boolean) => void;
+		onfinish?: () => void;
+		onfailure?: () => void;
+		ondeleted?: () => void;
 	};
 
-	let { src, audio, number }: Props = $props();
+	let { src, audio, number, ontoggle, onplaying, onfinish, onfailure, ondeleted }: Props = $props();
 
 	// It sits at the top of the dark answer bubble, with a hairline above the words.
 	const STRIP = 'mb-3 border-b border-swiss-card/32 pb-3 leading-normal';
@@ -29,6 +34,11 @@
 	const clock = $derived(`${formatClock(position)} / ${formatClock(total)}`);
 	const spokenLength = $derived(durationWords(total));
 
+	$effect(() => {
+		const mounted = element;
+		return () => mounted?.pause();
+	});
+
 	/** "1 minute 12 seconds" for the play label; empty when the length is unknown. */
 	function durationWords(ms: number): string {
 		const seconds = Math.round(ms / 1000);
@@ -40,6 +50,10 @@
 
 	function toggle() {
 		if (!element) return;
+		if (ontoggle) {
+			ontoggle(element);
+			return;
+		}
 		// A failed load also fires `error`, which explains the failure.
 		if (element.paused) element.play().catch(() => {});
 		else element.pause();
@@ -47,14 +61,22 @@
 
 	/** One recording at a time: starting this one pauses any other on the page. */
 	function onplay() {
-		playing = true;
 		failure = null;
-		for (const other of document.querySelectorAll('audio')) if (other !== element) other.pause();
+		if (!ontoggle) {
+			for (const other of document.querySelectorAll('audio')) if (other !== element) other.pause();
+		}
+	}
+
+	function setPlaying(value: boolean) {
+		playing = value;
+		onplaying?.(value);
 	}
 
 	async function onerror() {
-		playing = false;
+		setPlaying(false);
+		onfailure?.();
 		failure = await recordingFailure(src, fetch);
+		if (failure === 'deleted') ondeleted?.();
 	}
 
 	function seek(event: Event & { currentTarget: HTMLInputElement }) {
@@ -102,10 +124,12 @@
 				{src}
 				preload="none"
 				{onplay}
-				onpause={() => (playing = false)}
+				onplaying={() => setPlaying(true)}
+				onpause={() => setPlaying(false)}
 				onended={() => {
-					playing = false;
+					setPlaying(false);
 					position = 0;
+					onfinish?.();
 				}}
 				ontimeupdate={() => (position = (element?.currentTime ?? 0) * 1000)}
 				{onerror}
