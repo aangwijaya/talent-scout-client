@@ -6,6 +6,8 @@
 	import Play from '@lucide/svelte/icons/play';
 	import SkipBack from '@lucide/svelte/icons/skip-back';
 	import SkipForward from '@lucide/svelte/icons/skip-forward';
+	import { tick } from 'svelte';
+	import { scrollToElement } from '$lib/scroll';
 	import type { RecruiterMessage, Score, Topic } from '$lib/server/api/types';
 	import { formatClock } from '$lib/voice/answer';
 	import AnswerPlayer from './AnswerPlayer.svelte';
@@ -45,6 +47,8 @@
 	);
 
 	let transcript: HTMLElement;
+	let controls = $state<HTMLElement>();
+	let status = $state<HTMLElement>();
 	let request: { id: string; media: HTMLAudioElement } | null = null;
 	let playingId = $state<string | null>(null);
 	let loading = $state(false);
@@ -58,6 +62,9 @@
 		recordings.slice(0, Math.max(0, index)).findLast(({ id }) => !failed.includes(id))
 	);
 	const next = $derived(recordings.slice(index + 1).find(({ id }) => !failed.includes(id)));
+
+	// Leaving pauses the audio, which rejects a pending play(): that is not a failed recording.
+	$effect(() => stop);
 
 	function stop() {
 		const media = request?.media;
@@ -79,6 +86,7 @@
 			if (error instanceof DOMException && error.name === 'NotAllowedError') {
 				stop();
 				blocked = true;
+				void showReason();
 			} else {
 				failedRecording(id);
 			}
@@ -114,8 +122,16 @@
 		else start(id, media);
 	}
 
-	function playing(id: string, value: boolean) {
-		if (request?.id !== id) return;
+	function playing(id: string, value: boolean, media: HTMLAudioElement) {
+		if (request?.id !== id) {
+			// A media key or headset button started it: follow it like one started on the page.
+			if (!value || media.paused) return;
+			stop();
+			request = { id, media };
+			if (id !== selectedId) selectedId = null;
+			finished = false;
+			blocked = false;
+		}
 		playingId = value ? id : null;
 		loading = false;
 		if (value && failed.includes(id)) failed = failed.filter((item) => item !== id);
@@ -134,6 +150,16 @@
 		failed = [...failed, id];
 		skipped = `Couldn't play answer ${numbers.get(id)}.`;
 		advance(id);
+		void showReason();
+	}
+
+	/** On a small phone the decision bar covers the reason; leave a reader further down alone. */
+	async function showReason() {
+		await tick();
+		const box = controls?.getBoundingClientRect();
+		if (status && box && box.bottom > 0 && box.top < window.innerHeight) {
+			scrollToElement(status, { block: 'nearest' });
+		}
 	}
 
 	/** "Spoken · English", "Typed · Chose to type"; the length only when no player shows it. */
@@ -189,7 +215,12 @@
 			Transcript
 		</h2>
 		{#if recordings.length}
-			<div role="group" aria-label="Recorded answers" class="flex flex-wrap items-center gap-2">
+			<div
+				bind:this={controls}
+				role="group"
+				aria-label="Recorded answers"
+				class="flex flex-wrap items-center gap-2"
+			>
 				{#if index !== -1}
 					<button
 						type="button"
@@ -225,7 +256,11 @@
 		{/if}
 	</div>
 	{#if skipped || blocked}
-		<p class="text-body-sm font-semibold text-swiss-ink" role="status">
+		<p
+			bind:this={status}
+			class="scroll-mb-[calc(86px+env(safe-area-inset-bottom))] text-body-sm font-semibold text-swiss-ink"
+			role="status"
+		>
 			{skipped}
 			{#if blocked}Press play to continue listening.{/if}
 		</p>
@@ -277,7 +312,7 @@
 								audio={message.audio}
 								number={numbers.get(message.id) ?? 0}
 								ontoggle={(media) => toggleAnswer(message.id, media)}
-								onplaying={(value) => playing(message.id, value)}
+								onplaying={(value, media) => playing(message.id, value, media)}
 								onfinish={() => request?.id === message.id && advance(message.id)}
 								onfailure={() => failedRecording(message.id)}
 								ondeleted={() => (deleted = [...deleted, message.id])}

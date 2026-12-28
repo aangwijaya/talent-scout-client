@@ -13,7 +13,7 @@
 		/** 1-based position among the applicant's answers, for the control labels. */
 		number: number;
 		ontoggle?: (element: HTMLAudioElement) => void;
-		onplaying?: (playing: boolean) => void;
+		onplaying?: (playing: boolean, element: HTMLAudioElement) => void;
 		onfinish?: () => void;
 		onfailure?: () => void;
 		ondeleted?: () => void;
@@ -62,14 +62,14 @@
 	/** One recording at a time: starting this one pauses any other on the page. */
 	function onplay() {
 		failure = null;
-		if (!ontoggle) {
-			for (const other of document.querySelectorAll('audio')) if (other !== element) other.pause();
-		}
+		// In a sequence, a quick skip may have paused this one again before its event arrives.
+		if (ontoggle && element?.paused) return;
+		for (const other of document.querySelectorAll('audio')) if (other !== element) other.pause();
 	}
 
 	function setPlaying(value: boolean) {
 		playing = value;
-		onplaying?.(value);
+		if (element) onplaying?.(value, element);
 	}
 
 	async function onerror() {

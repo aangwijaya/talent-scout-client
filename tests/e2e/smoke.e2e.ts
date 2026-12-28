@@ -3171,6 +3171,72 @@ test.describe('Recorded answers review', () => {
 			.toBe(true);
 	});
 
+	test('a recording resumed with a media key stays the only one playing', async ({ page }) => {
+		await open(page, SEVEN);
+		const media = page.locator('audio');
+		await expect(media).toHaveCount(7);
+		await media.evaluateAll((all: HTMLAudioElement[]) => all.forEach((m) => (m.loop = true)));
+		const controls = page.getByRole('group', { name: 'Recorded answers' });
+		const active = () =>
+			media.evaluateAll((all: HTMLAudioElement[]) =>
+				all.flatMap((m, i) => (m.paused ? [] : [i + 1])).join()
+			);
+		// A media key or headset button plays the element without going through the page's buttons.
+		const mediaKey = (answer: number) =>
+			media.nth(answer - 1).evaluate((m: HTMLAudioElement) => m.play());
+
+		await controls.getByRole('button', { name: 'Play recorded answers' }).click();
+		await expect.poll(active).toBe('1');
+		await controls.getByRole('button', { name: 'Pause', exact: true }).click();
+		await expect.poll(active).toBe('');
+		await mediaKey(1);
+		await expect(page.locator('[data-playing]')).toHaveCount(1);
+		await controls.getByRole('button', { name: 'Next recording' }).click();
+		await expect(controls.getByText('2 of 7')).toBeVisible();
+		await expect.poll(active).toBe('2');
+
+		await mediaKey(5);
+		await expect.poll(active).toBe('5');
+		await page.getByRole('button', { name: /^Pause answer/ }).click();
+		await expect.poll(active).toBe('');
+		await expect(page.locator('[data-playing]')).toHaveCount(0);
+	});
+
+	test('leaving while a recording loads raises no error', async ({ page }) => {
+		const errors: string[] = [];
+		page.on('pageerror', (error) => errors.push(error.message));
+		await open(page, SEVEN);
+		await page.route(/\/messages\/[^/]+\/audio$/, () => {}); // never answers
+		const requested = page.waitForRequest(/\/messages\/[^/]+\/audio$/);
+		await page.getByRole('button', { name: 'Play recorded answers' }).click();
+		await requested;
+		await page.getByRole('link', { name: 'Graph run', exact: true }).click();
+		await expect(page).toHaveURL(/\/dashboard\/runs\//);
+		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		expect(errors).toEqual([]);
+	});
+
+	test('a small phone shows why a recording was skipped', async ({ page, isMobile }) => {
+		test.skip(isMobile, 'uses an explicit viewport');
+		await page.setViewportSize({ width: 320, height: 568 });
+		await open(page, SEVEN);
+		await page.route((await page.locator('audio').nth(1).getAttribute('src'))!, (route) =>
+			route.fulfill({ status: 500 })
+		);
+		const controls = page.getByRole('group', { name: 'Recorded answers' });
+		await controls.getByRole('button', { name: 'Play recorded answers' }).click();
+		await controls.getByRole('button', { name: 'Next recording' }).click();
+		const reason = page.getByText("Couldn't play answer 2.", { exact: true });
+		await expect(reason).toBeVisible();
+		const dock = page.getByRole('button', { name: 'Shortlist' }).locator('..');
+		await expect
+			.poll(async () => {
+				const [text, bar] = [await reason.boundingBox(), await dock.boundingBox()];
+				return text!.y >= 0 && text!.y + text!.height <= bar!.y;
+			})
+			.toBe(true);
+	});
+
 	test.describe('viewport and keyboard', () => {
 		test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
 		for (const [width, height, scale = 1] of [

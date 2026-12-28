@@ -305,7 +305,7 @@
 				</span>
 				<span>{session.questions}</span>
 				<span>{session.minutes ?? 'Duration unavailable'}</span>
-			{:else}
+			{:else if !invite}
 				<span class="font-normal text-swiss-muted">Session details unavailable</span>
 			{/if}
 			<span>
