@@ -22,6 +22,7 @@ import type {
 	NodeStatus,
 	NodeType,
 	PublicJob,
+	RecruiterMessage,
 	RubricCriterion,
 	Score,
 	SessionStatus,
@@ -69,7 +70,8 @@ export const MOCK_APPLICATION_IDS = {
 	/** Voice session with a fluency assessment and a playable spoken answer. */
 	voice: 'e1a7c3f0-5b2d-4c8e-9f16-3d2a8b7c4e51',
 	/** Voice session whose recording was deleted and whose fluency check did not finish. */
-	voiceDeleted: 'f2b8d4a1-6c3e-4d9f-8a27-4e3b9c8d5f62'
+	voiceDeleted: 'f2b8d4a1-6c3e-4d9f-8a27-4e3b9c8d5f62',
+	voiceSeven: '851ed818-b66b-45f1-8a40-e20d8cf04c24'
 } as const;
 
 const rubric: RubricCriterion[] = [
@@ -129,7 +131,7 @@ export const jobs: Job[] = [
 		status: 'open',
 		spoken_english_required: false,
 		apply_url: `https://talentscout-id.vercel.app/apply/${MOCK_JOB_ID}`,
-		application_count: 8,
+		application_count: 9,
 		created_at: CREATED_AT,
 		updated_at: CREATED_AT
 	},
@@ -260,7 +262,7 @@ function detail(application: ApplicationSummary, parts: DetailParts = {}): Appli
 	return {
 		application,
 		job: { id: MOCK_JOB_ID, title: 'Senior Frontend Engineer', rubric },
-		cv_text: MOCK_CV_TEXT,
+		cv_text: MOCK_CV_TEXT.replace('Rani Putri', application.name),
 		decision: null,
 		session: null,
 		graph_run: null,
@@ -308,23 +310,35 @@ const finishedRun = (id: string, authenticity: Authenticity) => ({
 	authenticity
 });
 
+const voiceAuthenticity: Authenticity = {
+	...likelyAuthenticity,
+	reasons: ['Answer 1 reads like a prepared summary rather than a reply to the question.']
+};
+
+function spokenAnswer(
+	message: (typeof mockMessages)[number],
+	status: MessageAudio['status']
+): RecruiterMessage {
+	return {
+		...message,
+		entry: {
+			pasted_chars: 0,
+			typed_chars: 0,
+			duration_ms: 44_000,
+			mode: 'spoken',
+			start_latency_ms: 900,
+			speaking_ms: 42_000,
+			rerecord_count: 0
+		},
+		audio: { duration_ms: 42_000, language: 'en', status }
+	};
+}
+
 /** A voice session (server#99): the first answer spoken, the second typed by choice. */
 const voiceMessages = (recording: MessageAudio['status']) =>
 	mockMessages.map((message) => {
 		if (message.id === firstAnswer.id) {
-			return {
-				...message,
-				entry: {
-					pasted_chars: 0,
-					typed_chars: 0,
-					duration_ms: 44_000,
-					mode: 'spoken' as const,
-					start_latency_ms: 900,
-					speaking_ms: 42_000,
-					rerecord_count: 0
-				},
-				audio: { duration_ms: 42_000, language: 'en', status: recording }
-			};
+			return spokenAnswer(message, recording);
 		}
 		if (message.id === secondAnswer.id) {
 			const entry = { ...ENTRIES[secondAnswer.id], mode: 'typed' as const };
@@ -336,6 +350,71 @@ const voiceMessages = (recording: MessageAudio['status']) =>
 		}
 		return { ...message, entry: null, audio: null };
 	});
+
+const additionalVoiceTurns = [
+	[
+		'How did you measure the impact?',
+		'We compared checkout completion rates before and after the rollout.'
+	],
+	[
+		'What did you test before releasing it?',
+		'We exercised slow connections and checked that a retry would not duplicate an order.'
+	],
+	[
+		'How did you handle accessibility?',
+		'I walked through the form with a keyboard and fixed where focus landed after errors.'
+	],
+	[
+		'How did you share the rollout plan?',
+		'I wrote a short checklist and paired with the engineer who was on call.'
+	],
+	[
+		'What would you change next time?',
+		'I would agree on the rollback threshold with the team before starting the migration.'
+	]
+].map(([question, answer], index): [RecruiterMessage, RecruiterMessage] => {
+	const base = { topic_id: topics[0].id, entry: null, audio: null };
+	const id = (offset: number) =>
+		`af43c9af-0718-4ba7-a446-${String(index * 2 + offset).padStart(12, '0')}`;
+	const minute = 33 + index;
+	return [
+		{
+			...base,
+			id: id(1),
+			role: 'assistant',
+			kind: 'question',
+			content: question,
+			created_at: `2026-11-04T06:${minute}:00Z`
+		},
+		{
+			...base,
+			id: id(2),
+			role: 'applicant',
+			kind: secondAnswer.kind,
+			content: answer,
+			created_at: `2026-11-04T06:${minute}:44Z`
+		}
+	];
+});
+
+const sevenVoiceAnswers = [...withEntry(mockMessages), ...additionalVoiceTurns.flat()].map(
+	(message, index) => {
+		if (message.role === 'applicant') return spokenAnswer(message, 'available');
+		return index === 0
+			? { ...message, content: message.content.replace('Hi Rani,', 'Hi Nina,') }
+			: message;
+	}
+);
+
+const mixedVoiceAnswers = [
+	...voiceMessages('available'),
+	...additionalVoiceTurns
+		.slice(0, 2)
+		.flatMap(([question, answer], index) => [
+			question,
+			spokenAnswer(answer, index === 0 ? 'deleted' : 'not_stored')
+		])
+];
 
 const fluency: Fluency = {
 	words_per_minute: 132.4,
@@ -396,16 +475,24 @@ export const applications: ApplicationDetail[] = [
 		graph_run: { id: MOCK_PLANNER_FAILED_RUN_ID, status: 'failed', cost_usd: 0.0008 }
 	}),
 	detail(summary(MOCK_APPLICATION_IDS.voice, 'Lina Kusuma', 'review', 'completed', 3.4), {
-		...finishedRun(MOCK_RUN_ID, likelyAuthenticity),
-		messages: voiceMessages('available'),
+		...finishedRun(MOCK_RUN_ID, voiceAuthenticity),
+		messages: mixedVoiceAnswers,
+		session: { ...endedSession('completed'), question_count: 4 },
 		scores: [...validScores, systemDesignValid],
-		fluency
+		fluency: { ...fluency, spoken_answers: 3 }
 	}),
 	detail(summary(MOCK_APPLICATION_IDS.voiceDeleted, 'Eko Wibowo', 'review', 'completed', 3.4), {
-		...finishedRun(MOCK_RUN_ID, likelyAuthenticity),
+		...finishedRun(MOCK_RUN_ID, voiceAuthenticity),
 		messages: voiceMessages('deleted'),
 		scores: [...validScores, systemDesignValid],
 		fluency: null
+	}),
+	detail(summary(MOCK_APPLICATION_IDS.voiceSeven, 'Nina Park', 'review', 'completed', 3.4), {
+		...finishedRun(MOCK_RUN_ID, voiceAuthenticity),
+		messages: sevenVoiceAnswers,
+		session: { ...endedSession('completed'), question_count: 7 },
+		scores: [...validScores, systemDesignValid],
+		fluency: { ...fluency, spoken_answers: 7, typed_answers: 0 }
 	})
 ];
 

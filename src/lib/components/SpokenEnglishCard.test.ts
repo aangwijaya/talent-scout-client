@@ -15,8 +15,7 @@ const fluency: Fluency = {
 	assessed_at: '2026-11-28T10:20:00Z'
 };
 
-const ADVISORY =
-	"Notes how the applicant spoke. It doesn't change the scores and never rejects anyone.";
+const ADVISORY = "Advisory only. It doesn't change the scores and never rejects anyone.";
 
 const card = (props: { fluency: Fluency | null }) => render(SpokenEnglishCard, { props }).body;
 
@@ -46,6 +45,7 @@ describe('SpokenEnglishCard', () => {
 			"The spoken English check didn't finish for this interview. The scores are unaffected."
 		);
 		expect(body).not.toContain('wpm');
+		expect(body).toContain(ADVISORY);
 	});
 
 	it('is open, without a colour that suggests a warning or a score', () => {

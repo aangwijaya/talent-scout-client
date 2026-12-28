@@ -86,6 +86,9 @@ describe('SampleReplay', () => {
 		setup();
 		expect(text()).toContain('Sample replay');
 		expect(text()).toContain('Paused');
+		expect(text()).toContain('Step 07');
+		expect(text()).toContain('The quote didn’t match. Watch the retry.');
+		expect(button('Play retry')).toBeDefined();
 		expect(text()).toContain('Event 10 / 15');
 		expect(document.querySelector('del')?.textContent).toBe('40 million records');
 		expect(document.querySelector('mark')?.textContent).toBe('40 million rows');
@@ -110,7 +113,7 @@ describe('SampleReplay', () => {
 		flushSync();
 		expect(text()).toContain('Event 15 / 15');
 		expect(button('Next event').disabled).toBe(true);
-		expect(button('Play')).toBeDefined();
+		expect(button('Replay')).toBeDefined();
 		await press('Restart');
 		expect(text()).toContain('Event 1 / 15');
 		expect(button('Previous event').disabled).toBe(true);
@@ -118,11 +121,11 @@ describe('SampleReplay', () => {
 
 	it('pauses when the tab is hidden', async () => {
 		setup();
-		await press('Play');
+		await press('Play retry');
 		vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
 		document.dispatchEvent(new Event('visibilitychange'));
 		flushSync();
-		expect(button('Play')).toBeDefined();
+		expect(button('Play retry')).toBeDefined();
 		vi.advanceTimersByTime(4200 * 3);
 		flushSync();
 		expect(text()).toContain('Event 10 / 15');
@@ -146,7 +149,7 @@ describe('SampleReplay', () => {
 		expect(text()).toContain('This sample starts with a slow report page.');
 		button('Next event').click();
 		flushSync();
-		expect(text()).toContain('Current step');
+		expect(text()).toContain('Step 06');
 	});
 
 	it('"All events" lists every event; choosing one goes there, closes and returns focus', async () => {
@@ -155,6 +158,8 @@ describe('SampleReplay', () => {
 		await press('All events');
 		const dialog = document.querySelector('dialog')!;
 		expect(dialog.open).toBe(true);
+		expect(document.activeElement).toBe(button('Close'));
+		await press('History');
 		const rows = [...dialog.querySelectorAll<HTMLButtonElement>('ol[data-events] button')];
 		expect(rows).toHaveLength(15);
 		expect(rows[9].getAttribute('aria-current')).toBe('step');
@@ -164,6 +169,19 @@ describe('SampleReplay', () => {
 		expect(document.querySelector('dialog')).toBeNull();
 		expect(text()).toContain('Event 3 / 15');
 		expect(document.activeElement).toBe(button('All events'));
+	});
+
+	it.each([
+		[6, 'guard>interviewer'],
+		[11, 'evidence_check>scorer']
+	] as const)('highlights only the return path at event %i', async (at, edge) => {
+		setup();
+		slider().value = String(at);
+		slider().dispatchEvent(new Event('input', { bubbles: true }));
+		await press('All events');
+		const paths = document.querySelectorAll('[data-active-edge]');
+		expect(paths).toHaveLength(1);
+		expect(paths[0].getAttribute('data-active-edge')).toBe(edge);
 	});
 
 	describe('on phones', () => {

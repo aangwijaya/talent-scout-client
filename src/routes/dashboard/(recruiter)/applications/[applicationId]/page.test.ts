@@ -50,6 +50,21 @@ describe('review page, scored application', () => {
 		expect(body).not.toContain('Get invite link');
 	});
 
+	it('says which header facts are missing instead of guessing them', () => {
+		const facts = (part: Partial<ApplicationDetail>, form: Record<string, unknown> | null = null) =>
+			page({ ...detail, ...part }, form)
+				.replace(/<!--.*?-->|<[^>]+>/g, ' ')
+				.replace(/\s+/g, ' ');
+		expect(facts({ session: { ...detail.session!, ended_at: null } })).toMatch(
+			/2 questions Duration unavailable Cost \$/
+		);
+		expect(facts({ graph_run: null })).toMatch(/15 min Cost Unavailable/);
+		expect(facts({ session: null })).toMatch(/Session details unavailable Cost \$/);
+		// A new invite starts a new session: the old facts go away, but nothing is missing.
+		const invite = { session_id: 's', expires_at: '2026-11-18T06:00:00Z', invite_url: null };
+		expect(facts({}, { invite })).not.toMatch(/unavailable Cost|Session Completed/);
+	});
+
 	it('leaves out the prototype-only parts', () => {
 		expect(body).not.toMatch(/Sample data|Applicant view|Replay|Synthetic|Speed/);
 	});
@@ -92,7 +107,7 @@ describe('review page, scored application', () => {
 	it('hides the calculation without an overall score', () => {
 		const none = page({ ...detail, application: { ...detail.application, overall_score: null } });
 		expect(none).not.toContain('How the score is calculated');
-		expect(none).toContain('—');
+		expect(none).toMatch(/Overall score[\s\S]+?>Unavailable<\/p>/);
 	});
 
 	it('offers transcript, scores and insights tabs for narrow screens', () => {

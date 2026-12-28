@@ -1,8 +1,8 @@
 // What the graph, the controls and the event list draw. A real run and the landing sample both
 // become these, so the drawing itself holds no data.
-import type { RunEvent } from '$lib/events';
+import type { EdgeLabel, RunEvent } from '$lib/events';
 import type { NodeId } from '$lib/server/api/types';
-import type { NodeVisual, RunState } from '$lib/stores/graph';
+import { edgeId, type NodeVisual, type RunState } from '$lib/stores/graph';
 import { RUN_ORDER, eventLines } from './graph-copy';
 import { relativeTime, statusLabel } from './graph-layout';
 import { formatCost } from './review';
@@ -16,6 +16,7 @@ export type GraphStep = {
 };
 export type GraphLine = { id: string; state: 'idle' | 'taken' | 'latest'; retry: boolean };
 export type Moment = {
+	edge?: { from: NodeId; to: NodeId; label?: EdgeLabel };
 	step: NodeId;
 	title: string;
 	/** The step's state at this event, when it differs from the step's own status. */
@@ -26,6 +27,23 @@ export type Moment = {
 	/** The end of a failed run: the position of the last event before the skipped steps. */
 	failedAt?: number;
 };
+
+/** A repeated path may carry more than one verdict in the same run. */
+export function momentEdges(moments: readonly Moment[]) {
+	const paths = new Map<string, { id: string; from: NodeId; to: NodeId; labels: EdgeLabel[] }>();
+	for (const { edge } of moments) {
+		if (!edge) continue;
+		const { from, to, label } = edge;
+		const id = edgeId(from, to);
+		let path = paths.get(id);
+		if (!path) {
+			path = { id, from, to, labels: [] };
+			paths.set(id, path);
+		}
+		if (label && !path.labels.includes(label)) path.labels.push(label);
+	}
+	return [...paths.values()];
+}
 
 /** Steps are numbered by their place in this run, so an older run has no gaps. */
 export const stepNumber = (steps: readonly GraphStep[], id: NodeId) =>
@@ -68,6 +86,7 @@ export function runMoments(events: readonly RunEvent[], startedAt: string | null
 		const { sentence, detail, raw } = lines[i];
 		return {
 			step,
+			edge: event.event === 'edge.traversed' ? event.data : undefined,
 			title: sentence,
 			detail,
 			raw,

@@ -6,11 +6,12 @@
 		name: string;
 		label: string;
 		error?: string;
+		warningId?: string;
 		/** Called with the chosen, dropped or removed (`null`) file. */
 		onchange: (file: File | null) => void;
 	};
 
-	let { name, label, error, onchange }: Props = $props();
+	let { name, label, error, warningId, onchange }: Props = $props();
 
 	const COPY = {
 		drop: 'Drop your CV here or',
@@ -35,7 +36,7 @@
 	let dragging = $state(false);
 
 	const describedBy = $derived(
-		[ids.hint, file && ids.file, error && ids.error].filter(Boolean).join(' ')
+		[ids.hint, warningId, file && ids.file, error && ids.error].filter(Boolean).join(' ')
 	);
 
 	function formatSize(bytes: number): string {

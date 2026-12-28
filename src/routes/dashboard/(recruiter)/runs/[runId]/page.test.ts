@@ -15,8 +15,9 @@ const { default: Page } = await import('./+page.svelte');
 function page(runId: string, from: string | null = null): string {
 	const run = graphRunSnapshot(runId);
 	if (!run) throw new Error(runId);
-	return render(Page, { props: { data: { run, stream: null, from }, params: { runId } } as never })
-		.body;
+	return render(Page, {
+		props: { data: { run, stream: null, from, applicantName: null }, params: { runId } } as never
+	}).body;
 }
 
 /** The opening tag of the Live toggle. */
@@ -61,13 +62,9 @@ describe('graph run page', () => {
 		expect(body).not.toMatch(/w-screen|50vw|-mt-\d|mb-\[-/);
 	});
 
-	it('shows the header status and totals as skeletons while the events load', () => {
-		const body = page(MOCK_RUN_ID);
-		const header = body.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
-		for (const text of ['Running', 'Succeeded', 'Failed', '$0', '0 in']) {
-			expect(header, text).not.toContain(text);
-		}
-		expect(header).toMatch(/aria-hidden="true"[^>]*motion-safe:animate-pulse/);
+	it('uses the snapshot for status while the events load', () => {
+		expect(page(MOCK_RUN_ID)).toContain('Passed');
+		expect(page(MOCK_RUNNING_RUN_ID)).toContain('Running');
 	});
 
 	it('numbers the Live status from received events only, not the snapshot', () => {
@@ -78,9 +75,11 @@ describe('graph run page', () => {
 		expect(status).not.toContain(`#${run?.last_seq}`);
 	});
 
-	it('shows the short run id and session id in mono', () => {
+	it('shows the full run id in a closed disclosure and a generic heading', () => {
 		const body = page(MOCK_RUN_ID);
-		expect(body).toContain(MOCK_RUN_ID.slice(0, 8));
+		expect(body).toMatch(/<button[^>]*aria-expanded="false"[^>]*>\s*Run details/);
+		expect(body).toMatch(/<dl[^>]*id="run-details"[^>]*class="[^"]*\bhidden\b/);
+		expect(body).toContain(MOCK_RUN_ID);
 		expect(body).toMatch(/<h1[^>]*>\s*Graph run\s*<\/h1>/);
 	});
 

@@ -2,14 +2,26 @@ import { PLAIN_NAMES } from '$lib/components/graph-copy';
 import { formatCount } from '$lib/components/graph-layout';
 import { formatCost } from '$lib/components/review';
 import type { RunEvent } from '$lib/events';
-import type { RunState } from '$lib/stores/graph';
+import type { GraphRun } from '$lib/server/api/types';
 
-/** The header band's status and totals, all from one state so they follow the replay position together. */
-export function runHeader(state: RunState) {
+/** Start with the REST totals, then count only work after that snapshot. */
+export function runHeader(snapshot: GraphRun, events: readonly RunEvent[]) {
+	let { status, cost_usd: cost, total_tokens_in: input, total_tokens_out: output } = snapshot;
+	for (const event of events) {
+		if (event.event === 'run.completed') {
+			({ status, cost_usd: cost, total_tokens_in: input, total_tokens_out: output } = event.data);
+		} else if (event.event === 'run.failed') {
+			status = 'failed';
+		} else if (event.seq > snapshot.last_seq && event.event === 'node.completed') {
+			cost += event.data.cost_usd;
+			input += event.data.tokens_in;
+			output += event.data.tokens_out;
+		}
+	}
 	return {
-		status: state.status,
-		cost: formatCost(state.costUsd),
-		tokens: `${formatCount(state.tokensIn)} in · ${formatCount(state.tokensOut)} out`
+		status,
+		cost: formatCost(cost),
+		tokens: `${formatCount(input)} in · ${formatCount(output)} out`
 	};
 }
 

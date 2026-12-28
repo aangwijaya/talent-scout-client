@@ -4,6 +4,7 @@
 	import Mic from '@lucide/svelte/icons/mic';
 	import { tick } from 'svelte';
 	import ApplyShell from '$lib/components/ApplyShell.svelte';
+	import ApplyShellClip from '$lib/components/ApplyShellClip.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import CvDropzone from '$lib/components/CvDropzone.svelte';
 	import InlineError from '$lib/components/InlineError.svelte';
@@ -68,7 +69,11 @@
 	/** The first field with an error, or the message when the whole application was refused. */
 	async function focusError() {
 		await tick();
-		sheet?.querySelector<HTMLElement>('[aria-invalid="true"], [data-form-error]')?.focus();
+		// A refusal from an earlier submit can still be shown above a field that is wrong now.
+		const target =
+			sheet?.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+			sheet?.querySelector<HTMLElement>('[data-form-error]');
+		target?.focus();
 	}
 
 	const submit: SubmitFunction = async ({ formData, cancel }) => {
@@ -98,7 +103,7 @@
 	path="/apply/{data.job.id}"
 />
 
-<ApplyShell>
+<ApplyShell stage={success ? 'received' : open ? 'form' : undefined}>
 	<div class="apply-columns">
 		{#if success}
 			<div class="min-w-0">
@@ -113,7 +118,8 @@
 				<p class="apply-lead mt-[18px] lg:mt-[22px]">{data.job.title}</p>
 			</div>
 			<div class="apply-stack relative min-w-0">
-				<div class="apply-sheet">
+				<div class="apply-sheet apply-sheet--clipped">
+					<ApplyShellClip />
 					<h2 class="text-[24px] leading-[1.08] font-extrabold tracking-[-0.04em] lg:text-[27px]">
 						{COPY.stepsLabel}
 					</h2>
@@ -163,10 +169,11 @@
 				bind:this={sheet}
 				class="apply-stack relative min-w-0 scroll-mt-6 lg:top-6 [@media(width>=64rem)_and_(height>=48rem)]:sticky"
 			>
-				<div class="apply-sheet">
+				<div class={['apply-sheet', open && 'apply-sheet--clipped']}>
 					{#if !open}
 						<Notice variant="neutral">{COPY.closed}</Notice>
 					{:else}
+						<ApplyShellClip />
 						<form
 							method="POST"
 							enctype="multipart/form-data"
@@ -176,9 +183,6 @@
 						>
 							<h2 class="apply-subhead">{COPY.formHeading}</h2>
 
-							{#if data.demo}
-								<Notice variant="info">{COPY.demo}</Notice>
-							{/if}
 							{#if apiError}
 								<div data-form-error tabindex="-1" class="scroll-mt-6">
 									<InlineError message={apiError} />
@@ -206,7 +210,18 @@
 								value={values.email}
 								error={errors.email}
 							/>
-							<CvDropzone name="cv" label={COPY.cv} error={errors.cv} onchange={onCvChange} />
+							<div class="flex flex-col gap-2">
+								{#if data.demo}
+									<div id="cv-demo-warning"><Notice variant="info">{COPY.demo}</Notice></div>
+								{/if}
+								<CvDropzone
+									name="cv"
+									label={COPY.cv}
+									error={errors.cv}
+									onchange={onCvChange}
+									warningId={data.demo ? 'cv-demo-warning' : undefined}
+								/>
+							</div>
 
 							<Button type="submit" variant="primary" class="mt-[22px] w-full" loading={submitting}>
 								{#if submitting}

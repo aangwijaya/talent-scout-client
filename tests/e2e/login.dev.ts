@@ -18,3 +18,10 @@ for (const valid of [false, true]) {
 		else await expect(page.getByRole('alert')).toHaveText('That password is not correct.');
 	});
 }
+
+test('demo homepage without a job offers only interview review', async ({ page }) => {
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'Review an interview' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Try an interview' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Start application' })).toHaveCount(0);
+});

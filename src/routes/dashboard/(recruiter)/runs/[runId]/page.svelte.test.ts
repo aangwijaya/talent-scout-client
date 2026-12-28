@@ -1,4 +1,4 @@
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubDialog } from '$lib/components/dialog-stub';
 import { MOCK_PLANNER_FAILED_RUN_ID, MOCK_RUN_ID, mockRunEvents } from '$lib/mock';
@@ -41,13 +41,22 @@ afterEach(() => {
 });
 
 /** A complete mock run, opened while it is still running, so its events arrive gradually. */
-function openRunning(runId = MOCK_RUN_ID) {
+function openRunning(runId = MOCK_RUN_ID, atStart = false) {
 	const snapshot = graphRunSnapshot(runId);
 	if (!snapshot) expect.unreachable('the run fixture');
 	instance = mount(Page, {
 		target: document.body,
 		props: {
-			data: { run: { ...snapshot, status: 'running' }, stream: null, from: null },
+			data: {
+				run: {
+					...snapshot,
+					status: 'running',
+					...(atStart && { last_seq: 0, cost_usd: 0, total_tokens_in: 0, total_tokens_out: 0 })
+				},
+				stream: null,
+				from: null,
+				applicantName: null
+			},
 			params: { runId }
 		} as never
 	});
@@ -63,6 +72,42 @@ const button = (name: string) =>
 	[...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
 
 describe('graph run page in the DOM', () => {
+	it('pauses at the newest event while a run is still running', () => {
+		openRunning();
+		vi.advanceTimersByTime(4000);
+		flushSync();
+		radio('Replay').click();
+		flushSync();
+		const stage = document.querySelector('[data-stage]')!;
+		expect(stage.textContent).toContain('Paused');
+		expect(stage.textContent).not.toMatch(/Finished|Play retry/);
+		expect(stage.contains(button('Play'))).toBe(true);
+		expect(stage.textContent).not.toContain('Replay');
+	});
+
+	it('focuses Show all for an empty step and moves focus to the full history', async () => {
+		openRunning();
+		vi.advanceTimersByTime(4000);
+		flushSync();
+		button('All events').click();
+		flushSync();
+		const dialog = document.querySelector('dialog')!;
+		dialog
+			.querySelector<HTMLButtonElement>(
+				'[data-step-grid] button:last-child[title^="Your decision"]'
+			)!
+			.click();
+		await tick();
+		expect(dialog.textContent).toContain('This step has no events yet');
+		const showAll = dialog.querySelector<HTMLButtonElement>('h3 + button')!;
+		expect(document.activeElement).toBe(showAll);
+		showAll.click();
+		await tick();
+		expect(document.activeElement).toBe(dialog.querySelector('h3'));
+		expect(dialog.querySelector('h3')?.textContent?.trim()).toBe('Event history');
+		expect(dialog.querySelectorAll('[data-events] button').length).toBeGreaterThan(0);
+	});
+
 	it('switches to Replay at the last event when a live run ends, and makes Replay the tab stop', () => {
 		openRunning();
 		expect(radio('Live').getAttribute('aria-checked')).toBe('true');
@@ -79,12 +124,41 @@ describe('graph run page in the DOM', () => {
 		expect(slider?.value).toBe(String(total));
 	});
 
-	it('shows the start time in mono in the meta line', () => {
-		openRunning();
+	it('shows complete totals during stream catch-up and keeps updating in Replay', () => {
+		openRunning(MOCK_RUN_ID, true);
+		const snapshot = graphRunSnapshot(MOCK_RUN_ID)!;
+		const toggle = document.querySelector<HTMLButtonElement>('[aria-controls="run-details"]')!;
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		toggle.click();
+		flushSync();
+		expect(toggle.getAttribute('aria-expanded')).toBe('true');
+		const details = document.getElementById('run-details')!;
+		const fact = (label: string) =>
+			[...details.querySelectorAll('dt')]
+				.find((dt) => dt.textContent === label)
+				?.nextElementSibling?.textContent?.trim();
+		expect(fact('Run ID')).toBe(snapshot.id);
+		expect(fact('Session')).toBe(snapshot.session_id);
+		expect(fact('Tokens')).toBe('0 in · 0 out');
+		expect(fact('Cost')).toBe('$0.0000');
+
+		vi.advanceTimersByTime(4000);
+		flushSync();
+		radio('Replay').click();
+		flushSync();
+		document.querySelector<HTMLButtonElement>('[aria-label="Previous event"]')!.click();
+		const before = fact('Tokens');
 		vi.advanceTimersByTime(10 * 60_000);
 		flushSync();
-		const mono = [...document.querySelectorAll('header .font-mono')].map((s) => s.textContent);
-		expect(mono).toContainEqual(expect.stringMatching(/\d{4}, \d{2}:\d{2} UTC$/));
+
+		const completed = mockRunEvents[MOCK_RUN_ID].at(-1);
+		if (completed?.event !== 'run.completed') throw new Error('Expected a completed fixture');
+		expect(fact('Tokens')).not.toBe(before);
+		expect(fact('Tokens')).toBe(
+			`${completed.data.total_tokens_in.toLocaleString('en-US')} in · ${completed.data.total_tokens_out.toLocaleString('en-US')} out`
+		);
+		expect(fact('Cost')).toBe(`$${completed.data.cost_usd.toFixed(4)}`);
+		expect(fact('Started')).toMatch(/\d{4}, \d{2}:\d{2} UTC$/);
 	});
 
 	it('picking an event of a live run leaves Live and holds the replay there', () => {
@@ -95,6 +169,9 @@ describe('graph run page in the DOM', () => {
 		expect(document.querySelector('[aria-label="Replay position"]')).toBeNull();
 
 		button('All events').click();
+		flushSync();
+		expect(document.body.textContent).not.toMatch(/Play retry|Watch the retry|Event 10 \/ 15/);
+		button('History').click();
 		flushSync();
 		document.querySelectorAll<HTMLButtonElement>('ol[data-events] button')[1].click();
 		flushSync();
@@ -111,6 +188,9 @@ describe('graph run page in the DOM', () => {
 		vi.advanceTimersByTime(10 * 60_000);
 		flushSync();
 		button('All events').click();
+		flushSync();
+		expect(document.body.textContent).not.toMatch(/Play retry|Watch the retry|Event 10 \/ 15/);
+		button('History').click();
 		flushSync();
 		const times = [...document.querySelectorAll('ol[data-events] button')].map(
 			(row) => row.lastElementChild?.textContent
@@ -146,6 +226,8 @@ describe('graph run page in the DOM', () => {
 			expect(text).not.toContain(sample);
 		button('Restart').click();
 		flushSync();
+		expect(document.querySelector('[data-stage]')?.textContent).not.toContain('Play retry');
+		expect(button('Play')).toBeDefined();
 		expect(document.body.textContent).toMatch(/Event\s+1 \/ 50/);
 	});
 
@@ -161,6 +243,7 @@ describe('graph run page in the DOM', () => {
 			);
 		const next = document.querySelector<HTMLButtonElement>('[aria-label="Next event"]')!;
 		expect(next.disabled).toBe(true);
+		expect(document.querySelector('[data-stage]')?.textContent).not.toContain('Finished');
 		expect(detail()).toContain('Check plan');
 		expect(detail()).toContain('Failed');
 		if (!small) expect(current()).toEqual(['plan_check']);

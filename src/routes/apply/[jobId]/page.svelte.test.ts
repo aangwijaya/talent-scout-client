@@ -120,16 +120,15 @@ describe('apply page', () => {
 		expect(goTo(setup('open', { message: 'Thanks!' }))).toBeNull();
 	});
 
-	it('keeps the public demo warning above the fields', () => {
+	it('places the public demo warning next to the CV field and associates it with the input', () => {
 		const form = setup().querySelector('form')!;
-		const warning = form.querySelector('[role="status"]')!;
+		const cv = form.querySelector('input[name="cv"]')!;
+		const warning = form.querySelector('#cv-demo-warning')!;
 		expect(warning.textContent?.trim()).toBe(
 			'This is a public demo: anyone can read what you submit. Use a sample CV, not your real one.'
 		);
-		expect(
-			warning.compareDocumentPosition(form.querySelector('input')!) &
-				Node.DOCUMENT_POSITION_FOLLOWING
-		).toBeTruthy();
+		expect(warning.nextElementSibling?.contains(cv)).toBe(true);
+		expect(cv.getAttribute('aria-describedby')?.split(' ')).toContain(warning.id);
 	});
 
 	it('focuses the first invalid field and cancels the request', async () => {
@@ -140,6 +139,19 @@ describe('apply page', () => {
 		formData.set('email', 'nope');
 		await submitForm(formData, cancel);
 		expect(cancel).toHaveBeenCalledOnce();
+		expect(document.activeElement).toBe(body.querySelector('input[name="email"]'));
+	});
+
+	it('focuses a wrong field, not the older refusal still shown above it', async () => {
+		const body = setup('open', {
+			error: 'You have already applied for this job with this email address.',
+			values: { name: 'Rani Putri', email: 'rani@example.com' }
+		});
+		expect(body.querySelector('[data-form-error]')).not.toBeNull();
+		const formData = new FormData();
+		formData.set('name', 'Rani Putri');
+		formData.set('email', 'nope');
+		await submitForm(formData, vi.fn());
 		expect(document.activeElement).toBe(body.querySelector('input[name="email"]'));
 	});
 

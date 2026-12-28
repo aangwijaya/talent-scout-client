@@ -7,6 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
+	import { untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import CopyButton from '$lib/components/CopyButton.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -18,7 +19,7 @@
 	import { formatJobDate, sessionLabel } from '$lib/components/format';
 	import Markdown from '$lib/markdown/Markdown.svelte';
 	import type { ApplicationStatus } from '$lib/server/api/types';
-	import { sortApplications, type SortOrder } from './applicants';
+	import { sortApplications, STATUSES, type SortOrder } from './applicants';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -58,31 +59,55 @@
 	});
 
 	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-	const readyCount = $derived(data.counts.find((c) => c.status === 'review')?.count ?? 0);
-	const meta = $derived(
-		`${plural(data.total, 'applicant', 'applicants')} · ${readyCount} ready to review`
+	const readyCount = $derived(
+		data.counts && (data.counts.find((c) => c.status === 'review')?.count ?? 0)
 	);
 
 	const allHref = $derived(resolve('/dashboard/(recruiter)/jobs/[jobId]', { jobId: data.job.id }));
 	const filters = $derived([
 		{ value: 'all', label: COPY.all, count: data.total },
-		...(data.status && !data.counts.some((c) => c.status === data.status)
+		...(data.counts && data.status && !data.counts.some((c) => c.status === data.status)
 			? [{ value: data.status, label: labels[data.status], count: 0 }]
 			: []),
-		...data.counts.map(({ status, count }) => ({ value: status, label: labels[status], count }))
+		...(data.counts?.map(({ status, count }) => ({
+			value: status,
+			label: labels[status],
+			count
+		})) ?? STATUSES.map((status) => ({ value: status, label: labels[status] })))
 	]);
-	function filter(value: string) {
-		const href = value === 'all' ? allHref : `${allHref}?status=${value}`;
-		// Kit 3: `reset: false` keeps focus on the segment and the scroll position.
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- built from resolve() above
-		void goto(href, { reset: false });
+	let order = $state<SortOrder>(
+		untrack(() => (page.url.searchParams.get('sort') === 'applied' ? 'applied' : 'score'))
+	);
+	function queueSearch(status: string) {
+		const query = [
+			status === 'all' ? '' : `status=${encodeURIComponent(status)}`,
+			order === 'applied' ? 'sort=applied' : ''
+		]
+			.filter(Boolean)
+			.join('&');
+		return query ? `?${query}` : '';
 	}
 
-	let order = $state<SortOrder>('score');
+	function filter(value: string) {
+		// Kit 3: `reset: false` keeps focus on the segment and the scroll position.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolved above
+		void goto(`${allHref}${queueSearch(value)}`, { reset: false });
+	}
+
+	function sort(value: SortOrder) {
+		if (value === order) return;
+		order = value;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolved above
+		void goto(`${allHref}${queueSearch(data.status ?? 'all')}`, { replace: true, reset: false });
+	}
+
 	const rows = $derived(sortApplications(data.applications, order));
 
 	// A filter change re-runs this page's load; show the skeleton in place of the rows meanwhile.
-	const loading = $derived(navigating.to?.route.id === page.route.id);
+	const loading = $derived(
+		navigating.to?.route.id === page.route.id &&
+			navigating.to?.url.searchParams.get('status') !== page.url.searchParams.get('status')
+	);
 
 	const applicationHref = (applicationId: string) =>
 		resolve('/dashboard/(recruiter)/applications/[applicationId]', { applicationId });
@@ -101,7 +126,7 @@
 			description={COPY.noMatchDescription}
 		>
 			{#snippet action()}
-				<Button variant="secondary" href={allHref}>{COPY.showAll}</Button>
+				<Button variant="secondary" href="{allHref}{queueSearch('all')}">{COPY.showAll}</Button>
 			{/snippet}
 		</EmptyState>
 	{:else}
@@ -137,7 +162,20 @@
 			<div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-swiss-muted">
 				<StatusBadge status={data.job.status} />
 				{#if data.job.spoken_english_required}<SpokenEnglishChip />{/if}
-				<span>{meta}</span>
+				<span class="inline-flex flex-wrap items-center gap-x-2">
+					<span
+						>{plural(data.total, 'applicant', 'applicants')}{readyCount === null ? '' : ' ·'}</span
+					>
+					{#if readyCount}
+						<a
+							href="{allHref}{queueSearch('review')}"
+							class="inline-flex min-h-11 items-center font-bold text-swiss-brand underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-swiss-focus"
+							>{readyCount} ready to review</a
+						>
+					{:else if readyCount === 0}
+						<span>0 ready to review</span>
+					{/if}
+				</span>
 			</div>
 		</div>
 		<div class="flex shrink-0 flex-wrap items-center gap-2 sm:gap-3 lg:mt-1.5">
@@ -196,33 +234,20 @@
 {#if data.total > 0}
 	<SegmentedControl
 		mode="radio"
-		underline
+		tickets="calm"
 		label={COPY.filterLabel}
 		options={filters}
 		value={data.status ?? 'all'}
 		onchange={filter}
-		class="mt-4 text-[15px] max-lg:hidden"
+		class="mt-4 text-[15px]"
 	/>
-	<div
-		class="mt-3 grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-2.5 text-body-sm font-semibold lg:hidden"
-	>
-		<label
-			>Status
-			<select
-				class="mt-1 min-h-11 w-full rounded-sm border border-swiss-line-strong bg-swiss-card px-1.5 text-base font-normal focus-visible:outline-2 focus-visible:outline-swiss-focus"
-				value={data.status ?? 'all'}
-				onchange={(event) => filter(event.currentTarget.value)}
-			>
-				{#each filters as option (option.value)}
-					<option value={option.value}>{option.label} ({option.count})</option>
-				{/each}
-			</select>
-		</label>
+	<div class="mt-3 flex text-body-sm font-semibold lg:hidden">
 		<label
 			>Sort by
 			<select
 				class="mt-1 min-h-11 w-full rounded-sm border border-swiss-line-strong bg-swiss-card px-1.5 text-base font-normal focus-visible:outline-2 focus-visible:outline-swiss-focus"
-				bind:value={order}
+				value={order}
+				onchange={(event) => sort(event.currentTarget.value === 'applied' ? 'applied' : 'score')}
 			>
 				<option value="score">Top score</option><option value="applied">Latest</option>
 			</select>
@@ -234,7 +259,7 @@
 		<button
 			type="button"
 			class="inline-flex min-h-11 cursor-pointer items-center gap-1 whitespace-nowrap text-swiss-ink hover:underline focus-visible:outline-2 focus-visible:outline-swiss-focus"
-			onclick={() => (order = key)}
+			onclick={() => sort(key)}
 		>
 			{label}{#if order === key}<ArrowDown size={14} aria-hidden="true" />{/if}
 		</button>

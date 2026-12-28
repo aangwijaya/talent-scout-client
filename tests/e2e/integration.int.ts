@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { expectCompletedRunInHistory } from './run-history';
 
 // The built client with the real API client against the Go server at its pinned commit
 // (`contract.lock`), run by the `integration` CI job with LLM_MODE=fake and EMAIL_MODE=log.
@@ -152,11 +153,7 @@ test('apply, screen, review, shortlist and watch the run against the real API', 
 			const graph = recruiter.getByRole('region', { name: /Graph of the run/ });
 			// The pinned server's graph has 10 nodes since fluency (S-V5); it is skipped in a text session.
 			await expect(graph.locator('[data-step]')).toHaveCount(10);
-			await recruiter.getByRole('button', { name: 'All events' }).click();
-			const events = recruiter.getByRole('dialog', { name: 'All events' });
-			await expect(events.getByText(/^run\.completed · #\d+$/)).toBeVisible({
-				timeout: 30_000
-			});
+			await expectCompletedRunInHistory(recruiter);
 		} catch (error) {
 			const alerts = await recruiter.getByRole('alert').allInnerTexts();
 			const statuses = await recruiter.getByRole('status').allInnerTexts();

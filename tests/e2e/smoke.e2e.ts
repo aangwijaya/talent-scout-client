@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect, request, test, type Locator, type Page } from '@playwright/test';
 import { DEMO_PORT, FAKE_API_PORT, REAL_PORT } from './ports';
 
@@ -31,6 +33,22 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
 	expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 }
 
+const progress = (page: Page) => page.getByRole('list', { name: 'Application progress' });
+
+async function expectStage(page: Page, name: string, status: string) {
+	await expect.soft(progress(page).getByRole('listitem')).toHaveCount(3, { timeout: 1000 });
+	await expect
+		.soft(progress(page).locator('[aria-current="step"]'))
+		.toHaveText(new RegExp(name + '\\s*' + status), { timeout: 1000 });
+	// Exactly the stages before this one are done.
+	const names = ['Application', 'Interview link', 'Interview'];
+	const done = progress(page).getByRole('listitem').filter({ hasText: 'Completed' });
+	await expect.soft(done).toHaveText(
+		names.slice(0, names.indexOf(name)).map((before) => new RegExp(`Completed\\s*${before}\\s*$`)),
+		{ timeout: 1000 }
+	);
+}
+
 /** WCAG contrast of `el`'s text on its own background, or of its focus outline on the dark plot. */
 function contrastOf(el: Element, part: 'text' | 'outline'): number {
 	const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
@@ -54,11 +72,11 @@ function contrastOf(el: Element, part: 'text' | 'outline'): number {
 }
 
 /** Play and Pause stay readable, and every control on the dark plot shows its focus outline. */
-async function expectReadableReplay(page: Page, isMobile: boolean): Promise<void> {
+async function expectReadableReplay(page: Page, isMobile: boolean, sample = false): Promise<void> {
 	const stage = page.locator('[data-stage]');
 	// Two layouts until the page runs in the browser, then one.
 	await expect(stage).toHaveCount(1);
-	for (const name of ['Play', 'Pause', 'Play']) {
+	for (const name of [sample ? 'Play retry' : 'Replay', 'Pause', sample ? 'Play retry' : 'Play']) {
 		const button = stage.getByRole('button', { name, exact: true });
 		const readable = async (state: string) =>
 			expect(await button.evaluate(contrastOf, 'text'), `${name} ${state}`).toBeGreaterThanOrEqual(
@@ -118,16 +136,19 @@ test('apply, finish the screening chat, then review the application', async ({ p
 		});
 		await page.getByRole('button', { name: 'Submit application' }).click();
 		await expect(page.getByRole('heading', { name: 'Application received' })).toBeVisible();
+		await expectStage(page, 'Interview link', 'Application received');
 	});
 
 	await test.step('start the screening: the typing indicator shows until the first words', async () => {
 		// Mock mode replays the first question 60–150 ms after Start; a paused clock holds it.
 		await page.clock.install();
 		await page.goto(`/s/${INVITED_TOKEN}`);
+		await expectStage(page, 'Interview link', 'Introduction');
 		const start = page.getByRole('button', { name: 'Start screening' });
 		await expect(start).toBeEnabled();
 		await page.clock.pauseAt(Date.now() + 60_000);
 		await start.click();
+		await expectStage(page, 'Interview', 'In progress');
 
 		const typing = page.getByRole('status', {
 			name: 'The interviewer is preparing your first question'
@@ -198,6 +219,7 @@ test('apply, finish the screening chat, then review the application', async ({ p
 			await send.click();
 		}
 		await expect(done).toBeVisible();
+		await expectStage(page, 'Interview', 'Finished');
 	});
 
 	await test.step('sign in and see the scores', async () => {
@@ -226,13 +248,16 @@ test('apply, finish the screening chat, then review the application', async ({ p
 		await expectNoHorizontalScroll(page);
 		if ((page.viewportSize()?.width ?? 1280) >= 1024) {
 			await expect(
-				page.getByRole('button', { name: 'Check authenticity, AI step, Passed', exact: true })
+				page.getByRole('button', {
+					name: 'Step 08 Check authenticity Passed, AI step',
+					exact: true
+				})
 			).toBeVisible();
 			return;
 		}
 		await page.getByRole('button', { name: 'All events' }).tap();
 		const events = page.getByRole('dialog', { name: 'All events' });
-		await events.getByRole('button', { name: /^Check authenticity Passed$/ }).tap();
+		await events.getByRole('button', { name: /^08 Check authenticity Passed$/ }).tap();
 		await events
 			.getByRole('button', { name: /Check authenticity finished/ })
 			.first()
@@ -252,7 +277,7 @@ test('a voice application: play a spoken answer and read the Spoken English card
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page).toHaveURL(new RegExp(`/dashboard/applications/${VOICE_APPLICATION_ID}$`));
 
-	await expect(page.getByText('Chose to type')).toBeVisible();
+	await expect(page.getByText('Typed · Chose to type')).toBeVisible();
 	const play = page.getByRole('button', { name: 'Play answer, 42 seconds', exact: true });
 	await play.focus();
 	await page.keyboard.press('Enter');
@@ -269,7 +294,7 @@ test('a voice application: play a spoken answer and read the Spoken English card
 	await expect(page.getByText('Advisory only · No impact on the score')).toBeVisible();
 	const card = page.getByRole('region', { name: 'Spoken English' });
 	await expect(card).toContainText('132 wpm');
-	await expect(card).toContainText('1 spoken, 1 typed · English');
+	await expect(card).toContainText('3 spoken, 1 typed · English');
 	await expect(card).toContainText("It doesn't change the scores and never rejects anyone.");
 });
 
@@ -340,10 +365,23 @@ test('without DEMO_PASSWORD there is no demo card and no apply notice', async ({
 	await expect(page).toHaveURL(/\/dashboard\/login/);
 	await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Demo access' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Use demo password' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Copy demo password' })).toHaveCount(0);
 
 	await page.goto(`/apply/${JOB_ID}`);
 	await expect(page.getByRole('heading', { name: 'Your details' })).toBeVisible();
 	await expect(page.getByText(/This is a public demo/)).toHaveCount(0);
+});
+
+test('the nine-step replay grid leaves the last empty cell clear', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('/dashboard/runs/' + SUCCEEDED_RUN_ID);
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.getByRole('button', { name: 'All events' }).click();
+	const grid = page.getByRole('dialog', { name: 'All events' }).locator('[data-step-grid]');
+	await expect(grid.locator(':scope > li')).toHaveCount(9);
+	await expect(grid).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 });
 
 test('the run replay keeps readable buttons and a visible focus outline', async ({
@@ -372,6 +410,52 @@ test('the run replay keeps readable buttons and a visible focus outline', async 
 	if (isMobile) expect(await close.evaluate(contrastOf, 'outline')).toBeGreaterThanOrEqual(3);
 	else await expect(close).toHaveCSS('outline-color', 'rgb(84, 35, 231)');
 });
+
+/** Project the SVG endpoints into the same browser coordinates as the step shapes. */
+async function mapLineErrors(dialog: ReturnType<Page['locator']>) {
+	return dialog.evaluate((root) => {
+		const ids = [
+			'planner',
+			'plan_check',
+			'interviewer',
+			'judge',
+			'guard',
+			'scorer',
+			'evidence_check',
+			'authenticity',
+			'fluency',
+			'recruiter_gate'
+		];
+		const shapes = [...root.querySelectorAll('[data-steps] [data-kind]')];
+		const paths = [...root.querySelectorAll<SVGPathElement>('path[data-edge]')];
+		return ids.slice(1).flatMap((id, i) => {
+			const edge = ids[i] + '>' + id;
+			const path = paths.find((path) => path.dataset.edge === edge);
+			const matrix = path?.getScreenCTM();
+			if (!path || !matrix) return [edge + ' missing'];
+			const start = path.getPointAtLength(0).matrixTransform(matrix);
+			const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix);
+			const a = shapes[i].getBoundingClientRect();
+			const b = shapes[i + 1].getBoundingClientRect();
+			const centerX = (rect: DOMRect) => rect.left + rect.width / 2;
+			const centerY = (rect: DOMRect) => rect.top + rect.height / 2;
+			const right = i % 4 === 0;
+			const distances =
+				i % 2 === 1
+					? [
+							Math.hypot(start.x - centerX(a), start.y - a.bottom),
+							Math.hypot(end.x - centerX(b), end.y - b.top)
+						]
+					: [
+							Math.hypot(start.x - (right ? a.right : a.left), start.y - centerY(a)),
+							Math.hypot(end.x - (right ? b.left : b.right), end.y - centerY(b))
+						];
+			return distances.every((distance) => distance <= 4) && path.hasAttribute('marker-end')
+				? []
+				: [`${edge}: endpoint distances ${distances.map(Math.round).join(', ')}px`];
+		});
+	});
+}
 
 test.describe('public demo', () => {
 	// The mock `webServer` runs without DEMO_PASSWORD, so these tests preview the same build with
@@ -405,11 +489,457 @@ test.describe('public demo', () => {
 		if (server?.pid) process.kill(-server.pid);
 	});
 
+	test.describe('Swiss replay', () => {
+		test.use({ reducedMotion: 'reduce', hasTouch: true });
+		for (const [width, height, scale] of [
+			[320, 568, 1],
+			[390, 844, 1],
+			[360, 740, 1],
+			[430, 932, 1],
+			[768, 900, 1],
+			[568, 320, 1],
+			[320, 568, 2],
+			[390, 844, 2],
+			[1440, 900, 1]
+		]) {
+			test(`replay at ${width}x${height} text x${scale}`, async ({ page }, info) => {
+				test.skip(info.project.name !== 'desktop', 'uses explicit viewports');
+				await page.setViewportSize({ width, height });
+				await page.goto(base);
+				const stage = page.locator('[data-stage]');
+				await expect(stage).toHaveCount(1);
+				if (scale === 2)
+					await stage.evaluate((root) => {
+						const sizes = Array.from(
+							root.querySelectorAll<HTMLElement>('*'),
+							(el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const
+						);
+						for (const [el, size] of sizes) el.style.fontSize = size * 2 + 'px';
+					});
+				await page.getByRole('link', { name: 'Replay the check' }).tap();
+				await expect(stage.getByText('Event 10 / 15')).toBeInViewport();
+				const shot = async (name: string) =>
+					page.screenshot({ path: info.outputPath(name + '.png') });
+				await shot('mismatch');
+				if (process.env.AXE_PATH) {
+					await page.addScriptTag({ path: process.env.AXE_PATH });
+					const violations = await page.evaluate(
+						async () => (await Reflect.get(window, 'axe').run('[data-stage]')).violations
+					);
+					expect.soft(violations).toEqual([]);
+				}
+				const card = stage.getByRole('region', { name: 'Step detail' });
+				const restart = stage.getByRole('button', { name: 'Restart' });
+				const checkCard = async () => {
+					await expectNoHorizontalScroll(page);
+					const box = await card.boundingBox();
+					expect
+						.soft((await restart.boundingBox())!.y)
+						.toBeGreaterThanOrEqual(box!.y + box!.height);
+				};
+				if (width < 1024) await checkCard();
+				if (width === 320 && scale === 1) await expect(card).toBeInViewport({ ratio: 1 });
+				await expectNoHorizontalScroll(page);
+				expect.soft(await card.innerText()).toContain('The quote didn’t match. Watch the retry.');
+				expect.soft(await card.innerText()).toContain('Step 07');
+				expect.soft(await stage.getByRole('button', { name: 'Play retry' }).count()).toBe(1);
+				const all = stage.getByRole('button', { name: 'All events' });
+				await all.press('Enter');
+				const dialog = page.getByRole('dialog', { name: 'All events' });
+				await expect(dialog).toBeVisible();
+				if (scale === 2) {
+					await dialog.evaluate((root) => {
+						const sizes = Array.from(
+							root.querySelectorAll<HTMLElement>('*'),
+							(el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const
+						);
+						for (const [el, size] of sizes) el.style.fontSize = size * 2 + 'px';
+					});
+					expect
+						.soft(
+							await dialog.evaluate((root) =>
+								[...root.querySelectorAll<HTMLElement>('[data-steps] span, [data-events] span')]
+									.filter(
+										(el) =>
+											el.clientWidth &&
+											!el.classList.contains('sr-only') &&
+											(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
+									)
+									.map((el) => el.textContent)
+							)
+						)
+						.toEqual([]);
+				}
+				await shot('steps');
+				const desktop = width >= 1024;
+				const nodes = dialog.locator(desktop ? '[data-step-grid] button' : '[data-steps] button');
+				const rows = dialog.locator('[data-events] button');
+				const headingName = desktop ? 'Check evidence · 2 events' : '07 · Check evidence';
+				await expect
+					.soft(dialog.getByRole('heading', { name: headingName }))
+					.toBeVisible({ timeout: 1000 });
+				await expect.soft(rows).toHaveCount(2, { timeout: 1000 });
+				if ((await rows.count()) === 2) {
+					await expect(rows.first()).toContainText('Event 10');
+					await expect(rows.last()).toContainText('Event 12');
+				}
+				if (desktop) {
+					await expect
+						.soft(dialog.locator('[data-step-grid]'))
+						.toHaveCSS('grid-template-columns', /^\S+px \S+px$/, { timeout: 1000 });
+					await expect
+						.soft(nodes.nth(6))
+						.toHaveCSS('background-color', 'rgb(255, 194, 51)', { timeout: 1000 });
+					await expect
+						.soft(dialog.getByRole('button', { name: 'Steps', exact: true }))
+						.toHaveCSS('border-bottom-color', 'rgb(84, 35, 231)', { timeout: 1000 });
+				} else {
+					for (const node of await nodes.all()) {
+						const label = (await node.getAttribute('title'))!.split(' · ')[0];
+						expect.soft((await node.getByText(label).boundingBox())!.width).toBeGreaterThan(1);
+					}
+					expect.soft(await nodes.locator('[data-kind="ai"]').count()).toBe(6);
+					expect.soft(await nodes.locator('[data-kind="code"]').count()).toBe(3);
+					expect.soft(await nodes.locator('[data-kind="human"]').count()).toBe(1);
+					for (const [label, edge] of [
+						['Follow-up 05 → 03', 'guard>interviewer'],
+						['Retry 07 → 06', 'evidence_check>scorer']
+					]) {
+						await expect
+							.soft(dialog.getByText(label, { exact: true }))
+							.toBeVisible({ timeout: 1000 });
+						await expect
+							.soft(dialog.locator(`path[data-edge="${edge}"]`))
+							.toHaveCount(0, { timeout: 1000 });
+					}
+					const highlight = dialog.locator('[data-active-edge]');
+					await expect(highlight).toHaveCount(1);
+					await expect(highlight).toHaveAttribute('data-active-edge', 'scorer>evidence_check');
+					await expect(highlight).toHaveCSS('transition-duration', '0s');
+					if (width === 320 || width === 390) {
+						await expect.soft.poll(() => mapLineErrors(dialog), { timeout: 1200 }).toEqual([]);
+					}
+				}
+				if (process.env.AXE_PATH) {
+					const violations = await page.evaluate(async () => {
+						const axe = Reflect.get(window, 'axe');
+						return (await axe.run('dialog[open]')).violations;
+					});
+					expect.soft(violations).toEqual([]);
+				}
+				expect.soft(await dialog.evaluate((d) => d.scrollTop)).toBe(0);
+				await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+				await expect(nodes).toHaveCount(10);
+				await expect(nodes.nth(6)).toBeInViewport({ ratio: 1 });
+				expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+				const showFull = dialog.getByRole('button', {
+					name: desktop ? 'Show all' : 'All 15 events'
+				});
+				if (!desktop) await expect.soft(showFull).toBeVisible({ timeout: 1000 });
+				if (await showFull.count()) {
+					await showFull.press('Enter');
+					await expect(dialog.getByRole('heading', { name: 'Event history' })).toBeFocused();
+					await expect(rows).toHaveCount(15);
+					await page.keyboard.press('Escape');
+					await all.press('Enter');
+				}
+				await expectNoHorizontalScroll(page);
+				if (width >= 1024) {
+					await dialog.getByRole('button', { name: 'History', exact: true }).click();
+					await expect(dialog.locator('[data-events] button')).toHaveCount(15);
+					await dialog.getByRole('button', { name: 'Steps', exact: true }).click();
+				}
+				if (desktop) {
+					await nodes.nth(5).press('Enter');
+					await expect(
+						dialog.getByRole('heading', { name: 'Score answers · 2 events' })
+					).toBeVisible();
+					await expect(dialog.getByRole('button', { name: 'Steps', exact: true })).toHaveAttribute(
+						'aria-pressed',
+						'true'
+					);
+				}
+				await nodes.nth(6).tap();
+				await expect(dialog.locator('[data-events] button')).toHaveCount(2);
+				const first = dialog.locator('[data-events] button').first();
+				expect.soft(await first.innerText()).toMatch(/Event 10\s+Step 07/);
+				await expect.soft(first).toBeInViewport({ timeout: 1000 });
+				await expect.soft(first).toBeFocused({ timeout: 1000 });
+				const heading = dialog.getByRole('heading', { name: headingName });
+				const header = dialog.getByRole('heading', { name: 'All events' }).locator('..');
+				const bounds = (await header.boundingBox())!;
+				expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
+				await shot('filtered');
+				await dialog.getByRole('button', { name: /Verified/ }).tap();
+				await expect(card).toContainText('Verified');
+				await expect(card).toContainText('Step 07');
+				await expect(stage).toContainText('Event 12 / 15');
+				await all.press('Enter');
+				await dialog.getByRole('button', { name: 'Current event' }).press('Enter');
+				const active = dialog.locator('[data-events] [aria-current]');
+				await expect(active).toBeFocused();
+				await expect(active).toBeInViewport();
+				await shot('history');
+				if (width === 390 && scale === 1) {
+					for (const [event, edge] of [
+						[6, 'guard>interviewer'],
+						[11, 'evidence_check>scorer']
+					] as const) {
+						await rows.nth(event - 1).press('Enter');
+						await all.press('Enter');
+						const highlight = dialog.locator('span[data-active-edge]');
+						await expect(highlight).toHaveCount(1);
+						await expect(highlight).toHaveAttribute('data-active-edge', edge);
+						await expect(highlight).toHaveCSS('transition-duration', '0s');
+						await expect(highlight).toHaveCSS('color', 'rgb(255, 194, 51)');
+						await dialog.getByRole('button', { name: 'Current event' }).press('Enter');
+					}
+				}
+				await page.keyboard.press('Escape');
+				await expect(all).toBeFocused();
+				await all.press('Enter');
+				await dialog.getByRole('button', { name: 'Close' }).press('Enter');
+				await expect(all).toBeFocused();
+				if (width >= 1024) return;
+				await restart.tap();
+				for (let i = 1; i <= 15; i++) {
+					await expect(stage).toContainText(`Event ${i} / 15`);
+					await expect(stage.locator('[data-film] > div')).toHaveCount(3);
+					await checkCard();
+					if (i === 15) break;
+					for (const [type, x] of [
+						['touchstart', 210],
+						['touchend', 90]
+					] as const) {
+						const point = { identifier: 1, clientX: x, clientY: 100 };
+						await card.dispatchEvent(type, {
+							touches: type === 'touchstart' ? [point] : [],
+							changedTouches: [point]
+						});
+					}
+				}
+				await stage.getByRole('button', { name: 'Replay', exact: true }).press('Enter');
+				await expect(stage).toContainText('Event 1 / 15');
+				await stage.getByRole('button', { name: 'Pause' }).press('Enter');
+			});
+		}
+	});
+
+	test('phone All events uses explicit arrowhead fills matching the strokes', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(base);
+		await page.getByRole('button', { name: 'All events' }).click();
+		const map = page.getByRole('dialog', { name: 'All events' });
+		const edges = map.locator('path[data-edge][marker-end]');
+		await expect.poll(() => edges.count()).toBeGreaterThan(0);
+		expect(
+			await edges.evaluateAll((paths) =>
+				paths.map((path) => {
+					const id = path.getAttribute('marker-end')!.slice(5, -1);
+					const arrowhead = document.getElementById(id)!.querySelector('path')!;
+					return getComputedStyle(arrowhead).fill === getComputedStyle(path).stroke;
+				})
+			)
+		).not.toContain(false);
+		expect(await map.locator('marker path[fill="context-stroke"]').count()).toBe(0);
+		expect(await map.locator('marker').count()).toBe(3);
+	});
+
+	test.describe('Swiss home', () => {
+		test.use({ hasTouch: true, reducedMotion: 'reduce' });
+
+		for (const [width, height, scale] of [
+			[1440, 900, 1],
+			[390, 844, 1],
+			[320, 568, 1],
+			[360, 740, 1],
+			[430, 932, 1],
+			[768, 900, 1],
+			[568, 320, 1],
+			[390, 844, 2],
+			[320, 568, 2]
+		]) {
+			test(`home at ${width}x${height} text x${scale}`, async ({ page }, info) => {
+				test.skip(info.project.name !== 'desktop', 'uses explicit viewports');
+				await page.setViewportSize({ width, height });
+				await page.goto(base);
+				await page.evaluate(() => document.fonts.ready);
+				const scaleText = () =>
+					page.evaluate((factor) => {
+						const sizes = [...document.querySelectorAll<HTMLElement>('body *')].map(
+							(el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const
+						);
+						for (const [el, size] of sizes) el.style.fontSize = size * factor + 'px';
+					}, scale);
+				if (scale === 2) await scaleText();
+				await expectNoHorizontalScroll(page);
+				await page.screenshot({ path: info.outputPath('home.png') });
+				const banner = page.getByRole('banner');
+				const desktop = width >= 1024;
+				const nav = banner.getByRole('navigation');
+				const signIn = banner.getByRole('link', { name: 'Sign in' });
+				await expect.soft(banner.getByRole('button', { name: 'Menu' })).toHaveCount(0);
+				const labels = desktop
+					? ['Sample review', 'How it’s built', 'Code']
+					: ['Review', 'How it works', 'Code'];
+				const navLinks = nav.getByRole('link');
+				const navNames = desktop ? [...labels, 'Sign in'] : labels;
+				await expect(navLinks).toHaveCount(navNames.length);
+				for (const [index, name] of navNames.entries()) {
+					await expect(navLinks.nth(index)).toHaveAccessibleName(name);
+				}
+				if (!desktop) {
+					const signInBox = (await signIn.boundingBox())!;
+					expect(signInBox.height).toBeGreaterThanOrEqual(44);
+					expect(signInBox.width).toBeGreaterThanOrEqual(44);
+					expect((await nav.boundingBox())!.y).toBeGreaterThanOrEqual(
+						signInBox.y + signInBox.height
+					);
+					await expect.soft(signIn).toHaveCSS('text-decoration-line', 'underline');
+				}
+				const description = page.getByText('Apply with a sample CV and answer by chat or voice.', {
+					exact: true
+				});
+				const positions = await description.evaluate((el) => {
+					const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+					const range = document.createRange();
+					const words = [];
+					for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+						for (const match of (node.textContent ?? '').matchAll(/chat|or(?=\s+voice)|voice/g)) {
+							range.setStart(node, match.index);
+							range.setEnd(node, match.index + match[0].length);
+							words.push(range.getBoundingClientRect().y);
+						}
+					}
+					return words;
+				});
+				expect(positions).toHaveLength(3);
+				expect.soft(new Set(positions).size).toBe(1);
+				const review = nav.getByRole('link', { name: labels[0], exact: true });
+				await expect(review.locator('> span').last()).toHaveCSS(
+					'background-color',
+					'rgb(238, 218, 255)'
+				);
+				await page.keyboard.press('Tab');
+				await review.focus();
+				await expect(review).toHaveCSS('outline-style', 'solid');
+				await expect(review.locator('> span').last()).toHaveCSS('transform', 'none');
+				if ([320, 390, 1440].includes(width)) {
+					if (process.env.AXE_PATH) await page.addScriptTag({ path: process.env.AXE_PATH });
+					const axe = async () => {
+						if (!process.env.AXE_PATH || scale !== 1) return;
+						expect
+							.soft(
+								await page.evaluate(
+									async () =>
+										(
+											await Reflect.get(window, 'axe').run({
+												runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+											})
+										).violations
+								)
+							)
+							.toEqual([]);
+					};
+					await axe();
+					await signIn.tap();
+					const dialog = page.getByRole('dialog', { name: 'Sign in' });
+					await expect(dialog).toBeVisible();
+					expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+					await page.screenshot({ path: info.outputPath('sign-in-dialog.png') });
+					await axe();
+					await page.keyboard.press('Escape');
+					await expect(signIn).toBeFocused();
+				}
+				await page.goto(base + '/dashboard/login');
+				if (scale === 2) await scaleText();
+				await expectNoHorizontalScroll(page);
+				await page.screenshot({ path: info.outputPath('sign-in-page.png') });
+			});
+		}
+
+		test('home quote returns to the System design row by touch and keyboard', async ({
+			page
+		}, info) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			await page.goto(base);
+			const row = page.getByRole('row', { name: /System design/ });
+			await expect(row.getByRole('cell', { name: '4/5' })).toBeVisible();
+			const see = row.getByRole('link', { name: /see .*quote.*system design/i });
+			await expect(see).toHaveText('See quote');
+			await expect(page.getByText('View the evidence')).toHaveCount(0);
+			const back = page.getByRole('link', { name: 'Back to System design' });
+			await expect(back).toBeHidden();
+			for (const method of ['touch', 'keyboard']) {
+				await page.emulateMedia({ reducedMotion: method === 'touch' ? 'reduce' : 'no-preference' });
+				if (method === 'touch') await see.tap();
+				else await see.press('Enter');
+				const quote = page.locator('#excerpt blockquote');
+				await expect(quote).toBeFocused();
+				await expect(quote).toBeInViewport();
+				await expect(quote).toContainText('sequential scan');
+				await expect(quote).toHaveCSS(
+					'animation-name',
+					method === 'touch' ? 'none' : /highlight-quote/
+				);
+				await expect(quote).toHaveCSS('opacity', '1');
+				await expect(back).toBeVisible();
+				await page.screenshot({ path: info.outputPath(`quote-${method}.png`) });
+				if (method === 'touch') await back.tap();
+				else {
+					await page.keyboard.press('Tab');
+					await expect(back).toBeFocused();
+					await page.keyboard.press('Enter');
+				}
+				await expect(see).toBeFocused();
+				// The smooth scroll passes the row on its way, so measure where it ends.
+				let last = NaN;
+				await expect
+					.poll(async () => {
+						const y = await page.evaluate(() => window.scrollY);
+						const still = y === last;
+						last = y;
+						return still;
+					})
+					.toBe(true);
+				await expect(row).toBeInViewport({ ratio: 1 });
+			}
+		});
+
+		test('home demo role cards have a single full-card touch action', async ({ page }) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			await page.goto(base);
+			await page.getByRole('link', { name: 'Try the demo' }).tap();
+			await expect(page.locator('#demo')).toBeInViewport();
+			const review = page.getByRole('heading', { name: 'Review an interview' });
+			const apply = page.getByRole('heading', { name: 'Try an interview' });
+			for (const heading of [review, apply]) {
+				const card = heading.locator('xpath=../..');
+				const action = card.getByRole('link').or(card.getByRole('button'));
+				await expect(action).toHaveCount(1);
+				await expect(action).toHaveCSS('text-decoration-line', 'underline');
+				expect((await action.boundingBox())!.y).toBeGreaterThan((await heading.boundingBox())!.y);
+			}
+			const dialog = page.getByRole('dialog', { name: 'Sign in' });
+			await review.scrollIntoViewIfNeeded();
+			await page.touchscreen.tap(
+				...(await review.boundingBox().then((box) => [box!.x + 2, box!.y + 2] as const))
+			);
+			await expect(dialog).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(page.locator('#demo').getByRole('link', { name: 'Sign in' })).toBeFocused();
+			await apply.scrollIntoViewIfNeeded();
+			await page.touchscreen.tap(
+				...(await apply.boundingBox().then((box) => [box!.x + 2, box!.y + 2] as const))
+			);
+			await expect(page).toHaveURL(base + '/apply/' + JOB_ID);
+		});
+	});
 	test('a fresh visitor signs in with the shown demo password', async ({ page, context }) => {
 		await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
 		await page.goto(`${base}/dashboard/login`);
 
-		const card = page.getByRole('status').filter({ hasText: 'Demo access' });
+		const card = page.getByRole('heading', { name: 'Demo access' }).locator('..');
 		await expect(card).toContainText('This is a public demo. Sign in with the password below.');
 		const shown = await card.getByTestId('demo-password').innerText();
 		expect(shown).toBe(PASSWORD);
@@ -420,7 +950,12 @@ test.describe('public demo', () => {
 		await expect(card.locator('[aria-live="polite"]')).not.toBeEmpty();
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(PASSWORD);
 
-		await page.getByLabel('Password', { exact: true }).fill(shown);
+		const field = page.getByLabel('Password', { exact: true });
+		await expect(field).toBeEmpty();
+		await card.getByRole('button', { name: 'Use demo password' }).click();
+		await expect(field).toHaveValue(shown);
+		await expect(card).toContainText('Password filled. Select Sign in to continue.');
+		await expect(page).toHaveURL(base + '/dashboard/login');
 		await page.getByRole('button', { name: 'Sign in' }).click();
 		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
@@ -452,7 +987,15 @@ test.describe('public demo', () => {
 		await expect(dialog.getByTestId('demo-password')).toHaveText(PASSWORD);
 		await expect(dialog.getByRole('button', { name: 'Copy demo password' })).toBeVisible();
 
-		await field.fill(PASSWORD);
+		await expect(field).toBeEmpty();
+		await dialog.getByRole('button', { name: 'Use demo password' }).click();
+		await expect(field).toHaveValue(PASSWORD);
+		await expect(dialog).toContainText('Password filled. Select Sign in to continue.');
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole('button', { name: 'Show password' }).click();
+		await expect(field).toHaveAttribute('type', 'text');
+		await dialog.getByRole('button', { name: 'Hide password' }).click();
+		await expect(field).toHaveAttribute('type', 'password');
 		await dialog.getByRole('button', { name: 'Sign in' }).click();
 		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
@@ -505,8 +1048,7 @@ test.describe('public demo', () => {
 			.getByRole('link', { name: 'Sign in' })
 			.click({ modifiers: ['ControlOrMeta'] });
 		const tab = await opened;
-		await tab.waitForLoadState();
-		expect(new URL(tab.url()).pathname).toBe('/dashboard/login');
+		await expect(tab).toHaveURL(base + '/dashboard/login');
 		await expect(page.getByRole('dialog')).toBeHidden();
 	});
 
@@ -538,7 +1080,7 @@ test.describe('public demo', () => {
 		isMobile
 	}) => {
 		await page.goto(`${base}/`);
-		await expectReadableReplay(page, isMobile);
+		await expectReadableReplay(page, isMobile, true);
 	});
 
 	for (const width of [320, 390, 1280]) {
@@ -585,24 +1127,21 @@ test.describe('public demo', () => {
 		await page.goto(base);
 		const header = page.getByRole('banner');
 		await header.getByRole('link', { name: 'Talent Scout' }).focus();
-		for (const name of ['Sample review', 'How it’s built', 'Code', 'Sign in']) {
+		for (const [name, color] of [
+			['Sample review', 'rgb(238, 218, 255)'],
+			['How it’s built', 'rgb(255, 223, 246)'],
+			['Code', 'rgb(255, 227, 152)'],
+			['Sign in', 'rgb(18, 18, 23)']
+		]) {
 			await page.keyboard.press('Tab');
-			await expect(header.getByRole('link', { name })).toBeFocused();
+			const ticket = header.getByRole('link', { name, exact: true });
+			await expect(ticket).toBeFocused();
+			await expect(ticket).toHaveCSS('outline-style', 'solid');
+			const face = ticket.locator('> span');
+			await expect(face).toHaveCSS('background-color', color);
+			await expect(face).toHaveCSS('mask-image', /radial-gradient/);
+			await expect(face).toHaveCSS('transform', /, -4\)$/);
 		}
-	});
-
-	test('mobile sign in closes navigation and returns focus on Escape', async ({ page }) => {
-		await page.setViewportSize({ width: 390, height: 844 });
-		await page.goto(base);
-		const menu = page.getByRole('button', { name: 'Menu' });
-		const signIn = page.getByRole('banner').getByRole('link', { name: 'Sign in' });
-		await menu.click();
-		await expect(menu).toHaveAttribute('aria-expanded', 'true');
-		await signIn.click();
-		await expect(page.getByRole('dialog')).toBeVisible();
-		await expect(menu).toHaveAttribute('aria-expanded', 'false');
-		await page.keyboard.press('Escape');
-		await expect(signIn).toBeFocused();
 	});
 
 	test('mobile review keeps “comes in.” together', async ({ page }) => {
@@ -639,19 +1178,18 @@ test.describe('public demo', () => {
 		expect(await size()).toBeGreaterThan(normal);
 	});
 
-	test('mobile navigation opens, closes on Escape and follows section links', async ({ page }) => {
+	test('mobile home navigation follows section links by keyboard', async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto(base);
-		const menu = page.getByRole('button', { name: 'Menu' });
-		await menu.click();
-		await expect(menu).toHaveAttribute('aria-expanded', 'true');
-		await page.keyboard.press('Escape');
-		await expect(menu).toBeFocused();
-		await expect(menu).toHaveAttribute('aria-expanded', 'false');
-		await menu.click();
-		await page.getByRole('link', { name: 'Sample review' }).click();
+		const banner = page.getByRole('banner');
+		await banner.getByRole('link', { name: 'Talent Scout' }).focus();
+		for (const name of ['Sign in', 'Review', 'How it works', 'Code']) {
+			await page.keyboard.press('Tab');
+			await expect(banner.getByRole('link', { name, exact: true })).toBeFocused();
+		}
+		await banner.getByRole('link', { name: 'Review' }).press('Enter');
 		await expect(page).toHaveURL(/#review$/);
-		await expect(menu).toHaveAttribute('aria-expanded', 'false');
+		await expect(page.locator('#review')).toBeFocused();
 	});
 
 	test('a signed-in recruiter at / lands on Jobs', async ({ page }) => {
@@ -670,6 +1208,10 @@ test.describe('public demo', () => {
 		await expect(page.getByRole('status').filter({ hasText: 'public demo' })).toContainText(
 			'This is a public demo: anyone can read what you submit. Use a sample CV, not your real one.'
 		);
+		await expect(page.locator('input[name="cv"]')).toHaveAccessibleDescription(
+			/This is a public demo/
+		);
+		await expect(page.getByRole('button', { name: /sample cv/i })).toHaveCount(0);
 	});
 });
 
@@ -836,6 +1378,17 @@ test.describe('voice interview (mock)', () => {
 		await page.getByRole('button', { name: 'Stop recording' }).click();
 		await expect(page.getByTestId('transcript')).toContainText(TRANSCRIPT);
 
+		for (const [width, height] of [
+			[390, 400],
+			[320, 300]
+		]) {
+			await page.setViewportSize({ width, height });
+			const send = page.getByRole('button', { name: 'Send answer' });
+			await send.focus();
+			await expect(send).toBeInViewport({ ratio: 1 });
+			await expect(page.getByTestId('time-left')).toBeInViewport({ ratio: 1 });
+			await expectNoHorizontalScroll(page);
+		}
 		const form = await sendAnswer(page);
 		expect(form.get('audio_id')).toMatch(/^[0-9a-f-]{36}$/);
 		expect(form.has('content')).toBe(false);
@@ -1264,6 +1817,10 @@ test.describe('Swiss Paper applicant', () => {
 			await page.goto(SHORT_JD);
 			const h1 = page.getByRole('heading', { level: 1, name: 'Short JD Engineer' });
 			await expect(h1).toBeVisible();
+			await expectStage(page, 'Application', 'Form');
+			await expect
+				.soft(page.locator('.apply-sheet .applicant-clip'))
+				.toBeVisible({ timeout: 1000 });
 			await expectSwissPage(page);
 			const title = await box(h1);
 			const role = await box(page.getByRole('region', { name: 'About the role' }));
@@ -1283,7 +1840,7 @@ test.describe('Swiss Paper applicant', () => {
 				expect(form.right).toBeCloseTo(1360.8, 0);
 				expect(Math.abs(form.width - 480)).toBeLessThanOrEqual(2);
 				expect(form.x).toBeGreaterThan(steps.right);
-				expect(Math.abs(form.y - 134)).toBeLessThanOrEqual(2);
+				expect(form.y).toBeGreaterThanOrEqual((await box(progress(page))).bottom + 16);
 				await expect(goTo(page)).toBeHidden();
 				// Painted behind the white sheet, on the wrapper, so it never tints the form.
 				const offset = await page
@@ -1346,15 +1903,37 @@ test.describe('Swiss Paper applicant', () => {
 
 		test(`received at ${width}x${height} follows the reference`, async ({ page }) => {
 			await page.setViewportSize({ width, height });
-			await page.goto(SHORT_JD);
-			await page.getByLabel('Full name').fill('Rani Putri');
+			// Exercise typing into the server-rendered form before Svelte hydrates it.
+			const hydration = Promise.withResolvers<void>();
+			await page.route('**/_app/immutable/entry/start.*.js', async (route) => {
+				await hydration.promise;
+				await route.continue();
+			});
+			const name = page.getByLabel('Full name');
+			try {
+				await page.goto(SHORT_JD, { waitUntil: 'domcontentloaded' });
+				await name.fill('Rani Putri');
+			} finally {
+				hydration.resolve();
+			}
+			const cv = page.locator('input[name="cv"]');
+			await expect(async () => {
+				await cv.setInputFiles(CV);
+				await expect(page.getByRole('button', { name: /^Remove / })).toBeVisible({
+					timeout: 500
+				});
+			}).toPass({ timeout: 5000 });
+			await expect(name).toHaveValue('Rani Putri');
 			await page.getByLabel('Email').fill('accepted@example.com');
-			await page.locator('input[name="cv"]').setInputFiles(CV);
 			await submit(page).click();
 			const h1 = page.getByRole('heading', { level: 1, name: 'Application received' });
 			await expect(h1).toBeFocused();
 			await expect(h1).toBeInViewport({ ratio: 1 });
 			await expect(page.getByText('Short JD Engineer', { exact: true })).toBeVisible();
+			await expectStage(page, 'Interview link', 'Application received');
+			await expect
+				.soft(page.locator('.apply-sheet .applicant-clip'))
+				.toBeVisible({ timeout: 1000 });
 			await expect(page.getByRole('status')).toHaveText(
 				'Thanks! Your application was received. The recruiter will send your screening link.'
 			);
@@ -1374,6 +1953,7 @@ test.describe('Swiss Paper applicant', () => {
 			);
 			await expect(page.locator('form')).toHaveCount(0);
 			await expect(goTo(page)).toHaveCount(0);
+			await expect(progress(page)).toHaveCount(0);
 			await expectSwissPage(page);
 
 			await page.goto('/apply/00000000-0000-4000-8000-000000000000');
@@ -1393,6 +1973,30 @@ test.describe('Swiss Paper applicant', () => {
 		await expect(page.getByRole('heading', { name: 'Your details' })).toBeInViewport();
 	});
 
+	test('touch opens the description and reaches the application with reduced motion', async ({
+		browser
+	}) => {
+		const context = await browser.newContext({
+			hasTouch: true,
+			isMobile: true,
+			viewport: { width: 390, height: 844 },
+			reducedMotion: 'reduce'
+		});
+		try {
+			const page = await context.newPage();
+			await page.goto(`http://localhost:${REAL_PORT}/apply/0d1c5c3a-2f5e-4c39-9d6b-1f6c2b9a7e01`);
+			await page.getByRole('button', { name: 'Show full description' }).tap();
+			const less = page.getByRole('button', { name: 'Show less' });
+			await expect(less).toHaveAttribute('aria-expanded', 'true');
+			await less.tap();
+			await goTo(page).tap();
+			await expect(page.getByLabel('Full name')).toBeFocused();
+			await expect(page.getByLabel('Full name')).toBeInViewport();
+		} finally {
+			await context.close();
+		}
+	});
+
 	test('errors keep the typed values and move focus', async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto(SHORT_JD);
@@ -1401,6 +2005,20 @@ test.describe('Swiss Paper applicant', () => {
 		await submit(page).click();
 		await expect(page.getByLabel('Email')).toBeFocused();
 		await expect(page.getByRole('alert')).toHaveCount(2);
+		await expect(page.getByText('Please attach your CV as a PDF.')).toBeVisible();
+		await page.getByLabel('Email').fill('accepted@example.com');
+		for (const [file, error] of [
+			[{ ...CV, name: 'cv.txt', mimeType: 'text/plain' }, 'Your CV must be a PDF file.'],
+			[{ ...CV, buffer: Buffer.alloc(2 * 1024 * 1024 + 1) }, 'Your CV must be 2 MB or smaller.']
+		] as const) {
+			const input = page.locator('input[name="cv"]');
+			await input.setInputFiles(file);
+			await submit(page).click();
+			await expect(input).toBeFocused();
+			await expect(page.getByRole('alert')).toHaveText(error);
+			await expect(page.getByLabel('Full name')).toHaveValue('Rani Putri');
+			await expect(page.getByLabel('Email')).toHaveValue('accepted@example.com');
+		}
 		await page.locator('input[name="cv"]').setInputFiles(CV);
 		for (const [email, message] of [
 			[
@@ -1414,6 +2032,7 @@ test.describe('Swiss Paper applicant', () => {
 			await submit(page).click();
 			await expect(page.getByRole('alert')).toHaveText(message);
 			await expect(page.getByRole('alert')).toBeInViewport();
+			await expect(page.locator('[data-form-error]')).toBeFocused();
 			await expect(page.getByLabel('Full name')).toHaveValue('Rani Putri');
 			await expect(page.getByLabel('Email')).toHaveValue(email);
 			await expect(page.getByRole('button', { name: /^Remove / })).toBeVisible();
@@ -1492,6 +2111,99 @@ test.describe('Swiss Paper applicant', () => {
 			}
 		});
 
+	for (const [width, height, scale] of [
+		[1440, 900, 1],
+		[390, 844, 1],
+		[320, 568, 1],
+		[360, 720, 1],
+		[430, 932, 1],
+		[768, 1024, 1],
+		[844, 390, 1],
+		[320, 568, 2]
+	]) {
+		test(`applicant fixture evidence at ${width}×${height}, ${scale * 100}% text`, async ({
+			page,
+			context
+		}) => {
+			await page.setViewportSize({ width, height });
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			const output = process.env.APPLICANT_SCREENSHOTS;
+			const capture = scale === 1 && [1440, 390, 320].includes(width);
+			const record = async (state: string) => {
+				await expectNoHorizontalScroll(page);
+				if (scale > 1) {
+					const overflow = await page.evaluate((scale) => {
+						const sizes = Array.from(document.querySelectorAll<HTMLElement>('body *'), (el) => ({
+							el,
+							size: parseFloat(getComputedStyle(el).fontSize),
+							inline: el.style.fontSize
+						}));
+						for (const { el, size } of sizes) el.style.fontSize = size * scale + 'px';
+						const { scrollWidth, clientWidth } = document.documentElement;
+						for (const { el, inline } of sizes) el.style.fontSize = inline;
+						return scrollWidth - clientWidth;
+					}, scale);
+					expect.soft(overflow, `${state} at ${scale * 100}% text`).toBeLessThanOrEqual(0);
+				}
+				if (process.env.AXE_PATH && capture) {
+					if (!(await page.evaluate(() => Reflect.has(window, 'axe')))) {
+						await page.addScriptTag({ path: process.env.AXE_PATH });
+					}
+					const violations = await page.evaluate(async () => {
+						const { violations } = await Reflect.get(window, 'axe').run('main', {
+							runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+						});
+						return violations.map(({ id }: { id: string }) => id);
+					});
+					expect.soft(violations, state).toEqual([]);
+				}
+				if (!output || !capture) return;
+				await page.screenshot({ path: join(output, `${width}-${state}-app.png`) });
+				if (state === 'chat') {
+					await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+					await page.screenshot({ path: join(output, `${width}-chat-top-app.png`) });
+				}
+				const reference = await context.newPage();
+				const layout = width === 1440 ? 'desktop' : 'mobile';
+				const url = pathToFileURL(
+					join(process.cwd(), 'docs/design-refs/swiss-flow', `${layout}-pages.html`)
+				);
+				url.hash = `${state}/0`;
+				try {
+					await reference.setViewportSize({ width, height });
+					await reference.goto(url.href);
+					await expect(reference.locator('body')).toHaveAttribute('data-view', state);
+					await reference.screenshot({ path: join(output, `${width}-${state}-reference.png`) });
+				} finally {
+					await reference.close();
+				}
+			};
+			await page.goto(SHORT_JD);
+			await record('apply');
+			await page.getByLabel('Full name').fill('Rani Putri');
+			await page.getByLabel('Email').fill('accepted@example.com');
+			await page.locator('input[name="cv"]').setInputFiles(CV);
+			await submit(page).click();
+			await expect(page.getByRole('heading', { name: 'Application received' })).toBeVisible();
+			await record('received');
+			await page.goto(sessionUrl(interview('invited')));
+			await expect(page.getByText(/You cannot edit an answer once sent/)).toBeVisible();
+			await record('intro');
+			for (const [state, reason, heading] of [
+				['timeout', 'time_limit', "Time's up"],
+				['done', 'completed', 'Interview complete']
+			]) {
+				const token = interview('short');
+				await page.goto(sessionUrl(token));
+				await expect(sendButton(page)).toBeVisible();
+				if (state === 'timeout') await record('chat');
+				await push(page, token, 'session.ended', { finish_reason: reason });
+				await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+				await record(state);
+			}
+		});
+	}
+
 	test('the header shadow is painted over the page', async ({ page }) => {
 		for (const url of [SHORT_JD, sessionUrl(interview('invited'))]) {
 			await page.goto(url);
@@ -1522,6 +2234,8 @@ test.describe('Swiss Paper applicant', () => {
 				const sheet = page.locator('.apply-sheet');
 				await expect(page.getByText('Seeded Engineer', { exact: true })).toBeVisible();
 				await expect(page.getByText('Hi Paste Tester,')).toBeVisible();
+				await expectStage(page, 'Interview link', 'Introduction');
+				await expect.soft(sheet.locator('.applicant-clip')).toBeVisible({ timeout: 1000 });
 				await expect(page.locator('[data-rule]')).toHaveCount(4);
 				await expect(h1).toHaveCSS(
 					'font-size',
@@ -1534,7 +2248,9 @@ test.describe('Swiss Paper applicant', () => {
 				const note = await box(sheet.getByText(/^We note .* A person reviews this\.$/));
 				expect(note.bottom).toBeLessThanOrEqual((await box(buttons.first())).y);
 				if (desktop) {
-					expect(Math.abs((await box(sheet)).y - 134)).toBeLessThanOrEqual(2);
+					expect((await box(sheet)).y).toBeGreaterThanOrEqual(
+						(await box(progress(page))).bottom + 16
+					);
 					expect((await box(sheet)).right).toBeCloseTo(1360.8, 0);
 				}
 				await expectTouchTargets(page);
@@ -1550,6 +2266,8 @@ test.describe('Swiss Paper applicant', () => {
 			await expect(sheet.getByRole('heading', { level: 2, name: 'Interview' })).toBeVisible();
 			await expect(page.getByRole('heading', { level: 1, name: 'Seeded Engineer' })).toBeAttached();
 			await expect(page.getByText('Topic 1 of 2')).toBeVisible();
+			await expectStage(page, 'Interview', 'In progress');
+			await expect(sheet.locator('.applicant-clip')).toHaveCount(0);
 			await expect(timer(page)).toHaveCSS('background-color', 'rgb(18, 18, 23)');
 			await expect(timer(page)).toHaveText(/^Time left\s*1[34]:\d\d$/);
 			// Not a live region, or a screen reader would read every second.
@@ -1567,7 +2285,7 @@ test.describe('Swiss Paper applicant', () => {
 				const right = await box(sheet);
 				expect(right.x).toBeGreaterThan(left.right);
 				expect(Math.abs(right.width - 655)).toBeLessThanOrEqual(3);
-				expect(Math.abs(right.y - 100)).toBeLessThanOrEqual(3);
+				expect(right.y).toBeGreaterThanOrEqual((await box(progress(page))).bottom + 16);
 				const offset = await page.locator('.apply-stack').evaluate((el) => {
 					const { backgroundColor, display, width, height } = getComputedStyle(el, '::before');
 					return {
@@ -1601,6 +2319,16 @@ test.describe('Swiss Paper applicant', () => {
 					name: 'What happens next'
 				});
 				await expect(next).toHaveCount(reason === 'failed' ? 0 : 1);
+				await expectStage(
+					page,
+					'Interview',
+					{ failed: 'Interrupted', time_limit: "Time's up" }[reason] ?? 'Finished'
+				);
+				if (reason !== 'failed') {
+					await expect
+						.soft(page.locator('.apply-sheet .applicant-clip'))
+						.toBeVisible({ timeout: 1000 });
+				}
 				if (reason === 'time_limit') {
 					await expect(page.getByRole('status')).toContainText('answers you gave so far were sent');
 				}
@@ -1637,6 +2365,7 @@ test.describe('Swiss Paper applicant', () => {
 				).toBeVisible();
 				await expect(page.getByRole('alert')).toBeVisible();
 				await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+				await expect(progress(page)).toHaveCount(0);
 				await expectSwissPage(page);
 			}
 		});
@@ -1711,6 +2440,35 @@ test.describe('Swiss Paper applicant', () => {
 			await expect(part).toBeInViewport({ ratio: 1 });
 		}
 	});
+
+	for (const [width, height] of [
+		[390, 400],
+		[320, 300]
+	]) {
+		for (const mode of ['text', 'voice fallback']) {
+			test(`short keyboard ${width}×${height}: ${mode} keeps the timer and Send reachable`, async ({
+				page
+			}) => {
+				await page.setViewportSize({ width, height: 844 });
+				await page.goto(sessionUrl(interview(mode === 'text' ? 'many' : 'voiceLong')));
+				if (mode === 'voice fallback') {
+					await page.getByRole('button', { name: 'Type instead' }).click();
+				}
+				await answer(page).fill('Several lines of draft text. '.repeat(28));
+				await page.setViewportSize({ width, height });
+				const send = sendButton(page);
+				await expect(send).toBeEnabled();
+				await page.keyboard.press('Escape');
+				await expect(answer(page)).toBeFocused();
+				await page.keyboard.press('Tab');
+				await expect(send).toBeFocused();
+				await expect(timer(page)).toBeInViewport({ ratio: 1 });
+				await expect(send).toBeInViewport({ ratio: 1 });
+				expect((await box(send)).y).toBeGreaterThanOrEqual((await box(timer(page))).bottom);
+				await expectNoHorizontalScroll(page);
+			});
+		}
+	}
 
 	test('low time, errors and a lost connection keep their text', async ({ page, context }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
@@ -2004,6 +2762,53 @@ test.describe('Swiss Paper recruiter', () => {
 	}
 	const detail = (page: Page) => page.getByRole('region', { name: 'Step detail' });
 
+	test('incoming events preserve the map scroll while a running replay is held', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 390, height: 410 });
+		await page.clock.install();
+		await openRun(page, '2c4e6a8b-5d7f-4b9a-a1c3-7e9b1d3f5a60');
+		const stage = page.locator('[data-stage]');
+		await expect(stage).toContainText('Receiving events');
+		await expect(stage.getByRole('button', { name: 'Play', exact: true })).toHaveCount(0);
+		await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+		await page.getByRole('radio', { name: 'Replay' }).click();
+		await stage.getByRole('button', { name: 'All events' }).click();
+		const dialog = page.getByRole('dialog', { name: 'All events' });
+		const map = dialog.locator('[data-steps]').locator('../..');
+		await expect(dialog.locator('[data-edge$=">recruiter_gate"]')).toHaveAttribute(
+			'data-state',
+			'idle'
+		);
+		const before = await map.evaluate((el) => {
+			el.scrollTop = el.scrollHeight;
+			return el.scrollTop;
+		});
+		expect(before).toBeGreaterThan(0);
+		const description = dialog.getByText(/\d+ steps · \d+ events/);
+		const count = async () => Number((await description.innerText()).match(/(\d+) events/)?.[1]);
+		const shown = await count();
+		await page.clock.runFor(1200);
+		await expect.poll(count).toBeGreaterThan(shown);
+		await expect(stage).toContainText(`Event ${shown} /`);
+		expect(await map.evaluate((el) => el.scrollTop)).toBe(before);
+	});
+
+	test('running replay focuses Show all for empty history', async ({ page }) => {
+		await page.clock.install();
+		await openRun(page, '2c4e6a8b-5d7f-4b9a-a1c3-7e9b1d3f5a60');
+		const stage = page.locator('[data-stage]');
+		await expect(stage.getByRole('button', { name: 'All events' })).toBeVisible();
+		await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+		await page.getByRole('radio', { name: 'Replay' }).click();
+		await expect(stage).toContainText('Paused');
+		await expect(stage.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+		await stage.getByRole('button', { name: 'All events' }).click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByRole('button', { name: /Your decision/ }).press('Enter');
+		await expect(dialog.getByRole('button', { name: 'Show all' })).toBeFocused();
+	});
+
 	test('failed run, step and detail use the X pill', async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await openRun(page, '4a8c2e6f-1b3d-4f5a-9e70-5c7a9b1d3f40');
@@ -2012,7 +2817,7 @@ test.describe('Swiss Paper recruiter', () => {
 		await expect(
 			page.locator('main header span.rounded-badge svg.lucide-x[width="12"]')
 		).toBeVisible();
-		const step = page.getByRole('button', { name: /^Check plan, Code check, Failed/ });
+		const step = page.getByRole('button', { name: /^Step 02 Check plan Failed, Code check/ });
 		await step.press('Enter');
 		await expect(step).toHaveAttribute('aria-pressed', 'true');
 		await expect(detail(page)).toContainText('Check plan · Failed');
@@ -2074,6 +2879,8 @@ test.describe('Swiss Paper recruiter', () => {
 			const all = page.getByRole('button', { name: 'All events' });
 			const dialog = page.getByRole('dialog', { name: 'All events' });
 			await all.press('Enter');
+			if (width >= 1024) await dialog.getByRole('button', { name: 'History' }).press('Enter');
+			else await dialog.getByRole('button', { name: 'All 50 events' }).press('Enter');
 			await expect(dialog.locator('ol[data-events] button')).toHaveCount(50);
 			const sheet = await dialog.boundingBox();
 			expect((sheet?.x ?? 0) + (sheet?.width ?? 0)).toBeLessThanOrEqual(width);
@@ -2085,6 +2892,8 @@ test.describe('Swiss Paper recruiter', () => {
 			await dialog.getByRole('button', { name: 'Close' }).press('Enter');
 			await expect(all).toBeFocused();
 			await all.press('Enter');
+			if (width >= 1024) await dialog.getByRole('button', { name: 'History' }).press('Enter');
+			else await dialog.getByRole('button', { name: 'All 50 events' }).press('Enter');
 			await dialog.locator('ol[data-events] button').nth(6).press('Enter');
 			await expect(dialog).toHaveCount(0);
 			await at(7);
@@ -2150,11 +2959,11 @@ test.describe('Swiss Paper recruiter', () => {
 			if (!phone) {
 				await expect(page.locator('th').first()).toHaveCSS('font-size', '14px');
 				await expect(page.locator('td').first()).toHaveCSS('font-size', '16px');
-				await expect(page.locator('td .jobs-link').first()).toHaveCSS('font-size', '16px');
+				await expect(page.locator('td .jobs-link').first()).toHaveCSS('font-size', '18px');
 			}
 			const all = page.getByRole('radio', { name: /All\s*2/ });
 			await expect(all).toHaveCSS('font-size', '16px');
-			await expect(all).toHaveCSS('border-bottom-color', 'rgb(112, 71, 235)');
+			await expect(all.locator('.ticket-face')).toHaveCSS('background-color', 'rgb(18, 18, 23)');
 			await all.press('End');
 			await expect(page.getByRole('radio', { name: /Closed\s*0/ })).toBeChecked();
 			await expect(page.getByText('No closed jobs')).toBeVisible();
@@ -2185,22 +2994,16 @@ test.describe('Swiss Paper recruiter', () => {
 				).toEqual(['rgb(209, 209, 219)']);
 				await expectNoHorizontalScroll(page);
 				const placeholders = page.locator('main .skeleton-select:visible');
-				await expect(placeholders).toHaveCount(phone ? 2 : 0);
+				await expect(placeholders).toHaveCount(phone ? 1 : 0);
 				if (phone) {
-					const [status, sort] = await placeholders.evaluateAll((elements) =>
-						elements.map((element) => element.getBoundingClientRect())
-					);
-					expect(status.height).toBe(44);
-					expect(sort.height).toBe(44);
-					expect(status.y).toBe(sort.y);
-					expect(status.right).toBeLessThan(sort.x);
+					await expect(placeholders).toHaveCSS('height', '44px');
 				}
 			} finally {
 				gate.resolve();
 			}
 			await expect(page).toHaveURL(new RegExp(JOB_ID + '$'));
 			const controls = page.locator('main nav a, summary, select:visible, th button:visible');
-			await expect(controls).toHaveCount(4);
+			await expect(controls).toHaveCount(phone ? 3 : 4);
 			await page.keyboard.press('Tab');
 			for (const control of await controls.all()) {
 				await control.focus();
@@ -2227,8 +3030,8 @@ test.describe('Swiss Paper recruiter', () => {
 				await expect(sort).toHaveValue('score');
 				await sort.press('End');
 				await expect(sort).toHaveValue('applied');
-				await page.getByRole('combobox', { name: 'Status' }).press('ArrowDown');
-			} else await page.getByRole('radio', { name: /All/ }).press('ArrowRight');
+			}
+			await page.getByRole('radio', { name: /All/ }).press('ArrowRight');
 			await expect(page).toHaveURL(/status=invited/);
 			await capture('invited');
 			await page.locator('h1').evaluate((el) => el.prepend('LongTitle'.repeat(12)));
@@ -2254,4 +3057,689 @@ test.describe('Swiss Paper recruiter', () => {
 			}
 		});
 	}
+});
+
+test.describe('Swiss Paper recruiter tickets', () => {
+	test.skip(({ isMobile }) => isMobile, 'sets each audit viewport explicitly');
+
+	async function signIn(page: Page) {
+		await page.goto('/dashboard/login');
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+	}
+
+	const spokenJobId = '8d0f5b2e-3c41-4a7e-9b6d-2e7f1a4c9d35';
+
+	for (const [width, height, textScale] of [
+		[1440, 900, 1],
+		[390, 844, 1],
+		[320, 568, 1],
+		[360, 780, 1],
+		[430, 932, 1],
+		[768, 900, 1],
+		[568, 320, 1],
+		[320, 568, 2]
+	]) {
+		test(`viewport audit at ${width}x${height} and ${textScale * 100}% text`, async ({
+			page
+		}, info) => {
+			await page.setViewportSize({ width, height });
+			await signIn(page);
+			for (const [name, path] of [
+				['jobs', '/dashboard/jobs'],
+				['applicants', '/dashboard/jobs/' + JOB_ID],
+				['spoken-job', '/dashboard/jobs/' + spokenJobId],
+				['new', '/dashboard/jobs/new'],
+				['edit', '/dashboard/jobs/' + JOB_ID + '/edit']
+			]) {
+				await page.goto(path);
+				await expect(page.locator('main h1')).toBeVisible();
+				await page.evaluate(() => document.fonts.ready.then(() => {}));
+				if (textScale > 1) {
+					await page.evaluate((scale) => {
+						const sizes = Array.from(document.querySelectorAll<HTMLElement>('body *'), (el) => ({
+							el,
+							size: parseFloat(getComputedStyle(el).fontSize)
+						}));
+						for (const { el, size } of sizes) el.style.fontSize = size * scale + 'px';
+					}, textScale);
+				}
+				if (name === 'spoken-job') await expect(page.getByText('No applicants yet')).toBeVisible();
+				await page.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' });
+				await test.step(name + ' fits the viewport', () => expectNoHorizontalScroll(page));
+				if (process.env.AXE_PATH && textScale === 1 && [1440, 390, 320].includes(width)) {
+					await page.addScriptTag({ path: process.env.AXE_PATH });
+					const violations = await page.evaluate(async () => {
+						const { violations } = await Reflect.get(window, 'axe').run({
+							runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+						});
+						return violations.map(
+							({ id, nodes }: { id: string; nodes: { target: string[] }[] }) => ({
+								id,
+								targets: nodes.map(({ target }) => target)
+							})
+						);
+					});
+					expect(violations, name).toEqual([]);
+				}
+			}
+		});
+	}
+
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 568]
+	]) {
+		test(`tickets and ready queue at ${width}x${height}`, async ({ page }, info) => {
+			await page.setViewportSize({ width, height });
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			await signIn(page);
+			const nav = page.getByRole('navigation', { name: 'Recruiter' });
+			const menu = nav.getByRole('button', { name: 'Menu' });
+			if (width < 640) await menu.press('Enter');
+			const jobs = nav.getByRole('link', { name: 'Jobs', exact: true });
+			const signOut = nav.getByRole('button', { name: 'Sign out' });
+			await expect.soft(jobs.locator('.ticket-face')).toHaveCount(1);
+			await expect.soft(signOut.locator('.ticket-face')).toHaveCount(1);
+			await expect(nav.getByText(/Demo · Sample data|Applicant view/)).toHaveCount(0);
+			if (width < 640) {
+				await jobs.focus();
+				await page.keyboard.press('Escape');
+				await expect(menu).toBeFocused();
+			}
+
+			const group = page.getByRole('radiogroup', { name: 'Filter jobs by status' });
+			const all = group.getByRole('radio', { name: /All/ });
+			const closed = group.getByRole('radio', { name: /Closed/ });
+			const open = group.getByRole('radio', { name: /Open/ });
+			const y = await group
+				.getByRole('radio')
+				.evaluateAll((options) => options.map((option) => option.getBoundingClientRect().y));
+			expect(new Set(y).size).toBe(1);
+			await all.press('End');
+			await expect(closed).toBeChecked();
+			await expect(page.getByText('No closed jobs')).toBeVisible();
+			await closed.press('ArrowLeft');
+			await expect(open).toBeChecked();
+			await expect(open).toBeFocused();
+			await expect.soft(open.locator('.ticket-face')).toHaveCount(1);
+			if (await open.locator('.ticket-face').count()) {
+				await expect(open.locator('.ticket-face')).toHaveCSS('transform', 'none');
+				await expect(open).toHaveCSS('outline-width', '2px');
+			}
+			const title = page.getByRole('link', { name: 'Senior Frontend Engineer', exact: true });
+			await expect.soft(title).toHaveCSS('text-decoration-line', 'underline');
+			await expectNoHorizontalScroll(page);
+			await page.screenshot({ path: info.outputPath('jobs.png') });
+
+			await title.press('Enter');
+			const ready = page.getByRole('link', { name: /\d+ ready to review/i });
+			await expect.soft(ready).toHaveCount(1);
+			if (!(await ready.count())) return;
+			await ready.click();
+			await expect(page).toHaveURL(/status=review/);
+			const filters = page.getByRole('radiogroup', { name: 'Filter by status' });
+			await expect(filters.getByRole('radio', { name: /Ready to review/ })).toBeChecked();
+			await expect(
+				filters.getByRole('radio', { name: /Invited/ }).locator('.ticket-face')
+			).toHaveCSS('background-color', 'rgb(235, 233, 241)');
+			await expectNoHorizontalScroll(page);
+			await page.screenshot({ path: info.outputPath('applicants.png') });
+			if (width === 1440) await page.getByRole('button', { name: 'Applied', exact: true }).click();
+			else await page.getByRole('combobox', { name: 'Sort by' }).selectOption('applied');
+			await expect(page).toHaveURL(/status=review&sort=applied$/);
+			await page.locator('main a[href*="/applications/"]:visible').first().press('Enter');
+			await expect(page).toHaveURL(/\/dashboard\/applications\//);
+			await page.goBack();
+			await expect(page).toHaveURL(/status=review&sort=applied$/);
+			await expect(filters.getByRole('radio', { name: /Ready to review/ })).toBeChecked();
+			await page.locator('main a[href*="/applications/"]:visible').first().press('Enter');
+			await page
+				.getByRole('navigation', { name: 'Breadcrumb' })
+				.getByRole('link', { name: 'Senior Frontend Engineer' })
+				.click();
+			await expect(page).toHaveURL(/status=review&sort=applied$/);
+			await expect(filters.getByRole('radio', { name: /Ready to review/ })).toBeChecked();
+		});
+	}
+
+	for (const [width, height] of [
+		[390, 844],
+		[320, 568],
+		[390, 400]
+	]) {
+		test(`save summary and last field at ${width}x${height}`, async ({ page }, info) => {
+			await page.setViewportSize({ width, height });
+			await signIn(page);
+			await page.getByRole('link', { name: 'Create' }).click();
+			const bar = page.locator('.job-actions');
+			await expect.soft(bar).toContainText('3 criteria');
+			await expect.soft(bar).toContainText('Text interview');
+			const spoken = page.getByRole('checkbox', { name: 'Spoken English interview' });
+			await spoken.check();
+			await expect.soft(bar).toContainText('Spoken English interview');
+			await page.getByRole('button', { name: 'Add criterion' }).click();
+			await expect.soft(bar).toContainText('4 criteria');
+			await page.getByRole('button', { name: 'Remove criterion 4' }).click();
+			await expect.soft(bar).toContainText('3 criteria');
+
+			const save = bar.getByRole('button', { name: 'Create job' });
+			await save.press('Enter');
+			await expect(page.getByLabel('Title', { exact: true })).toBeFocused();
+			await page.getByLabel('Title', { exact: true }).fill('Fixture job');
+			await page
+				.locator('#field-description')
+				.fill('A fixture description long enough to pass the job editor validation.');
+			for (let i = 0; i < 3; i++) {
+				await page.locator(`#field-rubric-${i}-label`).fill('Criterion ' + (i + 1));
+				if (i < 2)
+					await page
+						.locator(`#field-rubric-${i}-description`)
+						.fill('A complete criterion description.');
+			}
+			await page.locator('#field-rubric-2-weight').selectOption('3');
+			await save.press('Enter');
+			const last = page.locator('#field-rubric-2-description');
+			await expect(last).toBeFocused();
+			const error = page.locator('#field-rubric-2-description-error');
+			await expect(error).toBeVisible();
+			const dock = await bar.boundingBox();
+			const errorBox = await error.boundingBox();
+			const lastBox = await last.boundingBox();
+			expect(lastBox!.y).toBeGreaterThanOrEqual(0);
+			expect(errorBox!.y + errorBox!.height).toBeLessThanOrEqual(dock!.y);
+			await expectNoHorizontalScroll(page);
+			await page.screenshot({ path: info.outputPath('last-field-error.png') });
+
+			const cancel = bar.getByRole('link', { name: 'Cancel' });
+			await cancel.press('Enter');
+			const discard = page.getByRole('dialog', { name: 'Discard this draft?' });
+			await expect(discard.getByRole('button', { name: 'Keep editing' })).toBeFocused();
+			await page.keyboard.press('Escape');
+			await expect(cancel).toBeFocused();
+			await expect(last).toHaveAttribute('aria-invalid', 'true');
+			await cancel.press('Enter');
+			await discard.getByRole('link', { name: 'Discard draft' }).click();
+			await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+			await expect(page.getByText('Fixture job', { exact: true })).toHaveCount(0);
+			await page.getByRole('link', { name: 'Edit Senior Frontend Engineer' }).click();
+			await expect(page.getByText(/Locked:/)).toBeVisible();
+			await expect.soft(bar).toContainText(/\d criteria/);
+			await expect(bar.getByRole('button', { name: 'Save changes' })).toBeVisible();
+			await expect(page.getByRole('button', { name: 'Add criterion' })).toHaveCount(0);
+			await page.screenshot({ path: info.outputPath('edit.png') });
+		});
+	}
+});
+
+test('Swiss Paper recruiter tickets respond to touch at 320px', async ({ page, hasTouch }) => {
+	test.skip(!hasTouch, 'phone project provides touch input');
+	await page.setViewportSize({ width: 320, height: 568 });
+	await page.goto('/dashboard/login');
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByRole('button', { name: 'Sign in' }).tap();
+	await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+	const menu = page.getByRole('button', { name: 'Menu' });
+	await menu.tap();
+	const signOut = page.getByRole('button', { name: 'Sign out' });
+	await expect(signOut).toBeInViewport();
+	await menu.tap();
+	await expect(signOut).toBeHidden();
+	const closed = page.getByRole('radio', { name: /Closed/ });
+	await closed.tap();
+	await expect(closed).toBeChecked();
+	await expect(page.getByText('No closed jobs')).toBeInViewport();
+});
+
+test.describe('Recorded answers review', () => {
+	const SEVEN = '851ed818-b66b-45f1-8a40-e20d8cf04c24';
+
+	async function open(page: Page, id: string) {
+		await page.goto(`/dashboard/applications/${id}`);
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page.locator('.review h1')).toBeVisible();
+	}
+
+	test('offers applicant recordings only where audio exists', async ({ page }) => {
+		await open(page, VOICE_APPLICATION_ID);
+		const start = page.getByRole('button', { name: 'Play recorded answers', exact: true });
+		await expect(start).toBeVisible();
+		await expect(page.getByText('Typed · Chose to type')).toBeVisible();
+		await expect(page.getByText("The recording wasn't saved.")).toBeVisible();
+		await expect(page.getByText('AI interviewer', { exact: true }).first()).toBeVisible();
+		await start.click();
+		await expect(page.getByText('1 of 1', { exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Next recording' })).toBeDisabled();
+		await page.goto('/dashboard/applications/f2b8d4a1-6c3e-4d9f-8a27-4e3b9c8d5f62');
+		await expect(page.getByText(/Recording deleted after 30 days/)).toBeVisible();
+		await expect(start).toHaveCount(0);
+		await page.goto('/dashboard/applications/110ec58a-a0f2-4ac4-8393-c866d813b8d1');
+		await expect(page.getByRole('heading', { name: 'Maya Lestari' })).toBeVisible();
+		await expect(start).toHaveCount(0);
+	});
+
+	test('starts in question order, with the next recording ready if autoplay is blocked', async ({
+		page,
+		isMobile
+	}) => {
+		await page.addInitScript(() => {
+			const play = HTMLMediaElement.prototype.play;
+			let attempts = 0;
+			HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+				if (++attempts === 2)
+					return Promise.reject(new DOMException('Tap to play', 'NotAllowedError'));
+				return play.call(this);
+			};
+		});
+		await open(page, SEVEN);
+		const start = page.getByRole('button', { name: 'Play recorded answers', exact: true });
+		if (isMobile) await start.tap();
+		else await start.click();
+		await expect(page.getByText('2 of 7', { exact: true })).toBeVisible();
+		await expect(page.getByText(/Press play to continue/)).toBeVisible();
+		await page.getByRole('button', { name: 'Play recording 2' }).click();
+		await expect(page.getByText(/Press play to continue/)).toHaveCount(0);
+		await expect(page.getByText('3 of 7', { exact: true })).toBeVisible();
+	});
+
+	test('pauses, steps, skips a load failure, and stops after manual playback and navigation', async ({
+		page
+	}) => {
+		await open(page, SEVEN);
+		const media = page.locator('audio');
+		await expect(media).toHaveCount(7);
+		await media.evaluateAll((elements: HTMLAudioElement[]) => {
+			for (const element of elements) element.loop = true;
+		});
+		await page.route((await media.nth(1).getAttribute('src'))!, (route) =>
+			route.fulfill({ status: 500 })
+		);
+		const controls = page.getByRole('group', { name: 'Recorded answers' });
+		const playing = page.locator('[data-playing]');
+		const selected = (answer: number) =>
+			media.nth(answer - 1).locator('xpath=ancestor::div[@id][1]');
+		const expectPlaying = async (answer: number) => {
+			await expect(selected(answer)).toHaveAttribute('data-playing', '');
+			await expect(playing).toHaveCount(1);
+			expect(
+				await media.evaluateAll(
+					(items: HTMLAudioElement[]) => items.filter((m) => !m.paused).length
+				)
+			).toBe(1);
+		};
+		await controls.getByRole('button', { name: 'Play recorded answers' }).press('Enter');
+		await expectPlaying(1);
+		await controls.getByRole('button', { name: 'Pause', exact: true }).press('Space');
+		await expect(playing).toHaveCount(0);
+		await controls.getByRole('button', { name: 'Play recording 1' }).click();
+		await controls.getByRole('button', { name: 'Next recording' }).click();
+		await expect(page.getByText("Couldn't play answer 2.", { exact: true })).toBeVisible();
+		await expectPlaying(3);
+		await expect(controls.getByText('3 of 7')).toBeVisible();
+		await controls.getByRole('button', { name: 'Previous recording' }).click();
+		await expectPlaying(1);
+		await selected(4)
+			.getByRole('button', { name: /^Play answer/ })
+			.click();
+		await expectPlaying(4);
+		await controls.getByRole('button', { name: 'Play recorded answers' }).click();
+		await expectPlaying(1);
+		const element = await media.first().elementHandle();
+		await page.getByRole('link', { name: 'Graph run', exact: true }).click();
+		await expect(page).toHaveURL(/\/dashboard\/runs\//);
+		await expect
+			.poll(() => element!.evaluate((audio) => audio instanceof HTMLAudioElement && audio.paused))
+			.toBe(true);
+	});
+
+	test('a recording resumed with a media key stays the only one playing', async ({ page }) => {
+		await open(page, SEVEN);
+		const media = page.locator('audio');
+		await expect(media).toHaveCount(7);
+		await media.evaluateAll((all: HTMLAudioElement[]) => all.forEach((m) => (m.loop = true)));
+		const controls = page.getByRole('group', { name: 'Recorded answers' });
+		const active = () =>
+			media.evaluateAll((all: HTMLAudioElement[]) =>
+				all.flatMap((m, i) => (m.paused ? [] : [i + 1])).join()
+			);
+		// A media key or headset button plays the element without going through the page's buttons.
+		const mediaKey = (answer: number) =>
+			media.nth(answer - 1).evaluate((m: HTMLAudioElement) => m.play());
+
+		await controls.getByRole('button', { name: 'Play recorded answers' }).click();
+		await expect.poll(active).toBe('1');
+		await controls.getByRole('button', { name: 'Pause', exact: true }).click();
+		await expect.poll(active).toBe('');
+		await mediaKey(1);
+		await expect(page.locator('[data-playing]')).toHaveCount(1);
+		await controls.getByRole('button', { name: 'Next recording' }).click();
+		await expect(controls.getByText('2 of 7')).toBeVisible();
+		await expect.poll(active).toBe('2');
+
+		await mediaKey(5);
+		await expect.poll(active).toBe('5');
+		await page.getByRole('button', { name: /^Pause answer/ }).click();
+		await expect.poll(active).toBe('');
+		await expect(page.locator('[data-playing]')).toHaveCount(0);
+	});
+
+	test('leaving while a recording loads raises no error', async ({ page }) => {
+		const errors: string[] = [];
+		page.on('pageerror', (error) => errors.push(error.message));
+		await open(page, SEVEN);
+		await page.route(/\/messages\/[^/]+\/audio$/, () => {}); // never answers
+		const requested = page.waitForRequest(/\/messages\/[^/]+\/audio$/);
+		await page.getByRole('button', { name: 'Play recorded answers' }).click();
+		await requested;
+		await page.getByRole('link', { name: 'Graph run', exact: true }).click();
+		await expect(page).toHaveURL(/\/dashboard\/runs\//);
+		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		expect(errors).toEqual([]);
+	});
+
+	test('a small phone shows why a recording was skipped', async ({ page, isMobile }) => {
+		test.skip(isMobile, 'uses an explicit viewport');
+		await page.setViewportSize({ width: 320, height: 568 });
+		await open(page, SEVEN);
+		await page.route((await page.locator('audio').nth(1).getAttribute('src'))!, (route) =>
+			route.fulfill({ status: 500 })
+		);
+		const controls = page.getByRole('group', { name: 'Recorded answers' });
+		await controls.getByRole('button', { name: 'Play recorded answers' }).click();
+		await controls.getByRole('button', { name: 'Next recording' }).click();
+		const reason = page.getByText("Couldn't play answer 2.", { exact: true });
+		await expect(reason).toBeVisible();
+		const dock = page.getByRole('button', { name: 'Shortlist' }).locator('..');
+		await expect
+			.poll(async () => {
+				const [text, bar] = [await reason.boundingBox(), await dock.boundingBox()];
+				return text!.y >= 0 && text!.y + text!.height <= bar!.y;
+			})
+			.toBe(true);
+	});
+
+	test.describe('viewport and keyboard', () => {
+		test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
+		for (const [width, height, scale = 1] of [
+			[1440, 900],
+			[390, 844],
+			[320, 568],
+			[360, 740],
+			[430, 932],
+			[768, 1024],
+			[844, 390],
+			[390, 844, 2]
+		]) {
+			test(`fits ${width}×${height} with ${scale * 100}% text`, async ({ page }, info) => {
+				await page.setViewportSize({ width, height });
+				await page.emulateMedia({ reducedMotion: 'reduce' });
+				await open(page, SEVEN);
+				const header = page.locator('.review > header');
+				for (const fact of [
+					'Ready to review',
+					'Session Completed',
+					'7 questions',
+					'15 min',
+					'Cost $0.0041'
+				]) {
+					await expect(header.getByText(fact, { exact: true })).toBeVisible();
+				}
+				await expect(header.getByRole('link', { name: 'Download CV (PDF)' })).toHaveAttribute(
+					'href',
+					/\/dashboard\/applications\/[^/]+\/cv$/
+				);
+				await expect(page.getByRole('region', { name: 'Overall score' })).toContainText('3.40');
+				await page.evaluate(() => document.fonts.ready.then(() => {}));
+				if (scale > 1) {
+					await page.evaluate(() => {
+						const sizes = Array.from(document.querySelectorAll<HTMLElement>('body *'), (el) => ({
+							el,
+							size: parseFloat(getComputedStyle(el).fontSize)
+						}));
+						for (const { el, size } of sizes) el.style.fontSize = size * 2 + 'px';
+					});
+				}
+				await expectNoHorizontalScroll(page);
+				const capture = (name: string) =>
+					page.screenshot({
+						path: info.outputPath(`${name}.png`),
+						animations: 'disabled'
+					});
+				await capture('spoken-transcript');
+				if (width === 320 && scale === 1) {
+					const play = await page
+						.getByRole('button', { name: 'Play recorded answers' })
+						.boundingBox();
+					const dock = await page.locator('.job-actions').boundingBox();
+					expect(play!.y + play!.height).toBeLessThanOrEqual(dock!.y);
+				}
+				const audit = async () => {
+					if (!process.env.AXE_PATH || scale !== 1 || ![1440, 390, 320].includes(width)) return;
+					const violations = await page.evaluate(async () => {
+						const { violations } = await Reflect.get(window, 'axe').run({
+							runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+						});
+						return violations.map(
+							({ id, nodes }: { id: string; nodes: { target: string[] }[] }) => ({
+								id,
+								targets: nodes.map(({ target }) => target)
+							})
+						);
+					});
+					expect(violations).toEqual([]);
+				};
+				if (process.env.AXE_PATH) await page.addScriptTag({ path: process.env.AXE_PATH });
+				await audit();
+
+				const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+				if (width < 1024) {
+					await expect(tab('Transcript')).toHaveAttribute('data-tone', 'ink');
+					await expect(tab('Scores')).toHaveAttribute('data-tone', 'blush');
+					await expect(tab('Insights')).toHaveAttribute('data-tone', 'yellow');
+					await tab('Transcript').press('ArrowRight');
+					await expect(tab('Scores')).toBeFocused();
+					await expect(tab('Scores')).toHaveCSS('outline-style', 'solid');
+					await expect(tab('Scores').locator('.ticket-face')).toHaveCSS('transform', 'none');
+					await expectNoHorizontalScroll(page);
+					await audit();
+					await capture('spoken-scores');
+				}
+				const link = page.getByRole('link', { name: /Jump to answer/ }).first();
+				const targetId = (await link.getAttribute('href'))!.slice(1);
+				await link.press('Enter');
+				await expect(page.locator(`[id="${targetId}"]`)).toBeFocused();
+				if (width < 1024) await tab('Scores').click();
+				await page.locator('#criterion-frontend_depth summary').click();
+				const criterion = page.locator('#criterion-communication summary');
+				await criterion.click();
+				if (width < 1024) {
+					await tab('Insights').click();
+					await expect(page.getByRole('region', { name: 'Spoken English' })).toContainText(
+						'Advisory only'
+					);
+					await expect(page.getByRole('region', { name: 'Answer authenticity' })).toContainText(
+						'Advisory only'
+					);
+					await expectNoHorizontalScroll(page);
+					await audit();
+					await capture('spoken-insights');
+					await tab('Transcript').click();
+				}
+				const back = page.getByRole('button', { name: 'Back to score' });
+				await back.press('Enter');
+				await expect(link).toBeFocused();
+				await expect(link).toBeInViewport();
+				if (scale === 1 && [1440, 390, 320].includes(width)) {
+					await page.goto('/dashboard/applications/110ec58a-a0f2-4ac4-8393-c866d813b8d1');
+					await expect(page.getByRole('heading', { name: 'Maya Lestari' })).toBeVisible();
+					await capture('typed-transcript');
+				}
+			});
+		}
+	});
+});
+
+test.describe('Run header', () => {
+	test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
+
+	for (const [width, height, scale] of [
+		[1440, 900, 1],
+		[390, 844, 1],
+		[320, 568, 1],
+		[360, 800, 1],
+		[430, 932, 1],
+		[768, 1024, 1],
+		[568, 320, 1],
+		[320, 568, 2]
+	]) {
+		test(`review run at ${width}×${height}, text ×${scale}`, async ({ page }, info) => {
+			await page.setViewportSize({ width, height });
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			const review = `/dashboard/applications/${REVIEW_APPLICATION_ID}`;
+			await page.goto(review);
+			await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+			await page.getByRole('button', { name: 'Sign in' }).click();
+			let skeletonTop: number | undefined;
+			const link = page.getByRole('link', { name: 'Graph run', exact: true });
+			if (width === 320 && scale === 1) {
+				let release = () => {};
+				const resume = new Promise<void>((resolve) => (release = resolve));
+				await page.route('**/dashboard/runs/*/__data.json*', async (route) => {
+					await resume;
+					await route.continue();
+				});
+				try {
+					await link.click();
+					const skeleton = page.getByRole('status').filter({ hasText: 'Loading graph run' });
+					await expect(skeleton).toBeAttached();
+					const plot = page.locator('main [aria-busy="true"] > .bg-obsidian');
+					skeletonTop = (await plot.boundingBox())?.y;
+					expect(skeletonTop).toBeDefined();
+					await page.screenshot({ path: info.outputPath('loading.png') });
+				} finally {
+					release();
+				}
+			} else {
+				await link.click();
+			}
+			const header = page.locator('main header').first();
+			const stage = page.locator('[data-stage]:visible');
+			await expect(stage.getByText(/^Run replay/)).toBeVisible();
+			await page.evaluate(() => document.fonts.ready);
+			if (scale === 2) {
+				await page.locator('main').evaluate((main) => {
+					const sizes = [...main.querySelectorAll<HTMLElement>('*')].map(
+						(el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const
+					);
+					for (const [el, size] of sizes) el.style.fontSize = size * 2 + 'px';
+				});
+			}
+			await page.evaluate(() => window.scrollTo(0, 0));
+			await page.screenshot({ path: info.outputPath('opening.png') });
+			if (scale === 1 && [1440, 390, 320].includes(width)) {
+				const box = (await stage.boundingBox())!;
+				const visible = Math.min(height, box.y + box.height) - Math.max(0, box.y);
+				if (skeletonTop !== undefined) expect(Math.abs(box.y - skeletonTop)).toBeLessThan(2);
+				console.log(`Run stage at ${width}×${height}: top ${box.y}px, visible ${visible}px`);
+				if (width === 1440) {
+					const plot = (await stage.locator('.plot').boundingBox())!;
+					console.log(
+						`Run plot at 1440×900: top ${plot.y}px, visible ${Math.min(height, plot.y + plot.height) - plot.y}px`
+					);
+				}
+				await expect.soft(stage.getByText(/^Run replay/)).toBeInViewport({
+					ratio: 1
+				});
+				await expect.soft(stage.getByRole('region', { name: 'Step detail' })).toBeInViewport();
+				if (width === 320) await expect(stage.locator('[data-film]')).toBeInViewport({ ratio: 1 });
+				if (process.env.AXE_PATH) await page.addScriptTag({ path: process.env.AXE_PATH });
+			}
+			await expectNoHorizontalScroll(page);
+			await expect.soft(header.getByRole('heading', { name: 'Rani Putri' })).toBeVisible({
+				timeout: 1000
+			});
+			// Beside a name, "Passed" would read as a verdict on the applicant.
+			await expect.soft(header.getByText('Run finished', { exact: true })).toBeVisible();
+			await expect.soft(header.getByText('Passed', { exact: true })).toHaveCount(0);
+			const back = header.getByRole('link', { name: 'Back to review' });
+			await expect.soft(back).toHaveAttribute('href', review, { timeout: 1000 });
+			const summary = header.getByText('Run details', { exact: true });
+			await expect(summary).toBeVisible({ timeout: 1000 });
+			const places = async () => {
+				const parts = [
+					header.getByRole('heading', { level: 1 }),
+					summary,
+					header.getByRole('radiogroup', { name: 'View mode' })
+				];
+				const boxes = await Promise.all(parts.map((part) => part.boundingBox()));
+				return boxes.map((box) => [Math.round(box!.x), Math.round(box!.y)]);
+			};
+			const closed = await places();
+			await summary.press('Enter');
+			await expect(header.getByText('Run ID', { exact: true })).toBeVisible();
+			expect(await places(), 'opening Run details moves nothing in the header').toEqual(closed);
+			await expect(summary).toBeFocused();
+			expect(await summary.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
+			for (const label of ['Session', 'Run ID', 'Tokens', 'Cost', 'Started']) {
+				await expect(header.getByText(label, { exact: true })).toBeVisible();
+			}
+			await expect(header.getByText(SUCCEEDED_RUN_ID, { exact: true })).toBeVisible();
+			await expectNoHorizontalScroll(page);
+			if (process.env.AXE_PATH && scale === 1 && [1440, 390, 320].includes(width)) {
+				const violations = await page.evaluate(async () => {
+					const result = await Reflect.get(window, 'axe').run('main', {
+						runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+					});
+					return result.violations.map(({ id }: { id: string }) => id);
+				});
+				expect(violations).toEqual([]);
+				await page.screenshot({ path: info.outputPath('run-details.png') });
+			}
+			await summary.press('Space');
+			await expect(header.getByText('Run ID', { exact: true })).toBeHidden();
+
+			if (width === 320 && scale === 1) {
+				const all = stage.getByRole('button', { name: 'All events' });
+				const card = (await stage.getByRole('region', { name: 'Step detail' }).boundingBox())!;
+				const controls = (await stage.getByRole('button', { name: 'Restart' }).boundingBox())!;
+				expect(card.y + card.height).toBeLessThanOrEqual(controls.y);
+				await all.press('Enter');
+				const dialog = page.getByRole('dialog', { name: 'All events' });
+				await expect(dialog).toBeVisible();
+				await expect(dialog.locator('[data-steps]').locator('li').first()).toBeInViewport();
+				const map = dialog.locator('[data-steps]').locator('../..');
+				expect(await map.evaluate((el) => el.scrollTop)).toBe(0);
+				await page.keyboard.press('Escape');
+				await expect(dialog).toHaveCount(0);
+				await expect(all).toBeFocused();
+			}
+			await back.click();
+			await expect(page).toHaveURL(review);
+		});
+	}
+});
+
+test('Run header opens and closes with touch on a direct run link', async ({ page, isMobile }) => {
+	test.skip(!isMobile, 'uses a touch viewport');
+	const run = `/dashboard/runs/${SUCCEEDED_RUN_ID}`;
+	await page.goto(run);
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByRole('button', { name: 'Sign in' }).tap();
+	const header = page.locator('main header').first();
+	await expect(header.getByRole('heading', { name: 'Graph run', exact: true })).toBeVisible();
+	await expect(header.getByText('Passed', { exact: true })).toBeVisible();
+	await expect(header.getByRole('link', { name: 'Jobs', exact: true })).toHaveAttribute(
+		'href',
+		'/dashboard/jobs'
+	);
+	const summary = header.getByText('Run details', { exact: true });
+	await summary.tap();
+	await expect(header.getByText(SUCCEEDED_RUN_ID, { exact: true })).toBeVisible();
+	await summary.tap();
+	await expect(header.getByText(SUCCEEDED_RUN_ID, { exact: true })).toBeHidden();
+	await page.goto('/dashboard/runs/11111111-2222-4333-8444-555555555555');
+	await expect(page.getByRole('heading', { name: 'Graph run not found' })).toBeVisible();
 });

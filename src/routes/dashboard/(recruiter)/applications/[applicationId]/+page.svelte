@@ -233,18 +233,20 @@
 <svelte:head><title>{application.name} · Talent Scout</title></svelte:head>
 
 {#snippet transcript()}
-	<Transcript
-		messages={detail.messages}
-		topics={detail.topics}
-		scores={detail.scores}
-		applicantName={application.name}
-		{pointed}
-		onback={backToScore}
-		{audioSrc}
-	/>
+	{#key application.id}
+		<Transcript
+			messages={detail.messages}
+			topics={detail.topics}
+			scores={detail.scores}
+			applicantName={application.name}
+			{pointed}
+			onback={backToScore}
+			{audioSrc}
+		/>
+	{/key}
 {/snippet}
 
-<div class="review flex flex-col gap-5">
+<div class="review flex flex-col gap-3 max-lg:-mt-4 lg:gap-5">
 	<header class="lg:border-b lg:border-swiss-line lg:pb-2">
 		<nav aria-label="Breadcrumb" class="mb-2 flex flex-wrap items-center gap-x-1 text-[15px]">
 			<a
@@ -302,14 +304,14 @@
 					{session.status}
 				</span>
 				<span>{session.questions}</span>
-				{#if session.minutes}<span>{session.minutes}</span>{/if}
+				<span>{session.minutes ?? 'Duration unavailable'}</span>
+			{:else if !invite}
+				<span class="font-normal text-swiss-muted">Session details unavailable</span>
 			{/if}
-			{#if graphRun}
-				<span>
-					<span class="font-normal text-swiss-muted">Cost</span>
-					{formatCost(graphRun.cost_usd)}
-				</span>
-			{/if}
+			<span>
+				<span class="font-normal text-swiss-muted">Cost</span>
+				{graphRun ? formatCost(graphRun.cost_usd) : 'Unavailable'}
+			</span>
 		</p>
 
 		<div class="mt-1 flex flex-wrap items-center gap-x-6">
@@ -451,14 +453,18 @@
 									: `${detail.job.rubric.length} criteria · Weighted`}
 							</p>
 						</div>
-						<p class="flex shrink-0 items-baseline gap-1.5">
-							<span
-								class="text-[32px] leading-none font-extrabold tracking-[-0.04em] tabular-nums min-[360px]:text-[36px] lg:text-[46px]"
-							>
-								{formatScore(application.overall_score) ?? '—'}
-							</span>
-							{#if application.overall_score !== null}<span class="text-body-sm">/ 5</span>{/if}
-						</p>
+						{#if application.overall_score === null}
+							<p class="text-body-sm font-semibold">Unavailable</p>
+						{:else}
+							<p class="flex shrink-0 items-baseline gap-1.5">
+								<span
+									class="text-[32px] leading-none font-extrabold tracking-[-0.04em] tabular-nums min-[360px]:text-[36px] lg:text-[46px]"
+								>
+									{formatScore(application.overall_score)}
+								</span>
+								<span class="text-body-sm">/ 5</span>
+							</p>
+						{/if}
 					</div>
 					{#if unrated.length > 0}
 						<a
@@ -481,12 +487,12 @@
 
 			<SegmentedControl
 				mode="tabs"
-				underline
+				tickets="colored"
 				label="Review sections"
 				options={tabs}
 				value={tab}
 				onchange={(value) => (selectedTab = value)}
-				class="sticky top-0 z-[5] mb-4 bg-swiss-canvas lg:hidden [&>button]:flex-1 [&>button]:justify-center [&>button]:text-[15px]"
+				class="sticky top-0 z-[5] mt-3 mb-4 bg-swiss-canvas lg:hidden [&>button]:flex-1 [&>button]:text-[15px]"
 			/>
 
 			<div

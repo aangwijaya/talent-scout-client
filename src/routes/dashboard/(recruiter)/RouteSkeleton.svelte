@@ -9,7 +9,7 @@
 		form: 'Loading job form',
 		run: 'Loading graph run'
 	} as const;
-	const fill = $derived(kind === 'run' ? 'bg-subtle' : 'bg-swiss-line');
+	const fill = 'bg-swiss-line';
 	const bar = $derived(['block rounded-full motion-safe:animate-pulse', fill]);
 	const box = $derived([
 		'block motion-safe:animate-pulse',
@@ -26,30 +26,23 @@
 			<span class={[bar, kind === 'jobs' ? 'h-11 w-28' : 'h-11 w-72 max-w-full']}></span>
 		</div>
 		{#if kind === 'applicants'}<span class={[bar, 'h-11 w-56']}></span>{/if}
+		<div class="flex flex-wrap gap-1.5">
+			{#each kind === 'jobs' ? ['w-20', 'w-24', 'w-28'] : ['w-20', 'w-24', 'w-36'] as width (width)}
+				<span class={['h-11 bg-swiss-line motion-safe:animate-pulse', width]}></span>
+			{/each}
+		</div>
 		{#if kind === 'applicants'}
-			<div class="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-2.5 lg:hidden">
-				{#each ['w-12', 'w-14'] as width (width)}
-					<div>
-						<span class={[bar, 'h-4', width]}></span>
-						<span
-							class="skeleton-select mt-1 block h-11 rounded-sm bg-swiss-line motion-safe:animate-pulse"
-						></span>
-					</div>
-				{/each}
+			<div class="lg:hidden">
+				<span class={[bar, 'h-4 w-12']}></span>
+				<span
+					class="skeleton-select mt-1 block h-11 w-32 rounded-sm bg-swiss-line motion-safe:animate-pulse"
+				></span>
 			</div>
 		{/if}
-		<div
-			class={[
-				'flex gap-4 border-b border-swiss-line pb-2',
-				kind === 'applicants' && 'max-lg:hidden'
-			]}
-		>
-			<span class={[bar, 'h-11 w-36']}></span><span class={[bar, 'h-11 w-28']}></span>
-		</div>
 	</div>
 	<TableSkeleton label={kind === 'jobs' ? 'Loading jobs' : 'Loading applicants'} />
 {:else}
-	<div aria-busy="true" class="flex flex-col gap-6">
+	<div aria-busy="true" class={['flex flex-col', kind !== 'run' && 'gap-6']}>
 		<p role="status"><span class="sr-only">{LABELS[kind]}</span></p>
 		{#if kind === 'review'}
 			<div class="flex flex-col gap-4">
@@ -112,10 +105,20 @@
 				<span class={[bar, 'h-11 flex-1']}></span><span class={[bar, 'h-11 flex-[2]']}></span>
 			</div>
 		{:else}
-			<div class="flex flex-col gap-3">
-				<span class={[bar, 'h-4 w-40']}></span>
-				<span class={[bar, 'h-10 w-56 max-w-full']}></span>
-				<span class={[bar, 'h-4 w-72 max-w-full']}></span>
+			<div aria-hidden="true" class="pb-3">
+				<div class="flex h-11 items-center">
+					<span class={[bar, 'h-4 w-28']}></span>
+				</div>
+				<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+					<div class="flex h-12 items-center gap-3 max-lg:w-full">
+						<span class={[bar, 'h-8 w-36']}></span>
+						<span class={[bar, 'h-6 w-20']}></span>
+					</div>
+					<div class="flex h-12 items-center gap-4 sm:gap-6">
+						<span class={[bar, 'h-4 w-24']}></span>
+						<span class={[bar, 'h-4 w-24']}></span>
+					</div>
+				</div>
 			</div>
 			<span class="block h-[560px] bg-obsidian max-sm:-mx-[5.5556%] sm:max-lg:-mx-[6.1798%]"></span>
 		{/if}

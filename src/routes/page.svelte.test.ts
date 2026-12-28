@@ -116,6 +116,14 @@ describe('landing page', () => {
 		expect(links('Back to top')[0].querySelector('svg')).not.toBeNull();
 	});
 
+	it.each(['Try the demo', 'Replay the check', 'See the recruiter’s view'])(
+		'keeps "%s" text-only',
+		(name) => {
+			setup();
+			expect(links(name)[0].querySelector('svg')).toBeNull();
+		}
+	);
+
 	it('connects the excerpt, replay and review', () => {
 		setup();
 		expect(squash(document.querySelector('h1')?.textContent)).toBe('From answer to evidence.');
@@ -125,14 +133,14 @@ describe('landing page', () => {
 		expect(hrefs('See the recruiter’s view')).toEqual(['#review']);
 		expect(document.querySelector('#review')?.textContent).toContain('Needs your review');
 		expect(document.querySelector('#evidence [data-run-panel]')).not.toBeNull();
-		expect(hrefs('Sign in')).toEqual(['/dashboard/login', '/dashboard/login']);
+		expect(hrefs('Sign in')).toEqual(['/dashboard/login', '/dashboard/login', '/dashboard/login']);
 	});
 	it('names its navigations apart', () => {
 		setup();
 		const names = [...document.querySelectorAll('nav')].map((nav) =>
 			nav.getAttribute('aria-label')
 		);
-		expect(names).toEqual(['Main', 'Menu']);
+		expect(names).toEqual(['Main']);
 	});
 	it('only offers the applicant path with a demo job', () => {
 		setup();
@@ -180,7 +188,7 @@ describe('landing page', () => {
 			return update;
 		}
 
-		it.each([0, 1])(
+		it.each([0, 1, 2])(
 			'opens from "Sign in" link %i on a plain click, with focus in the password field',
 			(index) => {
 				setup();

@@ -74,6 +74,11 @@
 	--color-electric-iris: #7047eb;
 	--color-lemon-zest: #ffc233;
 
+	--color-ticket-lilac: #eedaff;
+	--color-ticket-blush: #ffdff6;
+	--color-ticket-yellow: #ffe398;
+	--color-ticket-gray: #ebe9f1;
+
 	--color-orchid: #cf75ff;
 	--color-lilac-mist: #e5b5fe;
 	--color-blush: #fcc7f3;
@@ -259,6 +264,20 @@
 	@apply min-w-0 border border-swiss-line bg-swiss-card p-[18px] lg:p-[clamp(26px,2.6vw,44px)];
 	box-shadow: 0 8px 22px color-mix(in srgb, var(--color-swiss-ink) 8%, transparent);
 }
+.apply-sheet--clipped {
+	position: relative;
+	border-top: 3px solid var(--color-lilac-mist);
+	background-image: var(--paper-grain);
+}
+.applicant-clip {
+	position: absolute;
+	top: -16px;
+	right: 16px;
+	color: var(--color-swiss-muted);
+	transform: rotate(-35deg);
+	filter: drop-shadow(1px 2px 1px color-mix(in srgb, var(--color-obsidian) 13%, transparent));
+	pointer-events: none;
+}
 /* `::before` is painted over the background of the box that isolates it: `.job-details` turns
    pink, while the white `.apply-sheet` inside `.apply-stack` covers it. */
 .job-details,
@@ -367,17 +386,93 @@
 }
 @media (width <64rem) {
 	:is(.job-editor, .review) {
-		padding-bottom: calc(48px + env(safe-area-inset-bottom));
+		padding-bottom: var(--job-actions-height, calc(48px + env(safe-area-inset-bottom)));
 	}
 	:is(.job-editor, .review) :is(button, a, summary) {
 		min-height: 44px;
 		min-width: 44px;
 	}
 	:is(.job-editor, .review) :is(input, textarea, select, button, a, summary, [tabindex]) {
-		scroll-margin-bottom: calc(86px + env(safe-area-inset-bottom));
+		scroll-margin-bottom: var(--job-actions-height, calc(86px + env(safe-area-inset-bottom)));
 	}
 	/* Clear of the sticky tabs. */
 	.review-columns :is(input, button, a, summary, [tabindex]) {
 		scroll-margin-top: 60px;
+	}
+}
+
+:root {
+	--paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='paper'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23paper)' opacity='.065'/%3E%3C/svg%3E");
+}
+
+.ticket {
+	--ticket-color: var(--color-ticket-lilac);
+	--tilt: -1.8deg;
+	--perforation: color-mix(in srgb, var(--color-obsidian) 40%, transparent);
+	font-size: var(--ticket-font-size, inherit);
+	font-weight: 700;
+	line-height: 1.15;
+	text-decoration: none;
+}
+.ticket[data-tone='blush'] {
+	--ticket-color: var(--color-ticket-blush);
+	--tilt: 1.8deg;
+}
+.ticket[data-tone='yellow'] {
+	--ticket-color: var(--color-ticket-yellow);
+}
+.ticket[data-tone='ink'] {
+	--ticket-color: var(--color-obsidian);
+	--tilt: 1.8deg;
+	--perforation: color-mix(in srgb, var(--color-paper) 65%, transparent);
+	color: var(--color-paper);
+}
+.ticket[data-tone='gray'] {
+	--ticket-color: var(--color-ticket-gray);
+}
+.ticket-face {
+	position: relative;
+	display: flex;
+	min-height: 44px;
+	height: 100%;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ticket-padding, 6px 6px 6px 17px);
+	text-align: center;
+	overflow-wrap: anywhere;
+	background: var(--ticket-color) var(--paper-grain);
+	box-shadow: inset 0 -2px color-mix(in srgb, var(--color-obsidian) 16%, transparent);
+	mask:
+		radial-gradient(circle at left, transparent 4px, black 4.5px) left / 51% 100% no-repeat,
+		radial-gradient(circle at right, transparent 4px, black 4.5px) right / 51% 100% no-repeat;
+}
+.ticket-face::before {
+	content: '';
+	position: absolute;
+	inset: 0 auto 0 var(--ticket-perforation-offset, 12px);
+	border-inline-start: 1px dashed var(--perforation);
+}
+.ticket:disabled {
+	cursor: not-allowed;
+	opacity: 0.7;
+}
+.ticket:focus-visible {
+	outline: 2px solid var(--color-swiss-focus);
+	outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.ticket-face {
+		transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	.ticket:focus-visible .ticket-face {
+		transform: translateY(-4px) rotate(var(--tilt));
+	}
+	@media (hover: hover) {
+		.ticket:not(:disabled):hover .ticket-face {
+			transform: translateY(-4px) rotate(var(--tilt));
+		}
+	}
+	.ticket:not(:disabled):active .ticket-face {
+		transform: translateY(2px);
 	}
 }
