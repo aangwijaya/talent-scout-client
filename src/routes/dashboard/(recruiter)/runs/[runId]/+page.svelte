@@ -1,9 +1,9 @@
 <script lang="ts">
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import Button from '$lib/components/Button.svelte';
 	import ReplayStage from '$lib/components/ReplayStage.svelte';
 	import SegmentedControl from '$lib/components/SegmentedControl.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
@@ -54,7 +54,7 @@
 	const run = $derived(reduceRun(initial, shown));
 	const ended = $derived(isRunEnded(data.run.status, full.status, connection));
 	const lastSeq = $derived(receivedSeq(events));
-	const header = $derived(runHeader(run));
+	const header = $derived(runHeader(data.run, events));
 	const steps = $derived(runSteps(run));
 	const lines = $derived(runLines(run));
 	const moments = $derived(runMoments(events, full.startedAt));
@@ -181,79 +181,65 @@
 		},
 		{ value: 'replay', label: 'Replay' }
 	]);
-	const skeleton = 'inline-block bg-swiss-line align-middle motion-safe:animate-pulse';
-	const crumb = 'inline-flex min-h-11 min-w-11 items-center font-semibold hover:underline';
+	const backClass =
+		'inline-flex min-h-11 min-w-11 items-center gap-2 text-[15px] font-semibold underline-offset-4 hover:underline';
 </script>
 
 <svelte:head><title>Graph run · Talent Scout</title></svelte:head>
 
 <div class="run min-w-0">
-	<header class="pb-4">
-		<nav aria-label="Breadcrumb" class="mb-1 flex flex-wrap items-center gap-x-1 text-[15px]">
-			<a href={resolve('/dashboard/(recruiter)/jobs')} class={crumb}>Jobs</a>
-			<ChevronRight size={15} aria-hidden="true" class="shrink-0 text-swiss-muted" />
+	<header class="pb-3">
+		<nav aria-label="Back">
 			{#if data.from}
 				<a
 					href={resolve('/dashboard/(recruiter)/applications/[applicationId]', {
 						applicationId: data.from
 					})}
-					class={crumb}>Application review</a
+					class={backClass}
 				>
-				<ChevronRight
-					size={15}
-					aria-hidden="true"
-					class="shrink-0 text-swiss-muted max-sm:hidden"
-				/>
+					<ArrowLeft size={16} aria-hidden="true" /> Back to review
+				</a>
+			{:else}
+				<a href={resolve('/dashboard/(recruiter)/jobs')} class={backClass}>
+					<ArrowLeft size={16} aria-hidden="true" /> Jobs
+				</a>
 			{/if}
-			<span aria-current="page" class={['text-swiss-muted', data.from && 'max-sm:hidden']}
-				>Graph run</span
-			>
 		</nav>
 
-		<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-			<div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5">
+		<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+			<div class="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-lg:w-full">
 				<h1
-					class="text-[32px] leading-[1.08] font-extrabold tracking-[-0.04em] lg:text-[clamp(36px,3vw,48px)]"
+					class="text-[32px] leading-none font-extrabold tracking-[-0.04em] [overflow-wrap:anywhere] lg:text-[clamp(36px,3vw,48px)]"
 				>
-					Graph run
+					{data.applicantName || 'Graph run'}
 				</h1>
-				<span class="font-mono text-[15px] text-swiss-muted">{data.run.id.slice(0, 8)}</span>
-				{#if loading}
-					<span aria-hidden="true" class={[skeleton, 'h-6 w-20']}></span>
-				{:else}
-					<StatusBadge status={header.status} />
-				{/if}
+				<StatusBadge status={header.status} />
 			</div>
-			{#if data.from}
-				<Button
-					href={resolve('/dashboard/(recruiter)/applications/[applicationId]', {
-						applicationId: data.from
-					})}
-					class="max-lg:hidden">Back to review</Button
-				>
-			{/if}
-		</div>
 
-		<div class="mt-2 flex flex-wrap items-end justify-between gap-x-8 gap-y-1">
-			<dl class="flex flex-wrap gap-x-5 gap-y-1 py-2 text-[15px]">
-				{#snippet fact(label: string, value: string | null, width: string)}
-					<div class="flex gap-1.5">
-						<dt class="text-swiss-muted">{label}</dt>
-						<dd class="font-mono">
-							{#if value === null}
-								<span aria-hidden="true" class={[skeleton, 'h-4', width]}></span>
-							{:else}{value}{/if}
-						</dd>
-					</div>
-				{/snippet}
-				{@render fact('Session', data.run.session_id.slice(0, 8), '')}
-				{#if startedLabel}{@render fact('Started', startedLabel, '')}{/if}
-				{@render fact('Cost', loading ? null : header.cost, 'w-16')}
-				{@render fact('Tokens', loading ? null : header.tokens, 'w-28')}
-			</dl>
-			<div class="flex flex-wrap items-center gap-x-4">
+			<div class="flex max-w-full min-w-0 flex-wrap items-center gap-x-4 max-lg:w-full sm:gap-x-6">
+				<details class="group max-w-full min-w-0 open:basis-full">
+					<summary
+						class="flex min-h-12 w-fit cursor-pointer list-none items-center gap-1.5 text-[15px] font-semibold underline-offset-4 hover:underline"
+					>
+						Run details
+						<ChevronDown size={16} aria-hidden="true" class="shrink-0 group-open:rotate-180" />
+					</summary>
+					<dl class="grid gap-3 border-y border-swiss-line py-3 text-[15px] sm:grid-cols-2">
+						{#snippet fact(label: string, value: string)}
+							<div class="min-w-0">
+								<dt class="text-swiss-muted">{label}</dt>
+								<dd class="font-mono [overflow-wrap:anywhere]">{value}</dd>
+							</div>
+						{/snippet}
+						{@render fact('Run ID', data.run.id)}
+						{@render fact('Session', data.run.session_id)}
+						{@render fact('Started', startedLabel ?? 'Waiting for start event')}
+						{@render fact('Tokens', header.tokens)}
+						{@render fact('Cost', header.cost)}
+					</dl>
+				</details>
 				{#if ended}
-					<p id="live-ended" class="text-[14px] text-swiss-muted">
+					<p id="live-ended" class="text-[14px] text-swiss-muted max-lg:sr-only">
 						The run has ended, so only replay is available.
 					</p>
 				{/if}

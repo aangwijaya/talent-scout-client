@@ -3,17 +3,15 @@ import { formatCount } from '$lib/components/graph-layout';
 import { formatCost } from '$lib/components/review';
 import { MOCK_RUN_ID, mockRunEvents } from '$lib/mock';
 import { graphRunSnapshot } from '$lib/server/api/fixtures';
-import { initialRunState, reduceRun } from '$lib/stores/graph';
 import { announcement, latestAnnouncement, receivedSeq, runHeader } from './header';
 
 const snapshot = graphRunSnapshot(MOCK_RUN_ID)!;
 const events = mockRunEvents[MOCK_RUN_ID];
-const at = (count: number) =>
-	runHeader(reduceRun(initialRunState(snapshot), events.slice(0, count)));
-
 describe('runHeader', () => {
-	it('takes the status and the totals from the same state', () => {
-		const end = at(events.length);
+	it('uses the snapshot during catch-up and the terminal event for final totals', () => {
+		const before = runHeader(snapshot, []);
+		expect(runHeader(snapshot, events.slice(0, -1))).toEqual(before);
+		const end = runHeader(snapshot, events);
 		expect(end.status).toBe('succeeded');
 		const completed = events.at(-1);
 		if (completed?.event !== 'run.completed')
@@ -22,12 +20,6 @@ describe('runHeader', () => {
 		expect(end.tokens).toBe(
 			`${formatCount(completed.data.total_tokens_in)} in · ${formatCount(completed.data.total_tokens_out)} out`
 		);
-
-		// Stepping the replay back: the badge follows the totals instead of staying Succeeded.
-		const middle = at(Math.floor(events.length / 2));
-		expect(middle.status).toBe('running');
-		expect(middle.cost).not.toBe(end.cost);
-		expect(middle.tokens).not.toBe(end.tokens);
 	});
 });
 

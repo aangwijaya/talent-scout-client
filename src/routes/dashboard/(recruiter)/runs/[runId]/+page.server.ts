@@ -1,4 +1,4 @@
-import { error } from '@sveltejs/kit';
+import { error, isRedirect } from '@sveltejs/kit';
 import { api } from '$lib/server/api';
 import { ApiError, type GraphRun } from '$lib/server/api/types';
 import { rethrowApiError } from '../../api-error';
@@ -20,6 +20,19 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		rethrowApiError(err);
 	}
 
+	const candidate = url.searchParams.get('from');
+	const from = candidate && UUID.test(candidate) ? candidate : null;
+	let applicantName: string | null = null;
+	if (from) {
+		try {
+			const { application, graph_run } = await api.getApplication(from);
+			if (graph_run?.id === run.id) applicantName = application.name;
+		} catch (err) {
+			// The API redirects when a recruiter request receives a 401.
+			if (isRedirect(err)) throw err;
+		}
+	}
+
 	const base = api.sseBaseUrl();
 	let stream: { url: string; sse_token: string } | null = null;
 	if (base) {
@@ -31,6 +44,5 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		}
 	}
 
-	const from = url.searchParams.get('from');
-	return { run, stream, from: from && UUID.test(from) ? from : null };
+	return { run, stream, from, applicantName };
 };

@@ -41,13 +41,22 @@ afterEach(() => {
 });
 
 /** A complete mock run, opened while it is still running, so its events arrive gradually. */
-function openRunning(runId = MOCK_RUN_ID) {
+function openRunning(runId = MOCK_RUN_ID, atStart = false) {
 	const snapshot = graphRunSnapshot(runId);
 	if (!snapshot) expect.unreachable('the run fixture');
 	instance = mount(Page, {
 		target: document.body,
 		props: {
-			data: { run: { ...snapshot, status: 'running' }, stream: null, from: null },
+			data: {
+				run: {
+					...snapshot,
+					status: 'running',
+					...(atStart && { last_seq: 0, cost_usd: 0, total_tokens_in: 0, total_tokens_out: 0 })
+				},
+				stream: null,
+				from: null,
+				applicantName: null
+			},
 			params: { runId }
 		} as never
 	});
@@ -115,12 +124,38 @@ describe('graph run page in the DOM', () => {
 		expect(slider?.value).toBe(String(total));
 	});
 
-	it('shows the start time in mono in the meta line', () => {
-		openRunning();
+	it('shows complete totals during stream catch-up and keeps updating in Replay', () => {
+		openRunning(MOCK_RUN_ID, true);
+		const snapshot = graphRunSnapshot(MOCK_RUN_ID)!;
+		const details = document.querySelector<HTMLDetailsElement>('header details')!;
+		expect(details).not.toBeNull();
+		details.open = true;
+		const fact = (label: string) =>
+			[...details.querySelectorAll('dt')]
+				.find((dt) => dt.textContent === label)
+				?.nextElementSibling?.textContent?.trim();
+		expect(fact('Run ID')).toBe(snapshot.id);
+		expect(fact('Session')).toBe(snapshot.session_id);
+		expect(fact('Tokens')).toBe('0 in · 0 out');
+		expect(fact('Cost')).toBe('$0.0000');
+
+		vi.advanceTimersByTime(4000);
+		flushSync();
+		radio('Replay').click();
+		flushSync();
+		document.querySelector<HTMLButtonElement>('[aria-label="Previous event"]')!.click();
+		const before = fact('Tokens');
 		vi.advanceTimersByTime(10 * 60_000);
 		flushSync();
-		const mono = [...document.querySelectorAll('header .font-mono')].map((s) => s.textContent);
-		expect(mono).toContainEqual(expect.stringMatching(/\d{4}, \d{2}:\d{2} UTC$/));
+
+		const completed = mockRunEvents[MOCK_RUN_ID].at(-1);
+		if (completed?.event !== 'run.completed') throw new Error('Expected a completed fixture');
+		expect(fact('Tokens')).not.toBe(before);
+		expect(fact('Tokens')).toBe(
+			`${completed.data.total_tokens_in.toLocaleString('en-US')} in · ${completed.data.total_tokens_out.toLocaleString('en-US')} out`
+		);
+		expect(fact('Cost')).toBe(`$${completed.data.cost_usd.toFixed(4)}`);
+		expect(fact('Started')).toMatch(/\d{4}, \d{2}:\d{2} UTC$/);
 	});
 
 	it('picking an event of a live run leaves Live and holds the replay there', () => {
