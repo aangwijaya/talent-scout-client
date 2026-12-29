@@ -56,7 +56,9 @@ describe('applicants load', () => {
 		try {
 			const data = await run(MOCK_JOB_ID);
 			expect(data?.counts).toBeNull();
-			expect(data?.applications).toHaveLength(1);
+			expect(data?.applications).toEqual(full.items.slice(0, 1));
+			expect(data?.status).toBeNull();
+			expect(spy.mock.calls).toEqual([[MOCK_JOB_ID]]);
 		} finally {
 			spy.mockRestore();
 		}

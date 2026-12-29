@@ -528,6 +528,7 @@ test('the signed-out Suggest error lines its icon up with the first line', async
 	await page.setViewportSize({ width: 1920, height: 900 });
 	await setup(page, request, { count: 1 });
 	await newJob(page);
+	await page.locator('#field-title').fill('Unsaved draft');
 	await page.context().clearCookies();
 	await page.getByRole('button', { name: 'Suggest with AI' }).click();
 	const alert = page.locator('#suggest-error');
@@ -541,6 +542,12 @@ test('the signed-out Suggest error lines its icon up with the first line', async
 	});
 	expect(offset).toBeLessThanOrEqual(2);
 	expect((await alert.getByRole('link').boundingBox())?.height).toBeGreaterThanOrEqual(44);
+	await page
+		.getByRole('navigation', { name: 'Breadcrumb' })
+		.getByRole('link', { name: 'Jobs' })
+		.click();
+	await expect(page).toHaveURL(/\/dashboard\/login/);
+	await expect(page.getByRole('dialog', { name: 'Discard this draft?' })).toHaveCount(0);
 });
 
 test('a failed suggestion and a racing job limit keep the entire draft', async ({

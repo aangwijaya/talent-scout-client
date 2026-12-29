@@ -22,6 +22,7 @@
 	let form: HTMLFormElement;
 	let submitting = $state(false);
 	let showPassword = $state(false);
+	let demoFilled = $state(false);
 
 	const COPY = {
 		password: 'Password',
@@ -55,15 +56,22 @@
 			<DemoAccess
 				password={demoPassword}
 				heading={demoHeading}
+				filled={demoFilled}
 				onuse={(password) => {
 					const field = form.querySelector<HTMLInputElement>('input[name="password"]');
-					if (field) field.value = password;
+					if (field) {
+						field.value = password;
+						demoFilled = true;
+					}
 				}}
 			/>
 		{/if}
 		<Input
 			label={COPY.password}
 			name="password"
+			oninput={(event) => {
+				if (event.currentTarget.value !== demoPassword) demoFilled = false;
+			}}
 			type={showPassword ? 'text' : 'password'}
 			autocomplete="current-password"
 			required

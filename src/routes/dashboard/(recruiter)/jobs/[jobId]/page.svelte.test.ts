@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fromStore, writable } from 'svelte/store';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApplicationSummary, Job } from '$lib/server/api/types';
 
 vi.mock('$app/paths', () => ({
@@ -14,9 +15,14 @@ vi.mock('$app/state', () => ({
 	navigating: { to: null },
 	page: {
 		route: { id: '/dashboard/(recruiter)/jobs/[jobId]' },
-		url: new URL('http://app.test/dashboard/jobs/job-1')
+		get url() {
+			return queueUrl.current;
+		}
 	}
 }));
+
+const initialUrl = new URL('http://app.test/dashboard/jobs/job-1');
+const queueUrl = fromStore(writable(initialUrl));
 
 const { default: Page } = await import('./+page.svelte');
 const { countByStatus } = await import('./applicants');
@@ -50,6 +56,12 @@ const applications = [
 ];
 
 let instance: ReturnType<typeof mount> | undefined;
+beforeEach(() => {
+	queueUrl.current = initialUrl;
+	nav.goto.mockReset().mockImplementation((href: string) => {
+		queueUrl.current = new URL(href, initialUrl);
+	});
+});
 afterEach(() => {
 	if (instance) unmount(instance);
 	instance = undefined;

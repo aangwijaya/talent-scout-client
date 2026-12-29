@@ -13,6 +13,8 @@ const FALLBACK_LABELS: Record<FallbackReason, string> = {
 	transcription_failed: 'Transcription failed'
 };
 
+export const LOADING_RECORDING = 'Loading recording…';
+
 export const RECORDING_NOTES = {
 	deleted: 'Recording deleted after 30 days. The transcript stays.',
 	not_stored: "The recording wasn't saved.",

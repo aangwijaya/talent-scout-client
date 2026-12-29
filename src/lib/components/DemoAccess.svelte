@@ -6,11 +6,10 @@
 		/** `h2` on the sign-in page, `h3` inside the sign-in dialog. */
 		heading?: 'h2' | 'h3';
 		onuse: (password: string) => void;
+		filled: boolean;
 	};
 
-	let { password, heading = 'h2', onuse }: Props = $props();
-
-	let filled = $state(false);
+	let { password, heading = 'h2', filled, onuse }: Props = $props();
 
 	const COPY = {
 		title: 'Demo access',
@@ -47,10 +46,7 @@
 	<button
 		type="button"
 		class="inline-flex min-h-11 cursor-pointer items-center font-bold text-swiss-brand underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-swiss-focus"
-		onclick={() => {
-			onuse(password);
-			filled = true;
-		}}>{COPY.use}</button
+		onclick={() => onuse(password)}>{COPY.use}</button
 	>
 	<p role="status" class="text-body-sm">{filled ? COPY.filled : ''}</p>
 </div>

@@ -11,6 +11,7 @@ vi.mock('$app/forms', () => ({
 		return {};
 	}
 }));
+vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn() }));
 vi.mock('$app/paths', () => ({ resolve: (route: string) => route.replace('/(recruiter)', '') }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://app.test/dashboard/jobs/new') } }));
 

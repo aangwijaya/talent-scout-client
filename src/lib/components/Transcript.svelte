@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import Loader from '@lucide/svelte/icons/loader';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
 	import Mic from '@lucide/svelte/icons/mic';
 	import Pause from '@lucide/svelte/icons/pause';
@@ -19,7 +20,7 @@
 		highlight,
 		speakerLabel
 	} from './review';
-	import { answerMode, isSpoken } from './voice-review';
+	import { answerMode, isSpoken, LOADING_RECORDING } from './voice-review';
 
 	type Props = {
 		messages: readonly RecruiterMessage[];
@@ -49,7 +50,7 @@
 	let transcript: HTMLElement;
 	let controls = $state<HTMLElement>();
 	let status = $state<HTMLElement>();
-	let request: { id: string; media: HTMLAudioElement } | null = null;
+	let request = $state.raw<{ id: string; media: HTMLAudioElement } | null>(null);
 	let playingId = $state<string | null>(null);
 	let loading = $state(false);
 	let selectedId = $state<string | null>(null);
@@ -122,16 +123,27 @@
 		else start(id, media);
 	}
 
-	function playing(id: string, value: boolean, media: HTMLAudioElement) {
+	function followPlayback(id: string, media: HTMLAudioElement) {
 		if (request?.id !== id) {
 			// A media key or headset button started it: follow it like one started on the page.
-			if (!value || media.paused) return;
+			if (media.paused) return false;
 			stop();
 			request = { id, media };
 			if (id !== selectedId) selectedId = null;
 			finished = false;
 			blocked = false;
 		}
+		return true;
+	}
+
+	function waiting(id: string, media: HTMLAudioElement) {
+		if (!followPlayback(id, media)) return;
+		playingId = null;
+		loading = true;
+	}
+
+	function playing(id: string, value: boolean, media: HTMLAudioElement) {
+		if (value ? !followPlayback(id, media) : request?.id !== id) return;
 		playingId = value ? id : null;
 		loading = false;
 		if (value && failed.includes(id)) failed = failed.filter((item) => item !== id);
@@ -231,8 +243,16 @@
 						><SkipBack size={16} aria-hidden="true" /></button
 					>
 				{/if}
-				<button type="button" class={CONTROL} onclick={toggleSequence}>
-					{#if selectedId && (loading || playingId === selectedId)}
+				<button
+					type="button"
+					class={CONTROL}
+					onclick={toggleSequence}
+					aria-label={selectedId && loading ? 'Cancel loading recording' : undefined}
+				>
+					{#if selectedId && loading}
+						<Loader size={16} aria-hidden="true" class="motion-safe:animate-spin" />
+						{LOADING_RECORDING}
+					{:else if selectedId && playingId === selectedId}
 						<Pause size={16} aria-hidden="true" /> Pause
 					{:else}
 						<Play size={16} aria-hidden="true" />
@@ -311,7 +331,13 @@
 								src={audioSrc(message.id)}
 								audio={message.audio}
 								number={numbers.get(message.id) ?? 0}
+								playback={request?.id === message.id && loading
+									? 'loading'
+									: playingId === message.id
+										? 'playing'
+										: 'idle'}
 								ontoggle={(media) => toggleAnswer(message.id, media)}
+								onwaiting={(media) => waiting(message.id, media)}
 								onplaying={(value, media) => playing(message.id, value, media)}
 								onfinish={() => request?.id === message.id && advance(message.id)}
 								onfailure={() => failedRecording(message.id)}

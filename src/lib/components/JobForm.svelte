@@ -9,6 +9,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { tick, untrack } from 'svelte';
 	import { applyAction, enhance, type SubmitFunction } from '$app/forms';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Markdown from '$lib/markdown/Markdown.svelte';
@@ -172,15 +173,36 @@
 		spoken_english_required: spoken,
 		rubric: rubric()
 	});
-	const originalValues = untrack(() => JSON.stringify(values()));
+	let originalValues = untrack(() => JSON.stringify(values()));
 	const saveSummaryId = $props.id();
 	let discardDialog: Dialog;
 
-	function confirmCancel(event: MouseEvent) {
-		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-		if (JSON.stringify(values()) === originalValues) return;
-		event.preventDefault();
-		discardDialog.open(event.currentTarget);
+	let pendingDeparture: (() => void) | undefined;
+	let leaving = false;
+	let sessionEnded = false;
+
+	beforeNavigate((navigation) => {
+		if (leaving || sessionEnded || JSON.stringify(values()) === originalValues) return;
+		const { to, type, cancel } = navigation;
+		if (to?.url.searchParams.get('reason') === 'session_ended') return;
+		cancel();
+		if (type === 'leave' || !to) return;
+		pendingDeparture =
+			type === 'popstate'
+				? () => history.go(navigation.delta)
+				: () => {
+						if (navigation.willUnload) location.assign(to.url);
+						// eslint-disable-next-line svelte/no-navigation-without-resolve -- Kit resolved the intercepted URL
+						else void goto(to.url).finally(() => (leaving = false));
+					};
+		discardDialog.open(type === 'link' ? navigation.event.target : document.activeElement);
+	});
+
+	function discardDraft() {
+		leaving = true;
+		discardDialog.close();
+		pendingDeparture?.();
+		pendingDeparture = undefined;
 	}
 
 	// Once the switch is on the hint has done its job, and turning it off again doesn't bring it back.
@@ -306,7 +328,9 @@
 					: await res.json();
 			const outcome = applySuggestion(rubric(), result);
 			suggestError = outcome.error;
+			if (outcome.error?.kind === 'signed_out') sessionEnded = true;
 			if (result.ok) {
+				sessionEnded = false;
 				lastSuggestion = suggestionToKeep(result, spoken);
 				rows = outcome.rubric.map((c) => toRow(c));
 				suggested = true;
@@ -333,6 +357,7 @@
 		}
 		errors = {};
 		saving = true;
+		const submitted = JSON.stringify(values());
 		return async ({ result }) => {
 			if (result.type === 'failure') {
 				saving = false;
@@ -340,6 +365,7 @@
 				await focusFirstError();
 				return;
 			}
+			if (result.type === 'success' || result.type === 'redirect') originalValues = submitted;
 			await applyAction(result);
 			saving = false;
 		};
@@ -442,15 +468,15 @@
 				<Button
 					variant="secondary"
 					href={cancelHref}
-					onclick={confirmCancel}
-					class="min-h-12 whitespace-normal max-lg:flex-1">{COPY.cancel}</Button
+					class="h-auto! min-h-12 max-w-full py-2 whitespace-normal max-lg:flex-auto"
+					>{COPY.cancel}</Button
 				>
 				<Button
 					type="submit"
 					variant="primary"
 					loading={saving}
 					aria-describedby={saveSummaryId}
-					class="min-h-12 whitespace-normal max-lg:flex-[2]"
+					class="h-auto! min-h-12 max-w-full py-2 whitespace-normal max-lg:flex-auto"
 				>
 					{#if mode === 'create'}{saving ? COPY.creating : COPY.create}{:else}{saving
 							? COPY.saving
@@ -897,6 +923,6 @@
 		<Button variant="secondary" data-autofocus onclick={() => discardDialog.close()}
 			>Keep editing</Button
 		>
-		<Button variant="destructive" href={cancelHref}>Discard draft</Button>
+		<Button variant="destructive" onclick={discardDraft}>Discard draft</Button>
 	</div>
 </Dialog>

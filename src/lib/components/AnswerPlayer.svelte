@@ -1,10 +1,11 @@
 <script lang="ts">
+	import Loader from '@lucide/svelte/icons/loader';
 	import Pause from '@lucide/svelte/icons/pause';
 	import Play from '@lucide/svelte/icons/play';
 	import TimerOff from '@lucide/svelte/icons/timer-off';
 	import { formatClock } from '$lib/voice/answer';
 	import type { MessageAudio } from '$lib/server/api/types';
-	import { RECORDING_NOTES, recordingFailure } from './voice-review';
+	import { LOADING_RECORDING, RECORDING_NOTES, recordingFailure } from './voice-review';
 
 	type Props = {
 		/** The BFF audio route; the browser never sees the API URL. */
@@ -12,20 +13,36 @@
 		audio: MessageAudio;
 		/** 1-based position among the applicant's answers, for the control labels. */
 		number: number;
+		playback?: 'idle' | 'loading' | 'playing';
 		ontoggle?: (element: HTMLAudioElement) => void;
+		onwaiting?: (element: HTMLAudioElement) => void;
 		onplaying?: (playing: boolean, element: HTMLAudioElement) => void;
 		onfinish?: () => void;
 		onfailure?: () => void;
 		ondeleted?: () => void;
 	};
 
-	let { src, audio, number, ontoggle, onplaying, onfinish, onfailure, ondeleted }: Props = $props();
+	let {
+		src,
+		audio,
+		number,
+		playback,
+		ontoggle,
+		onwaiting,
+		onplaying,
+		onfinish,
+		onfailure,
+		ondeleted
+	}: Props = $props();
 
 	// It sits at the top of the dark answer bubble, with a hairline above the words.
 	const STRIP = 'mb-3 border-b border-swiss-card/32 pb-3 leading-normal';
 
 	let element = $state<HTMLAudioElement>();
-	let playing = $state(false);
+	let localPlayback = $state<NonNullable<Props['playback']>>('idle');
+	let localAttempt: object | null = null;
+	const playbackState = $derived(playback ?? localPlayback);
+	const loading = $derived(playbackState === 'loading');
 	let position = $state(0);
 	let failure = $state<'deleted' | 'error' | null>(null);
 
@@ -54,9 +71,18 @@
 			ontoggle(element);
 			return;
 		}
-		// A failed load also fires `error`, which explains the failure.
-		if (element.paused) element.play().catch(() => {});
-		else element.pause();
+		if (loading || !element.paused) {
+			localAttempt = null;
+			localPlayback = 'idle';
+			element.pause();
+			return;
+		}
+		const attempt = {};
+		localAttempt = attempt;
+		localPlayback = 'loading';
+		void element.play().catch(() => {
+			if (localAttempt === attempt) localPlayback = 'idle';
+		});
 	}
 
 	/** One recording at a time: starting this one pauses any other on the page. */
@@ -65,10 +91,17 @@
 		// In a sequence, a quick skip may have paused this one again before its event arrives.
 		if (ontoggle && element?.paused) return;
 		for (const other of document.querySelectorAll('audio')) if (other !== element) other.pause();
+		waiting();
+	}
+
+	function waiting() {
+		if (!element || element.paused) return;
+		localPlayback = 'loading';
+		onwaiting?.(element);
 	}
 
 	function setPlaying(value: boolean) {
-		playing = value;
+		localPlayback = value ? 'playing' : 'idle';
 		if (element) onplaying?.(value, element);
 	}
 
@@ -99,10 +132,18 @@
 			<button
 				type="button"
 				onclick={toggle}
-				aria-label="{playing ? 'Pause' : 'Play'} answer{spokenLength ? `, ${spokenLength}` : ''}"
+				aria-label="{loading
+					? 'Cancel loading'
+					: playbackState === 'playing'
+						? 'Pause'
+						: 'Play'} answer{spokenLength ? `, ${spokenLength}` : ''}"
 				class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-swiss-card text-swiss-ink hover:bg-swiss-highlight"
 			>
-				{#if playing}<Pause size={18} aria-hidden="true" />{:else}<Play
+				{#if loading}<Loader
+						size={18}
+						aria-hidden="true"
+						class="motion-safe:animate-spin"
+					/>{:else if playbackState === 'playing'}<Pause size={18} aria-hidden="true" />{:else}<Play
 						size={18}
 						aria-hidden="true"
 					/>{/if}
@@ -124,8 +165,13 @@
 				{src}
 				preload="none"
 				{onplay}
-				onplaying={() => setPlaying(true)}
-				onpause={() => setPlaying(false)}
+				onwaiting={waiting}
+				onplaying={() => {
+					if (!element?.paused) setPlaying(true);
+				}}
+				onpause={() => {
+					if (element?.paused) setPlaying(false);
+				}}
 				onended={() => {
 					setPlaying(false);
 					position = 0;
@@ -135,6 +181,9 @@
 				{onerror}
 			></audio>
 		</div>
+		<p role="status" class={loading ? 'mt-2 text-body-sm' : 'sr-only'}>
+			{loading ? LOADING_RECORDING : ''}
+		</p>
 		{#if failure === 'error'}
 			<p role="status" class="mt-2 text-body-sm">{RECORDING_NOTES.error}</p>
 		{/if}
