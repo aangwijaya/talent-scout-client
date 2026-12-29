@@ -304,10 +304,7 @@
 	<footer
 		class="wrap flex flex-wrap items-center justify-between gap-x-4 border-t border-swiss-line py-5 text-body-sm lg:text-base"
 	>
-		<a href="#top" class="max-lg:w-full" {@attach jump}><Logo /></a>
-		<a href="https://github.com/aangwijaya" target="_blank" rel="noopener noreferrer"
-			>Built by Aang Wijaya Sakti</a
-		>
+		<a href="#top" {@attach jump}><Logo /></a>
 		<a href="#top" class="gap-1 font-bold" {@attach jump}>Back to top {@render arrow(-90)}</a>
 	</footer>
 </div>
