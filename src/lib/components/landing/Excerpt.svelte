@@ -3,8 +3,21 @@
 	import { HERO } from './hero';
 	let {
 		showingEvidence,
+		quoteJump,
 		onback
-	}: { showingEvidence: boolean; onback: (event: MouseEvent) => void } = $props();
+	}: { showingEvidence: boolean; quoteJump: number; onback: (event: MouseEvent) => void } =
+		$props();
+
+	let quote: HTMLQuoteElement;
+	$effect(() => {
+		const highlight = showingEvidence && quoteJump > 0;
+		quote.classList.remove('quote-jump');
+		if (highlight) {
+			// Flush the removed class so a repeat activation restarts the CSS animation.
+			void quote.offsetWidth;
+			quote.classList.add('quote-jump');
+		}
+	});
 
 	const highlight = 'sequential scan over 40 million rows.';
 	const [before, after] = HERO.answer.replace('fixed it', 'fixed\u00a0it').split(highlight);
@@ -49,7 +62,7 @@
 		<blockquote
 			id="system-design-quote"
 			tabindex="-1"
-			class:quote-jump={showingEvidence}
+			bind:this={quote}
 			class="mt-2 text-[18px] leading-[1.31] font-[510] tracking-[-.02em] lg:text-[clamp(21px,1.75vw,29px)] lg:font-[530] lg:tracking-[-.024em] lg:text-balance"
 		>
 			“{before}<mark class="bg-swiss-highlight text-swiss-ink">{highlight}</mark>{after}”
@@ -105,7 +118,7 @@
 		outline-offset: 3px;
 	}
 	@media (prefers-reduced-motion: no-preference) {
-		.quote-jump {
+		blockquote:global(.quote-jump) {
 			animation: highlight-quote 550ms ease-out;
 		}
 	}

@@ -13,7 +13,14 @@
 		/** Replaces the variant's icon, e.g. `clock` for a running warning. */
 		icon?: Component;
 		/** An optional action at the end: a link when it has an `href`, otherwise a button. */
-		action?: { label: string; href?: string; onclick?: () => void; id?: string; loading?: boolean };
+		action?: {
+			label: string;
+			href?: string;
+			onclick?: () => void;
+			id?: string;
+			loading?: boolean;
+			style?: 'secondary';
+		};
 		/** Overrides the live region: danger is `alert`, the rest `status`. */
 		role?: 'alert' | 'status';
 		class?: string;
@@ -40,13 +47,23 @@
 	role={role ?? (variant === 'danger' ? 'alert' : 'status')}
 	data-notice={variant}
 	class={[
-		'flex flex-wrap items-start gap-x-3 gap-y-2 rounded-card px-3.5 py-3 text-body-sm text-ink',
+		'flex flex-wrap gap-x-3 gap-y-2 rounded-card py-3 text-body-sm text-ink',
 		style.fill,
+		action?.style === 'secondary' ? 'items-center pr-3.5 pl-[42px]' : 'items-start px-3.5',
 		className
 	]}
 >
-	<div class="flex min-w-0 flex-1 basis-60 items-start gap-2.5">
-		<Icon size={18} aria-hidden="true" class={['mt-px shrink-0', style.icon]} />
+	<div
+		class={[
+			'flex min-w-0 flex-1 items-start gap-2.5',
+			action?.style === 'secondary' ? 'relative basis-54' : 'basis-60'
+		]}
+	>
+		<Icon
+			size={18}
+			aria-hidden="true"
+			class={['mt-px shrink-0', style.icon, action?.style === 'secondary' && 'absolute -left-7']}
+		/>
 		<div class="min-w-0 flex-1 [overflow-wrap:anywhere]">{@render children()}</div>
 	</div>
 	{#if action}
@@ -55,7 +72,8 @@
 		{:else}
 			<Button
 				id={action.id}
-				size="sm"
+				variant={action.style}
+				size={action.style === 'secondary' ? 'md' : 'sm'}
 				class="shrink-0"
 				loading={action.loading}
 				onclick={action.onclick}>{action.label}</Button

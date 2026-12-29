@@ -61,9 +61,13 @@
 
 	const signIn = resolve('/dashboard/login');
 	let showingEvidence = $state(false);
+	let quoteJump = $state(0);
 
 	function showEvidence(event: MouseEvent) {
-		if (followHashLink(event, { focus: true, hash: true })) showingEvidence = true;
+		if (followHashLink(event, { focus: true, hash: true })) {
+			showingEvidence = true;
+			quoteJump += 1;
+		}
 	}
 
 	async function returnToScore(event: MouseEvent) {
@@ -194,7 +198,7 @@
 	</div>
 
 	<main class="wrap">
-		<Excerpt {showingEvidence} onback={returnToScore} />
+		<Excerpt {showingEvidence} {quoteJump} onback={returnToScore} />
 		<section id="built" class="section">
 			<h2 class="lg:col-span-6">How the evidence <br />gets checked.</h2>
 			<p class="intro lg:col-span-5 lg:col-start-8">

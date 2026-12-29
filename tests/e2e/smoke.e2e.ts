@@ -935,6 +935,26 @@ test.describe('public demo', () => {
 			await expect(page).toHaveURL(base + '/apply/' + JOB_ID);
 		});
 	});
+	test('replays See quote without using its Back link', async ({ page }) => {
+		await page.goto(base);
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		const see = page.getByRole('link', { name: /see .*quote.*system design/i });
+		const quote = page.locator('#system-design-quote');
+		await quote.evaluate((element) => {
+			element.addEventListener('animationstart', () => {
+				element.dataset.starts = String(Number(element.dataset.starts ?? 0) + 1);
+			});
+		});
+		await see.press('Enter');
+		await expect(quote).toHaveAttribute('data-starts', '1', { timeout: 1000 });
+		await quote.evaluate(async (element) => {
+			await Promise.all(element.getAnimations().map((animation) => animation.finished));
+		});
+		await see.press('Enter');
+		await expect(quote).toHaveAttribute('data-starts', '2', { timeout: 1000 });
+		await expect(quote).toBeFocused();
+	});
+
 	test('a fresh visitor signs in with the shown demo password', async ({ page, context }) => {
 		await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
 		await page.goto(`${base}/dashboard/login`);
@@ -955,6 +975,9 @@ test.describe('public demo', () => {
 		await card.getByRole('button', { name: 'Use demo password' }).click();
 		await expect(field).toHaveValue(shown);
 		await expect(card).toContainText('Password filled. Select Sign in to continue.');
+		await field.fill('edited');
+		await expect.soft(card).not.toContainText('Password filled.', { timeout: 500 });
+		await card.getByRole('button', { name: 'Use demo password' }).click();
 		await expect(page).toHaveURL(base + '/dashboard/login');
 		await page.getByRole('button', { name: 'Sign in' }).click();
 		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
@@ -991,6 +1014,9 @@ test.describe('public demo', () => {
 		await dialog.getByRole('button', { name: 'Use demo password' }).click();
 		await expect(field).toHaveValue(PASSWORD);
 		await expect(dialog).toContainText('Password filled. Select Sign in to continue.');
+		await field.fill('edited');
+		await expect.soft(dialog).not.toContainText('Password filled.', { timeout: 500 });
+		await dialog.getByRole('button', { name: 'Use demo password' }).click();
 		await expect(dialog).toBeVisible();
 		await dialog.getByRole('button', { name: 'Show password' }).click();
 		await expect(field).toHaveAttribute('type', 'text');
@@ -3261,7 +3287,7 @@ test.describe('Swiss Paper recruiter tickets', () => {
 			await expect(cancel).toBeFocused();
 			await expect(last).toHaveAttribute('aria-invalid', 'true');
 			await cancel.press('Enter');
-			await discard.getByRole('link', { name: 'Discard draft' }).click();
+			await discard.getByRole('button', { name: 'Discard draft' }).click();
 			await expect(page).toHaveURL(/\/dashboard\/jobs$/);
 			await expect(page.getByText('Fixture job', { exact: true })).toHaveCount(0);
 			await page.getByRole('link', { name: 'Edit Senior Frontend Engineer' }).click();
@@ -3742,4 +3768,311 @@ test('Run header opens and closes with touch on a direct run link', async ({ pag
 	await expect(header.getByText(SUCCEEDED_RUN_ID, { exact: true })).toBeHidden();
 	await page.goto('/dashboard/runs/11111111-2222-4333-8444-555555555555');
 	await expect(page.getByRole('heading', { name: 'Graph run not found' })).toBeVisible();
+});
+
+test.describe('Swiss follow-up', () => {
+	test.skip(({ isMobile }) => isMobile, 'uses explicit viewports');
+
+	async function signIn(page: Page, path: string) {
+		await page.goto(path);
+		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page.getByRole('navigation', { name: 'Recruiter' })).toBeVisible();
+	}
+
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 568]
+	]) {
+		test(`recording feedback at ${width}`, async ({ page }, info) => {
+			await page.setViewportSize({ width, height });
+			await signIn(page, '/dashboard/applications/' + VOICE_APPLICATION_ID);
+			const media = page.locator('audio').first();
+			await media.evaluate((audio: HTMLAudioElement) => {
+				audio.loop = true;
+			});
+			const bubble = media.locator('xpath=ancestor::div[@id][1]');
+			const button = bubble.getByRole('button');
+			const loading = bubble.getByText('Loading recording…', { exact: true });
+			const gate = Promise.withResolvers<void>();
+			await page.route((await media.getAttribute('src'))!, async (route) => {
+				await gate.promise;
+				await route.continue();
+			});
+			try {
+				await expect(media).toHaveAttribute('preload', 'none');
+				await bubble.screenshot({ path: info.outputPath('idle.png') });
+				await button.press('Enter');
+				await expect(loading).toBeVisible({ timeout: 1000 });
+				await expect(button).toBeFocused();
+				await expect(bubble.getByRole('status')).toHaveText('Loading recording…');
+				await bubble.screenshot({ path: info.outputPath('loading.png') });
+			} finally {
+				gate.resolve();
+			}
+			await expect(button).toHaveAccessibleName(/^Pause answer/);
+			await expect(loading).toBeHidden();
+			await bubble.screenshot({ path: info.outputPath('playing.png') });
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			await media.evaluate((audio) => audio.dispatchEvent(new Event('waiting')));
+			await expect(loading).toBeVisible();
+			await expect(button.locator('svg')).toHaveCSS('animation-name', 'none');
+			await button.press('Enter');
+			await expect(loading).toBeHidden();
+			await expect(button).toBeFocused();
+		});
+
+		test(`decision action at ${width}`, async ({ page }, info) => {
+			await page.setViewportSize({ width, height });
+			await signIn(page, '/dashboard/applications/110ec58a-a0f2-4ac4-8393-c866d813b8d1');
+			const button = page.locator('#decision-change');
+			const notice = button.locator('xpath=ancestor::*[@data-notice][1]');
+			const note = notice.locator('p').last();
+			const dialog = page.getByRole('dialog');
+			for (const decision of ['shortlisted', 'rejected']) {
+				for (const length of ['short', 'long']) {
+					if (length === 'long') {
+						await note.evaluate((el) => {
+							el.textContent = 'A detailed decision note. '.repeat(25);
+						});
+					}
+					await notice.screenshot({ path: info.outputPath(`${decision}-${length}.png`) });
+					const action = (await button.boundingBox())!;
+					const copy = (await note.locator('..').boundingBox())!;
+					expect.soft(action.height).toBeGreaterThanOrEqual(44);
+					await expect(button).toHaveCSS('border-top-color', 'rgb(108, 108, 137)');
+					if (width === 1440) {
+						expect
+							.soft(Math.abs(action.y + action.height / 2 - copy.y - copy.height / 2))
+							.toBeLessThan(2);
+					} else {
+						expect.soft(action.y).toBeGreaterThanOrEqual(copy.y + copy.height);
+						expect.soft(action.x).toBe(copy.x);
+					}
+					await expectNoHorizontalScroll(page);
+				}
+				await button.press('Enter');
+				await expect(dialog).toBeVisible();
+				await page.keyboard.press('Escape');
+				await expect(button).toBeFocused();
+				if (decision === 'shortlisted') {
+					await button.press('Enter');
+					await dialog.getByLabel(/^Note/).fill('A short note');
+					await dialog.getByRole('button', { name: 'Confirm reject' }).click();
+					await expect(button).toHaveText('Change to shortlist');
+				}
+			}
+		});
+	}
+
+	test('favicon on light and dark tabs at 16 and 32 pixels', async ({ page }, info) => {
+		await page.goto('/');
+		const href = await page.locator('link[rel=icon]').getAttribute('href');
+		expect(href).toMatch(/favicon\.svg\?v=/);
+		await page.evaluate(async (src) => {
+			const sample = document.createElement('div');
+			sample.id = 'tab-icon-samples';
+			sample.style.cssText = 'display:flex;position:fixed;z-index:100;inset:0 auto auto 0';
+			for (const size of [16, 32]) {
+				for (const color of ['#f7f7f8', '#121217']) {
+					const tab = document.createElement('div');
+					tab.style.cssText =
+						'display:grid;place-items:center;width:56px;height:48px;background:' + color;
+					const icon = new Image(size, size);
+					icon.src = src;
+					tab.append(icon);
+					sample.append(tab);
+					await icon.decode();
+				}
+			}
+			document.body.append(sample);
+		}, href!);
+		await page.locator('#tab-icon-samples').screenshot({ path: info.outputPath('favicon.png') });
+	});
+
+	test('cancels and replaces recordings that never answer', async ({ page }) => {
+		await signIn(page, '/dashboard/applications/851ed818-b66b-45f1-8a40-e20d8cf04c24');
+		await page.route(/\/messages\/[^/]+\/audio$/, () => {});
+		const group = page.getByRole('group', { name: 'Recorded answers' });
+		await group.getByRole('button', { name: 'Play recorded answers' }).press('Enter');
+		await expect(group.getByText('Loading recording…')).toBeVisible({ timeout: 1000 });
+		const cancel = group.getByRole('button', { name: 'Cancel loading recording' });
+		await expect(cancel).toBeFocused();
+		await cancel.press('Enter');
+		await expect(page.getByText('Loading recording…', { exact: true })).toHaveCount(0);
+		await expect(group.getByRole('button', { name: 'Play recording 1' })).toBeFocused();
+		await expect
+			.poll(() =>
+				page
+					.locator('audio')
+					.first()
+					.evaluate((audio: HTMLAudioElement) => audio.paused)
+			)
+			.toBe(true);
+		await group.getByRole('button', { name: 'Play recording 1' }).press('Enter');
+		const players = page.locator('audio').locator('xpath=ancestor::div[@id][1]');
+		const firstLoading = players.nth(0).getByText('Loading recording…');
+		const nextButton = players.nth(1).getByRole('button');
+		await expect(firstLoading).toBeVisible();
+		await nextButton.press('Enter');
+		await expect(firstLoading).toBeHidden();
+		await expect(group.getByText('Loading recording…')).toHaveCount(0);
+		await expect(nextButton).toHaveAccessibleName(/^Cancel loading answer/);
+		await nextButton.press('Enter');
+		await expect(nextButton).toHaveAccessibleName(/^Play answer/);
+		await expect(nextButton).toBeFocused();
+	});
+
+	test('guards breadcrumb, header and browser Back with a draft', async ({ page }) => {
+		await signIn(page, '/dashboard/jobs');
+		await page.locator(`main a[href$="/jobs/${JOB_ID}"]:visible`).click();
+		const queue = '/dashboard/jobs/' + JOB_ID;
+		await expect(page).toHaveURL(queue);
+		const editor = page.getByRole('link', { name: 'Edit job' });
+		await editor.click();
+		const title = page.locator('#field-title');
+		const heading = await title.inputValue();
+		const dialog = page.getByRole('dialog', { name: 'Discard this draft?' });
+		const jobBack = page
+			.getByRole('navigation', { name: 'Breadcrumb' })
+			.getByRole('link', { name: heading });
+		await title.fill('Unsaved title');
+		const nativeWarning = page.waitForEvent('dialog');
+		const reload = page.evaluate(() => location.reload());
+		const warning = await nativeWarning;
+		expect(warning.type()).toBe('beforeunload');
+		await warning.dismiss();
+		await reload;
+		await expect(title).toHaveValue('Unsaved title');
+		for (const leave of [
+			() => jobBack.click(),
+			() =>
+				page
+					.getByRole('navigation', { name: 'Recruiter' })
+					.getByRole('link', { name: 'Jobs', exact: true })
+					.click(),
+			() => page.goBack()
+		]) {
+			await leave();
+			await expect(dialog).toBeVisible({ timeout: 1000 });
+			await dialog.getByRole('button', { name: 'Keep editing' }).click();
+			await expect(title).toHaveValue('Unsaved title');
+		}
+		await page.goBack();
+		await dialog.getByText('Discard draft').click();
+		await expect(page).toHaveURL(queue);
+		await editor.click();
+		await expect(title).toHaveValue(heading);
+		await jobBack.click();
+		await expect(page).toHaveURL(queue);
+		await expect(dialog).toHaveCount(0);
+		await editor.click();
+		await title.fill('Another draft');
+		await page
+			.getByRole('navigation', { name: 'Recruiter' })
+			.getByRole('link', { name: 'Jobs', exact: true })
+			.click();
+		await dialog.getByRole('button', { name: 'Discard draft' }).click();
+		await expect(page).toHaveURL(/\/dashboard\/jobs$/);
+	});
+
+	test('keeps the pending applicant filter when sorting', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await signIn(page, `/dashboard/jobs/${JOB_ID}`);
+		const gate = Promise.withResolvers<void>();
+		await page.route('**/' + JOB_ID + '/__data.json*', async (route) => {
+			const query = new URL(route.request().url()).searchParams;
+			if (query.get('status') === 'invited' && !query.has('sort')) await gate.promise;
+			await route.continue();
+		});
+		const invited = page.getByRole('radio', { name: /^Invited/ });
+		const order = page.getByRole('combobox', { name: 'Sort by' });
+		try {
+			await invited.click();
+			await expect(page.getByText('Loading applicants')).toBeAttached();
+			await order.selectOption('applied');
+			await expect(page).toHaveURL(/status=invited.*sort=applied/, { timeout: 1500 });
+		} finally {
+			gate.resolve();
+		}
+		await expect(invited).toBeChecked();
+		const rows = await page.locator('.jobs-sheet li:visible').allTextContents();
+		expect(rows.length).toBeGreaterThan(0);
+		for (const row of rows) expect(row).toContain('Invited');
+	});
+
+	test('applicant sort follows the URL on Back and Forward', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await signIn(page, `/dashboard/jobs/${JOB_ID}?status=invited&sort=applied`);
+		const order = page.getByRole('combobox', { name: 'Sort by' });
+		await expect(order).toHaveValue('applied');
+		await page.getByRole('radio', { name: /^All/ }).click();
+		await expect(page).toHaveURL(/\?sort=applied$/);
+		await order.selectOption('score');
+		await expect(page).toHaveURL(new RegExp(JOB_ID + '$'));
+		await page.goBack();
+		await expect(order).toHaveValue('applied');
+		await page.goForward();
+		await expect(order).toHaveValue('score');
+	});
+
+	async function doubleText(page: Page) {
+		await page.evaluate(() => {
+			const sizes = Array.from(document.querySelectorAll<HTMLElement>('body *'), (el) => ({
+				el,
+				size: parseFloat(getComputedStyle(el).fontSize)
+			}));
+			for (const { el, size } of sizes) el.style.fontSize = size * 2 + 'px';
+		});
+	}
+
+	test('large text fits the save action and application stages at 320px', async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		await signIn(page, `/dashboard/jobs/${JOB_ID}/edit`);
+		const save = page.getByRole('button', { name: 'Save changes' });
+		await expect(save).toBeVisible();
+		await doubleText(page);
+		const bounds = await save.boundingBox();
+		expect.soft(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
+		expect
+			.soft(
+				await save.evaluate((el) => {
+					const text = document.createRange();
+					text.selectNodeContents(el);
+					const box = el.getBoundingClientRect();
+					return [...text.getClientRects()].every(
+						(rect) =>
+							rect.left >= box.left &&
+							rect.right <= box.right &&
+							rect.top >= box.top &&
+							rect.bottom <= box.bottom
+					);
+				})
+			)
+			.toBe(true);
+		await page.goto(`/apply/${JOB_ID}`);
+		// At the normal text size the three stages stay side by side.
+		const tops = await progress(page)
+			.getByRole('listitem')
+			.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
+		expect.soft(new Set(tops).size).toBe(1);
+		await doubleText(page);
+		const label = progress(page).getByText('Application', { exact: false }).first();
+		expect
+			.soft(
+				await label.evaluate((el) => {
+					const text = [...el.childNodes].find((node) =>
+						node.textContent?.includes('Application')
+					)!;
+					const word = document.createRange();
+					const start = text.textContent!.indexOf('Application');
+					word.setStart(text, start);
+					word.setEnd(text, start + 'Application'.length);
+					return word.getClientRects().length;
+				})
+			)
+			.toBe(1);
+		await expectNoHorizontalScroll(page);
+	});
 });
