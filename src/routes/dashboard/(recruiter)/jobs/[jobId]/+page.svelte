@@ -7,7 +7,6 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
-	import { untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import CopyButton from '$lib/components/CopyButton.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -19,7 +18,7 @@
 	import { formatJobDate, sessionLabel } from '$lib/components/format';
 	import Markdown from '$lib/markdown/Markdown.svelte';
 	import type { ApplicationStatus } from '$lib/server/api/types';
-	import { sortApplications, STATUSES, type SortOrder } from './applicants';
+	import { parseStatus, sortApplications, STATUSES, type SortOrder } from './applicants';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -75,13 +74,18 @@
 			count
 		})) ?? STATUSES.map((status) => ({ value: status, label: labels[status] })))
 	]);
-	let order = $state<SortOrder>(
-		untrack(() => (page.url.searchParams.get('sort') === 'applied' ? 'applied' : 'score'))
+	const pendingQueue = $derived(
+		navigating.to?.route.id === page.route.id && navigating.to.url.pathname === page.url.pathname
+			? navigating.to.url.searchParams
+			: null
 	);
-	function queueSearch(status: string) {
+	const queue = $derived(pendingQueue ?? page.url.searchParams);
+	const status = $derived(pendingQueue ? parseStatus(pendingQueue.get('status')) : data.status);
+	const order = $derived<SortOrder>(queue.get('sort') === 'applied' ? 'applied' : 'score');
+	function queueSearch(status: string, sortOrder: SortOrder = order) {
 		const query = [
 			status === 'all' ? '' : `status=${encodeURIComponent(status)}`,
-			order === 'applied' ? 'sort=applied' : ''
+			sortOrder === 'applied' ? 'sort=applied' : ''
 		]
 			.filter(Boolean)
 			.join('&');
@@ -96,9 +100,10 @@
 
 	function sort(value: SortOrder) {
 		if (value === order) return;
-		order = value;
+		// When replacing an unfinished filter request, keep the filter's intended history entry.
+		const replace = status === data.status;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolved above
-		void goto(`${allHref}${queueSearch(data.status ?? 'all')}`, { replace: true, reset: false });
+		void goto(`${allHref}${queueSearch(status ?? 'all', value)}`, { replace, reset: false });
 	}
 
 	const rows = $derived(sortApplications(data.applications, order));
@@ -237,7 +242,7 @@
 		tickets="calm"
 		label={COPY.filterLabel}
 		options={filters}
-		value={data.status ?? 'all'}
+		value={status ?? 'all'}
 		onchange={filter}
 		class="mt-4 text-[15px]"
 	/>
@@ -265,11 +270,7 @@
 		</button>
 	</th>
 {/snippet}
-{#if loading}
-	<TableSkeleton label={COPY.loading} />
-{:else if !rows.length}
-	{@render empty()}
-{:else}
+{#if loading || rows.length}
 	<div class="jobs-sheet max-lg:hidden">
 		<table>
 			<thead
@@ -281,7 +282,7 @@
 				</tr></thead
 			>
 			<tbody>
-				{#each rows as application (application.id)}
+				{#each loading ? [] : rows as application (application.id)}
 					<tr>
 						<td class="max-w-[32vw]">
 							<a href={applicationHref(application.id)} class="jobs-link">{application.name}</a>
@@ -308,6 +309,12 @@
 			</tbody>
 		</table>
 	</div>
+{/if}
+{#if loading}
+	<div class="[&_[role=status]+div]:hidden"><TableSkeleton label={COPY.loading} /></div>
+{:else if !rows.length}
+	{@render empty()}
+{:else}
 	<div class="lg:hidden">
 		<ul class="jobs-sheet">
 			{#each rows as application (application.id)}

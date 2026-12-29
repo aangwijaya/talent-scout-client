@@ -388,6 +388,7 @@
 			icon={shortlisted ? Check : X}
 			action={{
 				id: 'decision-change',
+				style: 'secondary',
 				label: shortlisted ? 'Change to reject' : 'Change to shortlist',
 				onclick: () =>
 					openDecision(

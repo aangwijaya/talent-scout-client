@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { JobValues } from './job-form';
 
 vi.mock('$app/forms', () => ({ applyAction: vi.fn(), enhance: () => ({}) }));
+vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn() }));
 vi.mock('$app/paths', () => ({ resolve: (route: string) => route.replace('/(recruiter)', '') }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://app.test/dashboard/jobs/new') } }));
 
