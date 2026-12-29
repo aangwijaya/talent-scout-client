@@ -61,8 +61,17 @@ describe('landing page', () => {
 		const meta = (key: string) =>
 			document.head.querySelector(`meta[property="${key}"]`)?.getAttribute('content');
 		expect(meta('og:title')).toBe(document.title);
-		expect(meta('og:url')).toBe('https://talentscout.wijayasakti.workers.dev/');
-		expect(meta('og:image')).toBe('https://talentscout.wijayasakti.workers.dev/og.png');
+		// The domain is set in two places, so a change to only one of them fails here.
+		const { routes, workers_dev, preview_urls } = JSON.parse(
+			readFileSync('wrangler.jsonc', 'utf8')
+		);
+		expect(routes).toEqual([{ pattern: expect.any(String), custom_domain: true }]);
+		const site = `https://${routes[0].pattern}`;
+		expect(meta('og:url')).toBe(`${site}/`);
+		expect(meta('og:image')).toBe(`${site}/og.png`);
+		// Wrangler turns off workers.dev once `routes` is set; old links and previews need it.
+		expect(workers_dev).toBe(true);
+		expect(preview_urls).toBe(true);
 		// The declared size must match the file: the PNG header holds width and height.
 		const png = readFileSync('static/og.png');
 		expect(meta('og:image:width')).toBe(String(png.readUInt32BE(16)));

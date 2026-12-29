@@ -5,7 +5,8 @@
 	let { title, description, path }: Props = $props();
 
 	// The page and image URLs have to be absolute, and the apps cannot open a preview deploy.
-	const SITE = 'https://talentscout.wijayasakti.workers.dev';
+	// The same domain as `routes` in wrangler.jsonc.
+	const SITE = 'https://talentscout.wijayasakti.dev';
 	const ALT =
 		'Talent Scout, from answer to evidence: a candidate answer with the quoted words marked, and the score 4 out of 5 they support';
 </script>
