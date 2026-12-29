@@ -4052,6 +4052,11 @@ test.describe('Swiss follow-up', () => {
 			)
 			.toBe(true);
 		await page.goto(`/apply/${JOB_ID}`);
+		// At the normal text size the three stages stay side by side.
+		const tops = await progress(page)
+			.getByRole('listitem')
+			.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
+		expect.soft(new Set(tops).size).toBe(1);
 		await doubleText(page);
 		const label = progress(page).getByText('Application', { exact: false }).first();
 		expect

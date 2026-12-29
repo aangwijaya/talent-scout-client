@@ -179,10 +179,13 @@
 
 	let pendingDeparture: (() => void) | undefined;
 	let leaving = false;
-	let sessionEnded = false;
+	/** The draft as it was when the session ended: it can't be saved, so leaving it asks nothing. */
+	let signedOutDraft: string | null = null;
 
 	beforeNavigate((navigation) => {
-		if (leaving || sessionEnded || JSON.stringify(values()) === originalValues) return;
+		const draft = JSON.stringify(values());
+		// An edit after the session ended means the recruiter signed in again and kept writing.
+		if (leaving || draft === originalValues || draft === signedOutDraft) return;
 		const { to, type, cancel } = navigation;
 		if (to?.url.searchParams.get('reason') === 'session_ended') return;
 		cancel();
@@ -328,9 +331,8 @@
 					: await res.json();
 			const outcome = applySuggestion(rubric(), result);
 			suggestError = outcome.error;
-			if (outcome.error?.kind === 'signed_out') sessionEnded = true;
+			signedOutDraft = outcome.error?.kind === 'signed_out' ? JSON.stringify(values()) : null;
 			if (result.ok) {
-				sessionEnded = false;
 				lastSuggestion = suggestionToKeep(result, spoken);
 				rows = outcome.rubric.map((c) => toRow(c));
 				suggested = true;
@@ -360,6 +362,7 @@
 		const submitted = JSON.stringify(values());
 		return async ({ result }) => {
 			if (result.type === 'failure') {
+				signedOutDraft = null;
 				saving = false;
 				errors = (result.data?.errors as FieldErrors | undefined) ?? {};
 				await focusFirstError();

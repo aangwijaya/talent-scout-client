@@ -550,6 +550,24 @@ test('the signed-out Suggest error lines its icon up with the first line', async
 	await expect(page.getByRole('dialog', { name: 'Discard this draft?' })).toHaveCount(0);
 });
 
+test('a draft edited after the session ended is guarded again', async ({ page, request }) => {
+	await setup(page, request, { count: 1 });
+	await newJob(page);
+	await page.context().clearCookies();
+	await page.getByRole('button', { name: 'Suggest with AI' }).click();
+	await expect(page.locator('#suggest-error')).toContainText('Your session ended.');
+	// The recruiter signs in again in another tab, as the message says, and keeps writing here.
+	await page.locator('#field-title').fill('Platform Engineer, Payments');
+	await page
+		.getByRole('navigation', { name: 'Breadcrumb' })
+		.getByRole('link', { name: 'Jobs' })
+		.click();
+	const dialog = page.getByRole('dialog', { name: 'Discard this draft?' });
+	await expect(dialog).toBeVisible();
+	await dialog.getByRole('button', { name: 'Keep editing' }).click();
+	await expect(page.locator('#field-title')).toHaveValue('Platform Engineer, Payments');
+});
+
 test('a failed suggestion and a racing job limit keep the entire draft', async ({
 	page,
 	request

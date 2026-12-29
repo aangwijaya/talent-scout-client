@@ -19,7 +19,7 @@
 <ol
 	role="list"
 	aria-label="Application progress"
-	class="mb-6 grid w-full max-w-[590px] list-none grid-cols-[repeat(auto-fit,minmax(min(100%,calc(11ch+0.5rem)),1fr))] text-center text-body-sm leading-tight font-semibold sm:w-fit sm:grid-cols-[auto_auto_auto] sm:text-left"
+	class="mb-6 grid w-full max-w-[590px] list-none grid-cols-[repeat(auto-fit,minmax(min(100%,calc(5.75em+0.5rem)),1fr))] text-center text-body-sm leading-tight font-semibold sm:w-fit sm:grid-cols-[auto_auto_auto] sm:text-left"
 >
 	{#each labels as label, index (label)}
 		{@const complete = index < current.step || state === 'finished'}
