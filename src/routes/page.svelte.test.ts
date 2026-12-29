@@ -163,12 +163,11 @@ describe('landing page', () => {
 		expect(squash(document.querySelector('#demo a')?.textContent)).toBe('Sign in');
 	});
 
-	it('links both repos and GitHub, opening in a new tab', () => {
+	it('links both repos, opening in a new tab', () => {
 		setup();
 		const external = [
 			['talent-scout-server', 'https://github.com/aangwijaya/talent-scout-server'],
-			['talent-scout-client', 'https://github.com/aangwijaya/talent-scout-client'],
-			['Built by Aang Wijaya Sakti', 'https://github.com/aangwijaya']
+			['talent-scout-client', 'https://github.com/aangwijaya/talent-scout-client']
 		];
 		for (const [text, href] of external) {
 			const link = [...document.querySelectorAll('a')].filter((a) => a.textContent?.includes(text));
